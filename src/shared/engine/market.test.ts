@@ -17,6 +17,7 @@ import {
   legalActions,
   MARKET_CARDS,
   netWorth,
+  type PublicState,
   powerCutRemainingLaps,
   propertyRent,
   toPublic,
@@ -245,7 +246,7 @@ describe("whole board calendar", () => {
   });
 });
 
-function prop(state: GameState, tile: number) {
+function prop(state: PublicState, tile: number) {
   const entry = getProperty(state, tile);
   if (!entry) throw new Error(`Missing property ${tile}`);
   return entry;
@@ -324,10 +325,14 @@ describe("countdown helpers", () => {
     const start = game(true, 4);
     expect(worldEventTurnsRemaining(start)).toBe(0);
 
-    const eventStart = finish(
-      { ...start, round: 3, nextEventRound: 4 },
-      [WORLD_EVENTS.indexOf("crisis"), 0, 1, 2, 3, 2],
-    );
+    const eventStart = finish({ ...start, round: 3, nextEventRound: 4 }, [
+      WORLD_EVENTS.indexOf("crisis"),
+      0,
+      1,
+      2,
+      3,
+      2,
+    ]);
     expect(eventStart.worldEvent?.kind).toBe("crisis");
     expect(worldEventTurnsRemaining(eventStart)).toBe(4);
 
@@ -360,7 +365,7 @@ describe("countdown helpers", () => {
     const finished = { ...oneLeft, status: "finished" as const };
     expect(worldEventTurnsRemaining(finished)).toBe(0);
 
-    const afterRound = finish(oneLeft, []);
+    const afterRound = finish({ ...eventStart, ...oneLeft }, []);
     expect(afterRound.worldEvent).toBeNull();
     expect(worldEventTurnsRemaining(afterRound)).toBe(0);
   });

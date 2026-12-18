@@ -101,8 +101,8 @@ import {
 } from "./board-textures.js";
 import { Downtown, type DowntownHandle } from "./Downtown.js";
 import { BeachUmbrella, bake, Landmarks } from "./Landmarks.js";
-import { monumentFlagSpot } from "./town-layout.js";
 import { Fireworks, Transit } from "./Transit.js";
+import { monumentFlagSpot } from "./town-layout.js";
 import { useBoardView } from "./use-board-view.js";
 
 const DEFAULT_BOARD_ROTATION = new THREE.Quaternion();
