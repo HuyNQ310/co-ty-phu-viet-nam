@@ -2314,7 +2314,9 @@ function App() {
   const room = useRoom(credentials);
   useEffect(() => {
     if (watchCode === null || credentials) return;
-    if (!RoomCodeSchema.safeParse(watchCode).success) {
+    // Only a code that passes the room-code schema ever reaches the request.
+    const parsedCode = RoomCodeSchema.safeParse(watchCode);
+    if (!parsedCode.success) {
       setWatchError(
         t(
           "Ce code de partie n’est pas valide.",
@@ -2327,9 +2329,12 @@ function App() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch(`/api/rooms/${watchCode}`, {
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          `/api/rooms/${encodeURIComponent(parsedCode.data)}`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (response.status === 404) {
           setWatchError(
             t(
@@ -2366,7 +2371,7 @@ function App() {
           return;
         }
         director.reset(null);
-        setCredentials(spectatorCredentials(watchCode));
+        setCredentials(spectatorCredentials(parsedCode.data));
       } catch {
         if (!controller.signal.aborted)
           setWatchError(
