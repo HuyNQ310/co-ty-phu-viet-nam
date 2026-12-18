@@ -11,6 +11,9 @@ importers:
 
   .:
     dependencies:
+      '@mediapipe/tasks-vision':
+        specifier: ^1.4.0
+        version: 1.4.0
       '@react-three/fiber':
         specifier: ^9.8.1
         version: 9.8.1(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.186.1)
@@ -548,6 +551,9 @@ packages:
     engines: {node: '>=18'}
     peerDependencies:
       '@noble/curves': ^1.6.0
+
+  '@mediapipe/tasks-vision@1.4.0':
+    resolution: {integrity: sha512-XWynWyK9Zv9b7EjFt9gIRLe9GYUubpi0r7y8Tsr/4uoharaPxG1SpntU8l0XT47QenylzuvXnjQBzgnuAamc/g==}
 
   '@noble/curves@1.9.7':
     resolution: {integrity: sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==}
@@ -1614,6 +1620,8 @@ snapshots:
   '@kevincharm/noble-bn254-drand@0.0.1(@noble/curves@1.9.7)':
     dependencies:
       '@noble/curves': 1.9.7
+
+  '@mediapipe/tasks-vision@1.4.0': {}
 
   '@noble/curves@1.9.7':
     dependencies:

@@ -27,6 +27,10 @@
   background: #15566a;
   transform: scale(1.15);
 }
+.player-card:is([data-seat="2"], [data-seat="3"]) .reaction-avatar > span {
+  right: auto;
+  left: -4px;
+}
 .reaction-menu {
   position: fixed;
   inset: auto auto 127px 14px;
@@ -177,6 +181,10 @@
     bottom: -3px;
     border-width: 1.5px;
     font: 800 12px / 11px system-ui;
+  }
+  .player-card:is([data-seat="2"], [data-seat="3"]) .reaction-avatar > span {
+    right: auto;
+    left: -3px;
   }
   .reaction-menu {
     bottom: 58px;

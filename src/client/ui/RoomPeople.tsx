@@ -19,11 +19,13 @@ export function RoomLeaderPicker({
   lobby,
   leader,
   disabled,
+  faceUrls,
   onTransferHost,
 }: {
   lobby: LobbyState;
   leader: boolean;
   disabled: boolean;
+  faceUrls?: Partial<Record<Seat, string | null>>;
   onTransferHost: (seat: Seat) => void;
 }) {
   const { t } = useLocale();
@@ -98,7 +100,11 @@ export function RoomLeaderPicker({
                   }
                   onClick={() => onTransferHost(entry.seat)}
                 >
-                  <PlayerAvatar seat={entry.seat} />
+                  <PlayerAvatar
+                    seat={entry.seat}
+                    appearance={entry.appearance}
+                    faceSrc={faceUrls?.[entry.seat] ?? null}
+                  />
                   <strong className="room-leader-name" title={entry.name}>
                     {entry.name}
                   </strong>
@@ -135,6 +141,8 @@ export function LobbySeats({
   leader,
   disabled,
   pending,
+  faceUrls,
+  onCustomizeSeat,
   onAddBot,
   onRemoveBot,
   onBotDifficulty,
@@ -148,6 +156,8 @@ export function LobbySeats({
   leader: boolean;
   disabled: boolean;
   pending: boolean;
+  faceUrls?: Partial<Record<Seat, string | null>>;
+  onCustomizeSeat?: (seat: Seat) => void;
   onAddBot: (seat: Seat) => void;
   onRemoveBot: (seat: Seat) => void;
   onBotDifficulty: (seat: Seat, difficulty: BotDifficulty) => void;
@@ -332,6 +342,15 @@ export function LobbySeats({
         const nextDifficulty = nextBotDifficulty(difficulty);
         const currentLevel = botDifficultyName(difficulty);
         const nextLevel = botDifficultyName(nextDifficulty);
+        const canCustomize =
+          Boolean(onCustomizeSeat) &&
+          player.control === "human" &&
+          (seat === you || (local && player.controller === you));
+        const customizeLabel = t(
+          `Personnaliser ${player.name}`,
+          `Customize ${player.name}`,
+          `Chỉnh nhân vật ${player.name}`,
+        );
         return (
           <li
             key={seat}
@@ -340,7 +359,28 @@ export function LobbySeats({
             data-seat={seat}
             style={style}
           >
-            <PlayerAvatar seat={seat} />
+            {canCustomize && onCustomizeSeat ? (
+              <button
+                type="button"
+                className="seat-avatar-trigger"
+                disabled={disabled}
+                aria-label={customizeLabel}
+                title={customizeLabel}
+                onClick={() => onCustomizeSeat(seat)}
+              >
+                <PlayerAvatar
+                  seat={seat}
+                  appearance={player.appearance}
+                  faceSrc={faceUrls?.[seat] ?? null}
+                />
+              </button>
+            ) : (
+              <PlayerAvatar
+                seat={seat}
+                appearance={player.appearance}
+                faceSrc={faceUrls?.[seat] ?? null}
+              />
+            )}
             <strong>{player.name}</strong>
             {player.control === "bot" ? (
               <ActionButton
@@ -398,6 +438,16 @@ export function LobbySeats({
                 <Icon name="crown" size={13} />
                 {t("Chef", "Leader", "Chủ phòng")}
               </span>
+            )}
+            {canCustomize && onCustomizeSeat && (
+              <button
+                type="button"
+                className="seat-customize"
+                disabled={disabled}
+                onClick={() => onCustomizeSeat(seat)}
+              >
+                {t("Personnage", "Character", "Nhân vật")}
+              </button>
             )}
             {removable && (
               <ActionButton

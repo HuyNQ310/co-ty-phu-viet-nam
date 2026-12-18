@@ -5,6 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { AppearanceInput } from "../../shared/character.js";
 import type { Action, BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type {
   ChatLine,
@@ -22,6 +23,7 @@ import { PROTOCOL_VERSION } from "../../shared/protocol/index.js";
 import { DEBUG_PING_RESPONSE } from "../../shared/protocol/room-diagnostics.js";
 import { director } from "../director/director.js";
 import { translate } from "../i18n.js";
+import { dataUrlToBlob, getLocalAppearance } from "../ui/character-store.js";
 import { RoomDebugController } from "./room-debug.js";
 import { parseRoomResponse, RoomCredentialsSchema } from "./room-response.js";
 import { parseServerMessage } from "./server-message.js";
@@ -48,6 +50,7 @@ export async function enterRoom(
   code?: string,
   bots = 0,
   spectate = false,
+  appearance?: AppearanceInput,
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
@@ -58,8 +61,8 @@ export async function enterRoom(
         code
           ? spectate
             ? { name, spectate: true }
-            : { name }
-          : { name, config, bots },
+            : { name, ...(appearance ? { appearance } : {}) }
+          : { name, config, bots, ...(appearance ? { appearance } : {}) },
       ),
     });
   } catch {
@@ -159,6 +162,7 @@ export function useRoom(
       setReactions([]);
       setChat([]);
       setChatLimited(false);
+      autoUploadedKey.current = null;
     }
   }, [credentials]);
   useEffect(() => {
@@ -178,6 +182,7 @@ export function useRoom(
   const [leaving, setLeaving] = useState(false);
   const [retry, setRetry] = useState(0);
   const leavingRequest = useRef(false);
+  const autoUploadedKey = useRef<string | null>(null);
   const disconnect = useRef<(() => void) | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const sequence = useRef(0);
@@ -668,6 +673,128 @@ export function useRoom(
     }
     socket.current.send(JSON.stringify(message));
   }
+  const uploadAvatar = useCallback(
+    async (
+      blob: Blob,
+      seat?: Seat,
+    ): Promise<{ ok: true; seat: Seat; faceVersion: number } | null> => {
+      if (!credentials) return null;
+      const query = seat === undefined ? "" : `?seat=${seat}`;
+      const response = await fetch(
+        `/api/rooms/${credentials.roomCode}/avatar${query}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${credentials.token}`,
+            "Content-Type": blob.type || "image/webp",
+          },
+          body: blob,
+        },
+      );
+      if (response.status === 429) {
+        setError(
+          translate(
+            "Vous changez de photo trop vite. Patientez un instant.",
+            "You are changing your photo too quickly. Wait a moment.",
+            "Bạn đổi ảnh quá nhanh, vui lòng đợi một lát.",
+          ),
+        );
+        return null;
+      }
+      if (!response.ok) {
+        setError(
+          translate(
+            "Impossible d’envoyer la photo du personnage.",
+            "Could not upload the character photo.",
+            "Không tải được ảnh khuôn mặt lên phòng.",
+          ),
+        );
+        return null;
+      }
+      const data = (await response.json()) as {
+        ok: true;
+        seat: Seat;
+        faceVersion: number;
+      };
+      setLobby((current) =>
+        current
+          ? {
+              ...current,
+              seats: current.seats.map((entry) =>
+                entry.seat === data.seat
+                  ? {
+                      ...entry,
+                      appearance: {
+                        ...entry.appearance,
+                        faceVersion: data.faceVersion,
+                      },
+                    }
+                  : entry,
+              ),
+            }
+          : current,
+      );
+      return data;
+    },
+    [credentials],
+  );
+
+  const deleteAvatar = useCallback(
+    async (seat?: Seat): Promise<boolean> => {
+      if (!credentials) return false;
+      const query = seat === undefined ? "" : `?seat=${seat}`;
+      const response = await fetch(
+        `/api/rooms/${credentials.roomCode}/avatar${query}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${credentials.token}`,
+          },
+        },
+      );
+      if (!response.ok) return false;
+      const targetSeat = seat ?? you?.seat;
+      if (targetSeat !== null && targetSeat !== undefined) {
+        setLobby((current) =>
+          current
+            ? {
+                ...current,
+                seats: current.seats.map((entry) =>
+                  entry.seat === targetSeat
+                    ? {
+                        ...entry,
+                        appearance: {
+                          ...entry.appearance,
+                          faceVersion: null,
+                        },
+                      }
+                    : entry,
+                ),
+              }
+            : current,
+        );
+      }
+      return true;
+    },
+    [credentials, you?.seat],
+  );
+
+  useEffect(() => {
+    if (!credentials || connection !== "online" || you?.seat == null) return;
+    const mySeat = you.seat;
+    const sessionKey = `${credentials.roomCode}:${mySeat}`;
+    if (autoUploadedKey.current === sessionKey) return;
+    const serverSeat = lobby?.seats[mySeat];
+    if (serverSeat?.control !== "human") return;
+    autoUploadedKey.current = sessionKey;
+    if (serverSeat.appearance.faceVersion !== null) return;
+    const localFace = getLocalAppearance(0).faceDataUrl;
+    if (!localFace) return;
+    const blob = dataUrlToBlob(localFace);
+    if (!blob) return;
+    void uploadAvatar(blob, mySeat);
+  }, [credentials, connection, you?.seat, lobby, uploadAvatar]);
+
   const lobbyOp = (op: LobbyOp) =>
     send({ type: "lobby", id: crypto.randomUUID(), op });
   return {
@@ -720,5 +847,14 @@ export function useRoom(
     replaceBot: (member: string, seat: Seat) =>
       lobbyOp({ type: "replace-bot", member, seat }),
     returnToLobby: () => lobbyOp({ type: "return-to-lobby" }),
+    setAppearance: (appearance: AppearanceInput, seat?: Seat) =>
+      send({
+        type: "appearance",
+        id: crypto.randomUUID(),
+        ...(seat === undefined ? {} : { seat }),
+        appearance,
+      }),
+    uploadAvatar,
+    deleteAvatar,
   };
 }

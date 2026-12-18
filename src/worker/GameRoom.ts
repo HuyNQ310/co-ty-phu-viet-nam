@@ -1,5 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOT_TIMING, ECONOMY } from "../shared/board/index.js";
+import {
+  type AppearanceInput,
+  defaultAppearanceInput,
+  sanitizeAppearanceInput,
+} from "../shared/character.js";
 import type {
   Action,
   BotDifficulty,
@@ -55,6 +60,7 @@ type StoredSeat = {
   control: "human" | "bot";
   token_hash: string | null;
   botDifficulty?: BotDifficulty;
+  appearance?: AppearanceInput;
 };
 type StoredMember = {
   id: string;
@@ -63,6 +69,7 @@ type StoredMember = {
   approved: number;
   joined_at: number;
   spectator: number;
+  appearance?: AppearanceInput;
 };
 type Attachment = {
   /** The device's own seat; null while its person waits for a place. */
@@ -172,8 +179,10 @@ async function hashToken(token: string): Promise<string> {
 
 export class GameRoom extends DurableObject<Env> {
   private readonly chatTimes = new Map<string, number[]>();
+  private readonly avatarUploadTimes = new Map<Seat, number[]>();
   private deletingRoom = false;
   private schemaReady = false;
+  private avatarTableReady = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -188,7 +197,15 @@ export class GameRoom extends DurableObject<Env> {
             "SELECT name FROM sqlite_master WHERE type='table' AND name='meta'",
           )
           .toArray().length > 0;
-      if (this.schemaReady) this.createPeopleTables();
+      if (this.schemaReady) {
+        this.createPeopleTables();
+        this.avatarTableReady =
+          this.ctx.storage.sql
+            .exec(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='seat_avatars'",
+            )
+            .toArray().length > 0;
+      }
     });
   }
 
@@ -213,7 +230,10 @@ export class GameRoom extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
     );
     this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS seats (seat INTEGER PRIMARY KEY, name TEXT NOT NULL, control TEXT NOT NULL, token_hash TEXT, bot_difficulty TEXT)",
+      "CREATE TABLE IF NOT EXISTS seats (seat INTEGER PRIMARY KEY, name TEXT NOT NULL, control TEXT NOT NULL, token_hash TEXT, bot_difficulty TEXT, appearance_json TEXT)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS seat_avatars (seat INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
     );
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), seq INTEGER NOT NULL, json TEXT NOT NULL)",
@@ -228,6 +248,7 @@ export class GameRoom extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS commands (seat INTEGER NOT NULL, id TEXT NOT NULL, PRIMARY KEY(seat,id))",
     );
     this.createPeopleTables();
+    this.ensureAppearanceSchema();
     this.schemaReady = true;
   }
 
@@ -395,15 +416,30 @@ export class GameRoom extends DurableObject<Env> {
     if (!this.schemaReady) return [];
     return this.ctx.storage.sql
       .exec<
-        Omit<StoredSeat, "botDifficulty"> & {
+        Omit<StoredSeat, "botDifficulty" | "appearance"> & {
           bot_difficulty?: BotDifficulty | null;
+          appearance_json?: string | null;
         }
       >("SELECT * FROM seats ORDER BY seat")
       .toArray()
-      .map(({ bot_difficulty, ...seat }) => ({
-        ...seat,
-        ...(bot_difficulty ? { botDifficulty: bot_difficulty } : {}),
-      }));
+      .map(({ bot_difficulty, appearance_json, ...seat }) => {
+        let appearance: AppearanceInput | undefined;
+        if (appearance_json) {
+          try {
+            appearance = sanitizeAppearanceInput(
+              JSON.parse(appearance_json) as unknown,
+              seat.seat,
+            );
+          } catch {
+            appearance = undefined;
+          }
+        }
+        return {
+          ...seat,
+          ...(bot_difficulty ? { botDifficulty: bot_difficulty } : {}),
+          ...(appearance ? { appearance } : {}),
+        };
+      });
   }
   /** Add the optional column only when a lobby changes or starts, never on lookup. */
   private ensureBotDifficultyColumn(): void {
@@ -425,17 +461,75 @@ export class GameRoom extends DurableObject<Env> {
         "ALTER TABLE members ADD COLUMN spectator INTEGER NOT NULL DEFAULT 0",
       );
   }
+  /** Add appearance column and seat_avatars table lazily on writes only. */
+  private ensureAppearanceSchema(): void {
+    const seatColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(seats)")
+      .toArray();
+    if (!seatColumns.some((column) => column.name === "appearance_json")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE seats ADD COLUMN appearance_json TEXT",
+      );
+    }
+    const memberColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(members)")
+      .toArray();
+    if (!memberColumns.some((column) => column.name === "appearance_json")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE members ADD COLUMN appearance_json TEXT",
+      );
+    }
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS seat_avatars (seat INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+    );
+    this.avatarTableReady = true;
+  }
+  private avatarVersions(): Map<number, number> {
+    const map = new Map<number, number>();
+    if (!this.schemaReady || !this.avatarTableReady) return map;
+    for (const row of this.ctx.storage.sql
+      .exec<{ seat: number; version: number }>(
+        "SELECT seat, version FROM seat_avatars",
+      )
+      .toArray()) {
+      map.set(row.seat, row.version);
+    }
+    return map;
+  }
+  private deleteSeatAvatar(seat: Seat): void {
+    if (this.avatarTableReady) {
+      this.ctx.storage.sql.exec("DELETE FROM seat_avatars WHERE seat=?", seat);
+    }
+    this.avatarUploadTimes.delete(seat);
+  }
   private members(): StoredMember[] {
     if (!this.schemaReady) return [];
     return this.ctx.storage.sql
-      .exec<Omit<StoredMember, "spectator"> & { spectator?: number }>(
-        "SELECT * FROM members ORDER BY joined_at,id",
-      )
+      .exec<
+        Omit<StoredMember, "spectator" | "appearance"> & {
+          spectator?: number;
+          appearance_json?: string | null;
+        }
+      >("SELECT * FROM members ORDER BY joined_at,id")
       .toArray()
-      .map((row) => ({
-        ...row,
-        spectator: row.spectator === 1 ? 1 : 0,
-      }));
+      .map(({ appearance_json, ...row }) => {
+        let appearance: AppearanceInput | undefined;
+        if (appearance_json) {
+          try {
+            appearance = sanitizeAppearanceInput(
+              JSON.parse(appearance_json) as unknown,
+              0,
+            );
+          } catch {
+            appearance = undefined;
+          }
+        }
+        return {
+          ...row,
+          spectator: row.spectator === 1 ? 1 : 0,
+          ...(appearance ? { appearance } : {}),
+        };
+      });
   }
   private isApproved(attachment: Attachment): boolean {
     if (attachment.seat !== null) return true;
@@ -509,6 +603,29 @@ export class GameRoom extends DurableObject<Env> {
           target,
           entry.seat,
         );
+        if (this.avatarTableReady) {
+          const avatarRow = this.ctx.storage.sql
+            .exec<{ version: number }>(
+              "SELECT version FROM seat_avatars WHERE seat=?",
+              entry.seat,
+            )
+            .toArray()[0];
+          if (avatarRow) {
+            const prevTargetSeq =
+              this.readMeta<number>(`avatar_seq:${target}`) ?? 0;
+            const nextVersion =
+              avatarRow.version > prevTargetSeq
+                ? avatarRow.version
+                : prevTargetSeq + 1;
+            this.ctx.storage.sql.exec(
+              "UPDATE seat_avatars SET seat=?, version=? WHERE seat=?",
+              target,
+              nextVersion,
+              entry.seat,
+            );
+            this.writeMeta(`avatar_seq:${target}`, nextVersion);
+          }
+        }
       }
       this.ctx.storage.sql.exec("DELETE FROM local_seats");
       for (const local of locals) {
@@ -547,6 +664,14 @@ export class GameRoom extends DurableObject<Env> {
     this.chatTimes.clear();
     for (const [key, times] of remappedChatTimes)
       this.chatTimes.set(key, times);
+    const remappedAvatarTimes = new Map<Seat, number[]>();
+    for (const [oldSeat, times] of this.avatarUploadTimes) {
+      const target = moved.get(oldSeat);
+      if (target !== undefined) remappedAvatarTimes.set(target, times);
+    }
+    this.avatarUploadTimes.clear();
+    for (const [seatKey, times] of remappedAvatarTimes)
+      this.avatarUploadTimes.set(seatKey, times);
     // All attachments must be updated before a welcome reports lobby presence.
     for (const { socket, attachment } of shifted)
       if (attachment.synced) this.welcome(socket, attachment, null);
@@ -565,6 +690,7 @@ export class GameRoom extends DurableObject<Env> {
     name: string,
     config: RoomConfig,
     bots = 0,
+    appearance?: AppearanceInput,
   ): Promise<RoomCredentials | null> {
     if (this.deletingRoom) return null;
     const token = newToken();
@@ -582,9 +708,12 @@ export class GameRoom extends DurableObject<Env> {
         this.writeMeta("stateVersion", CURRENT_STATE_VERSION);
         this.writeMeta("rulesVersion", RULES_VERSION);
         this.ctx.storage.sql.exec(
-          "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
+          "INSERT INTO seats(seat,name,control,token_hash,appearance_json) VALUES(0,?,'human',?,?)",
           name,
           tokenHash,
+          appearance
+            ? JSON.stringify(sanitizeAppearanceInput(appearance, 0))
+            : null,
         );
         for (const seat of SEATS.slice(1, 1 + Math.max(0, Math.min(3, bots))))
           this.ctx.storage.sql.exec(
@@ -614,6 +743,7 @@ export class GameRoom extends DurableObject<Env> {
   async join(
     name: string,
     spectate = false,
+    appearance?: AppearanceInput,
   ): Promise<RoomCredentials | { error: string }> {
     if (this.deletingRoom) return { error: "room-not-found" };
     const token = newToken();
@@ -648,11 +778,16 @@ export class GameRoom extends DurableObject<Env> {
         (entry) => entry.control === "human" && entry.token_hash !== null,
       );
       this.ctx.storage.transactionSync(() => {
+        this.ensureAppearanceSchema();
+        this.deleteSeatAvatar(seat);
         this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash) VALUES(?,?,'human',?)",
+          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash,appearance_json) VALUES(?,?,'human',?,?)",
           seat,
           name,
           tokenHash,
+          appearance
+            ? JSON.stringify(sanitizeAppearanceInput(appearance, seat))
+            : null,
         );
         if (needsLeader) this.writeMeta("host", seat);
       });
@@ -665,13 +800,17 @@ export class GameRoom extends DurableObject<Env> {
     )
       return { error: "room-full" };
     this.ensureSpectatorColumn();
+    this.ensureAppearanceSchema();
     this.ctx.storage.sql.exec(
-      "INSERT INTO members(id,name,token_hash,approved,joined_at,spectator) VALUES(?,?,?,?,?,0)",
+      "INSERT INTO members(id,name,token_hash,approved,joined_at,spectator,appearance_json) VALUES(?,?,?,?,?,0,?)",
       newMemberId(),
       name,
       tokenHash,
       locked ? 0 : 1,
       Date.now(),
+      appearance
+        ? JSON.stringify(sanitizeAppearanceInput(appearance, 0))
+        : null,
     );
     this.broadcast({ type: "lobby", lobby: this.lobby() });
     return { roomCode: room.roomCode, seat: null, token };
@@ -740,6 +879,7 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM meta WHERE k=?",
             `takeover:${seat}`,
           );
+          this.deleteSeatAvatar(seat);
         }
         if (seats.includes(this.hostSeat()))
           this.writeMeta("host", nextHost?.seat ?? 0);
@@ -785,6 +925,7 @@ export class GameRoom extends DurableObject<Env> {
     if (!room) throw new Error("Room has not been initialized");
     const seats = this.seats();
     const locals = this.localSeats();
+    const avatars = this.avatarVersions();
     const saved = this.readState();
     return {
       roomCode: room.roomCode,
@@ -826,6 +967,10 @@ export class GameRoom extends DurableObject<Env> {
               (attachment) => attachment.seat === (controller ?? seat),
             ).length > 0,
           controller,
+          appearance: {
+            ...(entry?.appearance ?? defaultAppearanceInput(seat)),
+            faceVersion: entry ? (avatars.get(seat) ?? null) : null,
+          },
         };
       }),
     };
@@ -851,11 +996,16 @@ export class GameRoom extends DurableObject<Env> {
         (entry) => entry.control === "human" && entry.token_hash !== null,
       );
       this.ctx.storage.transactionSync(() => {
+        this.ensureAppearanceSchema();
+        this.deleteSeatAvatar(seat);
         this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash) VALUES(?,?,'human',?)",
+          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash,appearance_json) VALUES(?,?,'human',?,?)",
           seat,
           member.name,
           member.token_hash,
+          member.appearance
+            ? JSON.stringify(sanitizeAppearanceInput(member.appearance, seat))
+            : null,
         );
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
         if (needsLeader) this.writeMeta("host", seat);
@@ -1184,6 +1334,8 @@ export class GameRoom extends DurableObject<Env> {
     if (!attachment.synced) return;
     if (message.type === "lobby")
       return this.handleLobby(socket, attachment, message);
+    if (message.type === "appearance")
+      return this.handleAppearance(socket, attachment, message);
     if (attachment.seat === null)
       return this.reject(socket, message.id, "not-seated");
     // A device acts for its own seat, or names one of its local players.
@@ -1374,6 +1526,170 @@ export class GameRoom extends DurableObject<Env> {
     );
   }
 
+  private handleAppearance(
+    socket: WebSocket,
+    attachment: Attachment,
+    message: Extract<ClientMessage, { type: "appearance" }>,
+  ): void {
+    const seat = attachment.seat;
+    if (seat === null) {
+      this.reject(socket, message.id, "not-seated");
+      return;
+    }
+    if (this.commandUsed(seat, message.id)) {
+      this.reject(socket, message.id, "duplicate");
+      return;
+    }
+    const targetSeat = message.seat ?? seat;
+    if (!this.controlledSeats(seat).includes(targetSeat)) {
+      this.reject(socket, message.id, "not-your-seat");
+      return;
+    }
+    const entry = this.seats().find(
+      (candidate) => candidate.seat === targetSeat,
+    );
+    if (entry?.control !== "human") {
+      this.reject(socket, message.id, "not-a-human");
+      return;
+    }
+    const sanitized = sanitizeAppearanceInput(message.appearance, targetSeat);
+    this.ctx.storage.transactionSync(() => {
+      this.ensureAppearanceSchema();
+      this.ctx.storage.sql.exec(
+        "UPDATE seats SET appearance_json=? WHERE seat=?",
+        JSON.stringify(sanitized),
+        targetSeat,
+      );
+      this.rememberCommand(seat, message.id);
+    });
+    this.broadcast({ type: "lobby", lobby: this.lobby() });
+    this.send(socket, { type: "ack", id: message.id });
+  }
+
+  async putAvatar(
+    token: string,
+    requestedSeat: Seat | null,
+    mime: "image/webp" | "image/png",
+    data: Uint8Array,
+  ): Promise<
+    | { ok: true; seat: Seat; faceVersion: number }
+    | { error: string; status: 401 | 403 | 404 | 429 }
+  > {
+    if (this.deletingRoom || !this.readMeta("room")) {
+      return { error: "room-not-found", status: 404 };
+    }
+    const tokenHash = await hashToken(token);
+    const entry = this.seats().find(
+      (candidate) =>
+        candidate.control === "human" && candidate.token_hash === tokenHash,
+    );
+    if (!entry) {
+      const member = this.members().find(
+        (candidate) => candidate.token_hash === tokenHash,
+      );
+      if (member) return { error: "forbidden", status: 403 };
+      return { error: "unauthorized", status: 401 };
+    }
+    const targetSeat = requestedSeat ?? entry.seat;
+    if (!this.controlledSeats(entry.seat).includes(targetSeat)) {
+      return { error: "forbidden", status: 403 };
+    }
+    const now = Date.now();
+    const recent = (this.avatarUploadTimes.get(targetSeat) ?? []).filter(
+      (timestamp) => now - timestamp < 60_000,
+    );
+    if (recent.length >= 8) {
+      return { error: "rate-limited", status: 429 };
+    }
+    this.avatarUploadTimes.set(targetSeat, [...recent, now]);
+    const prevSeq = this.readMeta<number>(`avatar_seq:${targetSeat}`) ?? 0;
+    const nextVersion = prevSeq + 1;
+    this.ctx.storage.transactionSync(() => {
+      this.ensureAppearanceSchema();
+      this.writeMeta(`avatar_seq:${targetSeat}`, nextVersion);
+      this.ctx.storage.sql.exec(
+        "INSERT OR REPLACE INTO seat_avatars(seat, mime, data, version, updated_at) VALUES(?, ?, ?, ?, ?)",
+        targetSeat,
+        mime,
+        data,
+        nextVersion,
+        now,
+      );
+    });
+    this.broadcast({ type: "lobby", lobby: this.lobby() });
+    return { ok: true, seat: targetSeat, faceVersion: nextVersion };
+  }
+
+  async deleteAvatar(
+    token: string,
+    requestedSeat: Seat | null,
+  ): Promise<
+    | { ok: true; seat: Seat; faceVersion: null }
+    | { error: string; status: 401 | 403 | 404 }
+  > {
+    if (this.deletingRoom || !this.readMeta("room")) {
+      return { error: "room-not-found", status: 404 };
+    }
+    const tokenHash = await hashToken(token);
+    const entry = this.seats().find(
+      (candidate) =>
+        candidate.control === "human" && candidate.token_hash === tokenHash,
+    );
+    if (!entry) {
+      const member = this.members().find(
+        (candidate) => candidate.token_hash === tokenHash,
+      );
+      if (member) return { error: "forbidden", status: 403 };
+      return { error: "unauthorized", status: 401 };
+    }
+    const targetSeat = requestedSeat ?? entry.seat;
+    if (!this.controlledSeats(entry.seat).includes(targetSeat)) {
+      return { error: "forbidden", status: 403 };
+    }
+    this.ctx.storage.transactionSync(() => {
+      this.ensureAppearanceSchema();
+      this.deleteSeatAvatar(targetSeat);
+    });
+    this.broadcast({ type: "lobby", lobby: this.lobby() });
+    return { ok: true, seat: targetSeat, faceVersion: null };
+  }
+
+  async getAvatar(
+    token: string,
+    targetSeat: Seat,
+  ): Promise<
+    | { mime: string; data: Uint8Array; version: number }
+    | { error: string; status: 401 | 403 | 404 }
+  > {
+    if (this.deletingRoom || !this.readMeta("room")) {
+      return { error: "room-not-found", status: 404 };
+    }
+    const tokenHash = await hashToken(token);
+    const humanSeat = this.seats().find(
+      (candidate) =>
+        candidate.control === "human" && candidate.token_hash === tokenHash,
+    );
+    if (!humanSeat) {
+      const member = this.members().find(
+        (candidate) => candidate.token_hash === tokenHash,
+      );
+      if (!member) return { error: "unauthorized", status: 401 };
+      if (member.approved !== 1) return { error: "forbidden", status: 403 };
+    }
+    if (!this.avatarTableReady) {
+      return { error: "avatar-not-found", status: 404 };
+    }
+    const row = this.ctx.storage.sql
+      .exec<{ mime: string; data: ArrayBuffer; version: number }>(
+        "SELECT mime, data, version FROM seat_avatars WHERE seat=?",
+        targetSeat,
+      )
+      .toArray()[0];
+    if (!row) return { error: "avatar-not-found", status: 404 };
+    const bytes = new Uint8Array(row.data);
+    return { mime: row.mime, data: bytes, version: row.version };
+  }
+
   /**
    * Room operations. The leader runs the room; any seated device may also add
    * a player who shares its screen, and remove that player again.
@@ -1438,6 +1754,7 @@ export class GameRoom extends DurableObject<Env> {
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
+        this.deleteSeatAvatar(op.seat);
       });
       this.compactLobbySeats();
       this.seatWaitingMembers();
@@ -1496,6 +1813,7 @@ export class GameRoom extends DurableObject<Env> {
               "DELETE FROM meta WHERE k=?",
               `takeover:${op.seat}`,
             );
+            this.deleteSeatAvatar(op.seat);
           });
           this.chatTimes.delete(`seat:${op.seat}`);
           this.compactLobbySeats();
@@ -1524,6 +1842,7 @@ export class GameRoom extends DurableObject<Env> {
               "DELETE FROM meta WHERE k=?",
               `takeover:${s}`,
             );
+            this.deleteSeatAvatar(s);
           }
         });
         for (const s of kickedSeats) this.chatTimes.delete(`seat:${s}`);
@@ -1645,6 +1964,7 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
+          this.deleteSeatAvatar(target);
         }
       });
       if (!adding) {
@@ -1760,10 +2080,17 @@ export class GameRoom extends DurableObject<Env> {
       false,
       () => {
         this.ensureBotDifficultyColumn();
+        this.ensureAppearanceSchema();
+        this.deleteSeatAvatar(op.seat);
         this.ctx.storage.sql.exec(
-          "UPDATE seats SET name=?,control='human',token_hash=?,bot_difficulty=NULL WHERE seat=?",
+          "UPDATE seats SET name=?,control='human',token_hash=?,bot_difficulty=NULL,appearance_json=? WHERE seat=?",
           member.name,
           member.token_hash,
+          member.appearance
+            ? JSON.stringify(
+                sanitizeAppearanceInput(member.appearance, op.seat),
+              )
+            : null,
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
@@ -2137,6 +2464,8 @@ export class GameRoom extends DurableObject<Env> {
         await this.ctx.storage.deleteAll();
         // Keep expired and unknown rooms storage-free, including after eviction.
         this.schemaReady = false;
+        this.avatarTableReady = false;
+        this.avatarUploadTimes.clear();
         this.deletingRoom = false;
         return;
       }

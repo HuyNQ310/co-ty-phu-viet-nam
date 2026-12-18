@@ -10,6 +10,7 @@ import {
   ECONOMY,
   getBoard,
 } from "../../shared/board/index.js";
+import type { SeatAppearance } from "../../shared/character.js";
 import type {
   GameConfig,
   GameEvent,
@@ -40,10 +41,10 @@ import {
   tileName,
   tilePrice,
 } from "../ui/board-display.js";
-import { useCharacter } from "../ui/Characters.js";
+import { useLocalAppearance } from "../ui/character-store.js";
 import { ConcertHost } from "./ConcertLights.js";
-import { mascot } from "./mascot.js";
-import { litFacades, litPawns } from "./night.js";
+import { litFacades } from "./night.js";
+import PawnModel from "./PawnModel.js";
 import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
 import { siteGeometry } from "./vietnam-sites.js";
 import "./BoardScene.css";
@@ -133,6 +134,8 @@ type BoardProps = {
   onRollAnchor?: (point: { x: number; y: number }) => void;
   saleSeat?: Seat;
   saleBlocked?: boolean;
+  appearances?: Partial<Record<Seat, SeatAppearance>>;
+  faceUrls?: Partial<Record<Seat, string | null>>;
 };
 
 function saleTargets(state: PublicState | null, seat?: Seat): number[] {
@@ -1668,22 +1671,27 @@ function Pawn({
   seat,
   night,
   active,
+  appearance,
+  faceSrc,
   groupRef,
 }: {
   seat: Seat;
   night: boolean;
   active: boolean;
   expression?: number;
+  appearance?: SeatAppearance;
+  faceSrc?: string | null;
   groupRef: (group: THREE.Group | null) => void;
 }) {
-  const { kind, hat, mood: usual } = useCharacter(seat);
-  const mood = expression ?? usual;
+  const localAppearance = useLocalAppearance(seat);
+  const resolvedAppearance = appearance ?? localAppearance;
+  const resolvedFaceSrc =
+    faceSrc !== undefined
+      ? faceSrc
+      : appearance === undefined
+        ? localAppearance.faceDataUrl
+        : null;
   const color = PLAYER_COLORS[seat];
-  const figure = useMemo(
-    () => mascot(kind, hat, mood, color),
-    [kind, hat, mood, color],
-  );
-  useEffect(() => () => figure.dispose(), [figure]);
   return (
     <group ref={groupRef} position={pawnPosition(seat, 0)}>
       {active && (
@@ -1692,19 +1700,17 @@ function Pawn({
           <meshBasicMaterial color="#ffcf59" toneMapped={false} />
         </mesh>
       )}
-      <mesh
-        geometry={figure}
-        rotation={[0, Math.PI / 4, 0]}
-        scale={PAWN_SCALE}
-        castShadow
-      >
-        <meshStandardMaterial
-          key={String(night)}
-          {...(night ? { onBeforeCompile: litPawns } : {})}
-          vertexColors
+      <group rotation={[0, Math.PI / 4, 0]} scale={PAWN_SCALE}>
+        <PawnModel
+          appearance={resolvedAppearance}
+          color={color}
+          faceSrc={resolvedFaceSrc}
+          expression={expression}
+          night={night}
           roughness={0.68}
+          receiveShadow={false}
         />
-      </mesh>
+      </group>
     </group>
   );
 }
@@ -3116,6 +3122,8 @@ function SceneContent(props: BoardProps) {
             }
             key={seat}
             seat={seat}
+            appearance={props.appearances?.[seat]}
+            faceSrc={props.faceUrls?.[seat]}
             active={
               !preview &&
               state?.status === "active" &&

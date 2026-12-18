@@ -391,3 +391,43 @@
     height: 42px;
   }
 }
+
+.seat-avatar-trigger {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 150ms;
+}
+.seat-avatar-trigger:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.seat-avatar-trigger:focus-visible {
+  outline: 3px solid #236cce;
+  outline-offset: 2px;
+}
+.seat-avatar-trigger:disabled {
+  cursor: default;
+}
+.seat-customize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 3px;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--player-color) 45%, #7999a2);
+  border-radius: 999px;
+  color: var(--ink);
+  background: #f5fbf8;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.seat-customize:hover:not(:disabled) {
+  background: #fff;
+}
+.seat-customize:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

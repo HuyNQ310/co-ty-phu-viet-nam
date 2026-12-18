@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  defaultSeatAppearance,
+  SeatAppearanceSchema,
+} from "../../shared/character.js";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import type { ServerMessage } from "../../shared/protocol/index.js";
 import {
@@ -233,14 +237,20 @@ const lobby = z.object({
   resortFestivals: z.boolean().optional(),
   seats: z
     .array(
-      z.object({
-        seat,
-        name: z.string(),
-        control: z.enum(["human", "bot"]).nullable(),
-        botDifficulty: botDifficulty.optional(),
-        online: z.boolean(),
-        controller: seat.nullable().default(null),
-      }),
+      z
+        .object({
+          seat,
+          name: z.string(),
+          control: z.enum(["human", "bot"]).nullable(),
+          botDifficulty: botDifficulty.optional(),
+          online: z.boolean(),
+          controller: seat.nullable().default(null),
+          appearance: SeatAppearanceSchema.optional(),
+        })
+        .transform((entry) => ({
+          ...entry,
+          appearance: entry.appearance ?? defaultSeatAppearance(entry.seat),
+        })),
     )
     .length(4),
 });

@@ -1423,6 +1423,7 @@
   max-width: 378px;
 }
 .welcome-form > label,
+.welcome-name-col > label,
 .join-form > label,
 .settings-fields label,
 .destination-choice label {
@@ -1432,6 +1433,7 @@
   margin-bottom: 8px;
 }
 .welcome-form > input,
+.welcome-name-col > input,
 .join-form input,
 .settings-fields select,
 .destination-choice select {
@@ -1449,6 +1451,59 @@ input::placeholder {
 }
 .welcome-form > input {
   margin-bottom: 12px;
+}
+.welcome-player-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.welcome-name-col {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.welcome-character-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 4px 12px 4px 6px;
+  border: 1.5px solid #559cae;
+  border-radius: 10px;
+  background: var(--paper, #fffcf2);
+  color: var(--ink);
+  box-shadow: 0 3px 0 #5fa9b6;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    transform 150ms;
+}
+.welcome-character-btn:hover {
+  background: #fff;
+  transform: translateY(-2px);
+}
+.welcome-character-btn:active {
+  transform: translateY(1px);
+}
+.welcome-character-btn .player-avatar {
+  width: 34px;
+  height: 36px;
+  flex: none;
+}
+.welcome-character-meta {
+  display: grid;
+  text-align: left;
+  line-height: 1.15;
+}
+.welcome-character-meta strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+.welcome-character-meta small {
+  font-size: 11px;
+  color: #355e67;
+  font-weight: 700;
 }
 .button {
   display: inline-flex;
@@ -2514,6 +2569,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   color: #24546a;
 }
 .lobby-shell .welcome-form > input,
+.lobby-shell .welcome-name-col > input,
 .lobby-shell .join-form input,
 .lobby-shell .settings-fields select,
 .lobby-shell .settings-fields input[type="number"] {
@@ -3084,15 +3140,39 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
     max-width: none;
   }
   .welcome-form > label,
+  .welcome-name-col > label,
   .join-form > label {
     font-size: 12px;
     margin-bottom: 4px;
   }
   .welcome-form > input,
+  .welcome-name-col > input,
   .join-form input {
     padding: 7px 10px;
     font-size: 13px;
     margin-bottom: 8px;
+  }
+  .welcome-name-col > input {
+    margin-bottom: 0;
+  }
+  .welcome-player-row {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .welcome-character-btn {
+    min-height: 34px;
+    padding: 3px 9px 3px 5px;
+    gap: 6px;
+  }
+  .welcome-character-btn .player-avatar {
+    width: 26px;
+    height: 28px;
+  }
+  .welcome-character-meta strong {
+    font-size: 12px;
+  }
+  .welcome-character-meta small {
+    font-size: 10px;
   }
   .welcome-play {
     min-height: 38px;

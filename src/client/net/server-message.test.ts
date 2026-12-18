@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { defaultSeatAppearance } from "../../shared/character.js";
 import { createGame, DEFAULT_GAME_CONFIG } from "../../shared/engine/index.js";
 import { RoomConfigSchema } from "../../shared/protocol/index.js";
 import type { RoomDiagnostics } from "../../shared/protocol/room-diagnostics.js";
@@ -21,6 +22,8 @@ const welcome = {
       name: `Player ${seat + 1}`,
       control: seat === 0 ? "human" : null,
       online: seat === 0,
+      controller: null,
+      appearance: defaultSeatAppearance(seat),
     })),
   },
 };
@@ -435,6 +438,8 @@ function lobby() {
       name: "Fixture",
       control: null,
       online: false,
+      controller: null,
+      appearance: defaultSeatAppearance(seat),
     })),
   };
 }
@@ -492,6 +497,7 @@ describe("room people at the client boundary", () => {
         control: "human",
         online: true,
         controller: seat === 1 ? 0 : null,
+        appearance: defaultSeatAppearance(seat),
       })),
     };
     const message = parseServerMessage(

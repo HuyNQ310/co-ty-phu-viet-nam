@@ -12,6 +12,7 @@ import {
   tilePoint,
 } from "../src/client/scene/board-layout.js";
 import { DECISION_TIMING } from "../src/shared/board/index.js";
+import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -220,6 +221,7 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
               control: player.control,
               online: player.seat === 0,
               controller: null,
+              appearance: defaultSeatAppearance(player.seat),
             })),
           },
         };

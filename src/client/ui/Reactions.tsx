@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
+import type { SeatAppearance } from "../../shared/character.js";
 import type { Seat } from "../../shared/engine/index.js";
 import {
   type Reaction,
@@ -181,11 +182,15 @@ function Sticker({ kind }: { kind: Reaction }) {
 export function ReactionPicker({
   seat,
   name,
+  appearance,
+  faceSrc,
   disabled,
   send,
 }: {
   seat: Seat;
   name: string;
+  appearance?: SeatAppearance;
+  faceSrc?: string | null;
   disabled: boolean;
   send: (seat: Seat, kind: Reaction) => void;
 }) {
@@ -202,7 +207,7 @@ export function ReactionPicker({
         popoverTarget={id}
         disabled={disabled}
       >
-        <PlayerAvatar seat={seat} />
+        <PlayerAvatar seat={seat} appearance={appearance} faceSrc={faceSrc} />
         <span aria-hidden="true">+</span>
       </button>
       <div

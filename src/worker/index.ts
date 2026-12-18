@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 
+import type { Seat } from "../shared/engine/index.js";
 import {
   CreateRoomSchema,
   JoinRoomSchema,
@@ -16,6 +17,98 @@ export { GameRoom, Matchmaker };
 
 const app = new Hono<{ Bindings: Env }>();
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_AVATAR_BYTES = 32_768;
+
+function bearerToken(request: Request): string | null {
+  return (
+    request.headers
+      .get("Authorization")
+      ?.match(/^Bearer ([a-f0-9]{64})$/)?.[1] ?? null
+  );
+}
+
+function parseSeatParam(raw: string | undefined): Seat | null | "invalid" {
+  if (raw === undefined) return null;
+  if (raw === "0" || raw === "1" || raw === "2" || raw === "3") {
+    return Number(raw) as Seat;
+  }
+  return "invalid";
+}
+
+function parseAvatarMime(
+  header: string | undefined,
+): "image/webp" | "image/png" | null {
+  const base = header?.split(";")[0]?.trim().toLowerCase();
+  if (base === "image/webp" || base === "image/png") return base;
+  return null;
+}
+
+function detectAvatarMime(
+  bytes: Uint8Array,
+): "image/webp" | "image/png" | null {
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (
+    bytes.byteLength >= 24 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a &&
+    bytes[12] === 0x49 &&
+    bytes[13] === 0x48 &&
+    bytes[14] === 0x44 &&
+    bytes[15] === 0x52
+  ) {
+    return "image/png";
+  }
+  return null;
+}
+
+async function readBoundedBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; tooLarge: boolean }> {
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength !== null && Number(contentLength) > maxBytes) {
+    return { ok: false, tooLarge: true };
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, bytes: new Uint8Array(0) };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    total += chunk.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return { ok: false, tooLarge: true };
+    }
+    chunks.push(chunk.value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes };
+}
 
 app.get("/robots.txt", (context) => robotsResponse(new URL(context.req.url)));
 app.get("/sitemap.xml", (context) => sitemapResponse(new URL(context.req.url)));
@@ -131,12 +224,16 @@ app.post("/api/rooms", async (context) => {
   const config = parsed.data.config ?? RoomConfigSchema.parse({});
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = roomCode();
-    const created = await context.env.GAME_ROOM.getByName(code).init(
-      code,
-      parsed.data.name,
-      config,
-      parsed.data.bots,
-    );
+    const room = context.env.GAME_ROOM.getByName(code);
+    const created = await (parsed.data.appearance !== undefined
+      ? room.init(
+          code,
+          parsed.data.name,
+          config,
+          parsed.data.bots,
+          parsed.data.appearance,
+        )
+      : room.init(code, parsed.data.name, config, parsed.data.bots));
     if (created)
       return context.json(created, 201, { "Cache-Control": "no-store" });
   }
@@ -149,10 +246,14 @@ app.post("/api/rooms/:roomCode/join", async (context) => {
   const parsed = JoinRoomSchema.safeParse(await readJson(context.req.raw));
   if (!code.success || !parsed.success)
     return context.json({ error: "invalid-room" }, 400);
-  const result = await context.env.GAME_ROOM.getByName(code.data).join(
-    parsed.data.name,
-    parsed.data.spectate === true,
-  );
+  const room = context.env.GAME_ROOM.getByName(code.data);
+  const result = await (parsed.data.appearance !== undefined
+    ? room.join(
+        parsed.data.name,
+        parsed.data.spectate === true,
+        parsed.data.appearance,
+      )
+    : room.join(parsed.data.name, parsed.data.spectate === true));
   if ("error" in result)
     return context.json(result, result.error === "room-not-found" ? 404 : 409);
   return context.json(result, 200, { "Cache-Control": "no-store" });
@@ -173,6 +274,90 @@ app.post("/api/rooms/:roomCode/leave", async (context) => {
     { "Cache-Control": "no-store" },
   );
 });
+app.put("/api/rooms/:roomCode/avatar", async (context) => {
+  if (!sameOrigin(context.req.raw))
+    return context.json({ error: "origin-rejected" }, 403);
+  const code = RoomCodeSchema.safeParse(context.req.param("roomCode"));
+  const seatParam = parseSeatParam(context.req.query("seat"));
+  if (!code.success || seatParam === "invalid")
+    return context.json({ error: "invalid-room" }, 400);
+  const token = bearerToken(context.req.raw);
+  if (!token) return context.json({ error: "unauthorized" }, 401);
+  const declaredMime = parseAvatarMime(context.req.header("Content-Type"));
+  if (!declaredMime)
+    return context.json({ error: "unsupported-media-type" }, 415);
+  const body = await readBoundedBytes(context.req.raw, MAX_AVATAR_BYTES);
+  if (!body.ok) return context.json({ error: "payload-too-large" }, 413);
+  if (body.bytes.byteLength === 0)
+    return context.json({ error: "invalid-avatar" }, 400);
+  if (detectAvatarMime(body.bytes) !== declaredMime)
+    return context.json({ error: "unsupported-media-type" }, 415);
+  const result = await context.env.GAME_ROOM.getByName(code.data).putAvatar(
+    token,
+    seatParam,
+    declaredMime,
+    body.bytes,
+  );
+  if ("error" in result) {
+    return context.json(
+      { error: result.error },
+      result.status,
+      result.status === 429
+        ? { "Retry-After": "60", "Cache-Control": "no-store" }
+        : { "Cache-Control": "no-store" },
+    );
+  }
+  return context.json(result, 200, { "Cache-Control": "no-store" });
+});
+
+app.delete("/api/rooms/:roomCode/avatar", async (context) => {
+  if (!sameOrigin(context.req.raw))
+    return context.json({ error: "origin-rejected" }, 403);
+  const code = RoomCodeSchema.safeParse(context.req.param("roomCode"));
+  const seatParam = parseSeatParam(context.req.query("seat"));
+  if (!code.success || seatParam === "invalid")
+    return context.json({ error: "invalid-room" }, 400);
+  const token = bearerToken(context.req.raw);
+  if (!token) return context.json({ error: "unauthorized" }, 401);
+  const result = await context.env.GAME_ROOM.getByName(code.data).deleteAvatar(
+    token,
+    seatParam,
+  );
+  if ("error" in result) {
+    return context.json({ error: result.error }, result.status, {
+      "Cache-Control": "no-store",
+    });
+  }
+  return context.json(result, 200, { "Cache-Control": "no-store" });
+});
+
+app.get("/api/rooms/:roomCode/avatar/:seat", async (context) => {
+  const code = RoomCodeSchema.safeParse(context.req.param("roomCode"));
+  const seatParam = parseSeatParam(context.req.param("seat"));
+  if (!code.success || seatParam === "invalid" || seatParam === null)
+    return context.json({ error: "invalid-room" }, 400);
+  const token = bearerToken(context.req.raw);
+  if (!token) return context.json({ error: "unauthorized" }, 401);
+  const result = await context.env.GAME_ROOM.getByName(code.data).getAvatar(
+    token,
+    seatParam,
+  );
+  if ("error" in result) {
+    return context.json({ error: result.error }, result.status, {
+      "Cache-Control": "no-store",
+    });
+  }
+  return new Response(result.data, {
+    status: 200,
+    headers: {
+      "Content-Type": result.mime,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, max-age=3600",
+      Vary: "Authorization",
+    },
+  });
+});
+
 app.get("/api/rooms/:roomCode", async (context) => {
   if (context.req.header("Upgrade"))
     return context.json({ error: "invalid-route" }, 400);

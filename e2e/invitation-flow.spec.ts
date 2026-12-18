@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   type ClientMessage,
   PROTOCOL_VERSION,
@@ -43,6 +44,8 @@ async function mockRoom(page: Page, session = credentials) {
               name: ["Invitation host", "Invited player", "", ""][seat],
               control: seat < 2 ? "human" : null,
               online: seat < 2,
+              controller: null,
+              appearance: defaultSeatAppearance(seat),
             })),
           },
         }),
@@ -191,7 +194,7 @@ test("Enter joins the normalized invitation once, trims the nickname, and never 
   expect(requests).toEqual([
     {
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Invited player" },
+      body: expect.objectContaining({ name: "Invited player" }),
     },
   ]);
   await expect.poll(() => room.connections.length).toBe(1);
@@ -258,7 +261,7 @@ test("failed invitation joins retain the nickname and target and allow retry", a
   expect(requests).toEqual(
     Array.from({ length: responses.length + 1 }, () => ({
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Retry guest" },
+      body: expect.objectContaining({ name: "Retry guest" }),
     })),
   );
 });
@@ -304,7 +307,9 @@ test("a saved nickname and other-room credentials keep the invitation open until
     expect(new URL(route.request().url()).pathname).toBe(
       `/api/rooms/${invitedRoom}/join`,
     );
-    expect(route.request().postDataJSON()).toEqual({ name: "Saved guest" });
+    expect(route.request().postDataJSON()).toEqual(
+      expect.objectContaining({ name: "Saved guest" }),
+    );
     return route.fulfill({ status: 200, json: credentials });
   });
   await page.addInitScript((previous) => {

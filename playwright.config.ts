@@ -57,6 +57,7 @@ export default defineConfig({
         "seo.spec.ts",
         "not-found.spec.ts",
         "settings-flow.spec.ts",
+        "character-customizer.spec.ts",
       ],
       use: { baseURL: remoteBaseURL ?? productionURL },
     },

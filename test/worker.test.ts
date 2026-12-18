@@ -4947,7 +4947,7 @@ describe("Room leader, waiting room and shared screens", () => {
         name: "Sam",
       }),
     ).toBe("ack");
-    expect((await lobbyOf(host.roomCode)).seats[1]).toEqual({
+    expect((await lobbyOf(host.roomCode)).seats[1]).toMatchObject({
       seat: 1,
       name: "Sam",
       control: "human",

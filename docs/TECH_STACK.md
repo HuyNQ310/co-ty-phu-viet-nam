@@ -32,6 +32,7 @@ versions at scaffold time and record them in `package.json`; this doc records th
 | Live dice entropy | **Worker Web Crypto** | Fresh cryptographically secure bytes for every roll, uniform rejection sampling, no network wait. | `Math.random`, client-chosen dice, a public deterministic seed. |
 | Legacy beacon compatibility | **drand-client** | Retained signature verification for saved drand rooms and compatibility tools; absent from normal new-room settings. | Breaking saved commitments or mislabelling server draws as publicly verified. |
 | Simulator runner | **tsx** (development only) | Runs the same TypeScript engine with Node, without a separate emit/build step. | A second implementation of the rules in a simulator. |
+| Face cutout AI | **@mediapipe/tasks-vision** (selfie multiclass TFLite + WASM, lazy-loaded) | Self-hosted in-browser face/hair segmentation for custom bobblehead avatars with zero external CDN calls or server GPU cost. | Server-side Python inference or external CDN model fetches. |
 | PWA | **vite-plugin-pwa** | Installable, offline shell, precached assets. | Hand-written service worker. |
 
 The playable prototype installs only the layers it uses. It keeps ordinary CSS

@@ -1,5 +1,7 @@
 import {
   type KeyboardEvent,
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -15,10 +17,11 @@ import { updateSettings, useSettings } from "../settings/store.js";
 import { soundCue, unlockSound } from "../sound.js";
 import ActionButton from "./ActionButton.js";
 import { fullMoney } from "./board-display.js";
-import { CharacterPicker } from "./Characters.js";
 import GraphicsToggle from "./GraphicsToggle.js";
 import Icon from "./Icon.js";
-import ModelGallery from "./ModelGallery.js";
+
+const ModelGallery = lazy(() => import("./ModelGallery.js"));
+
 import RoomDebug, { translatedRegion } from "./RoomDebug.js";
 import RoomSettingsFields, { type RoomSettingsProps } from "./RoomSettings.js";
 import StreamerToggle from "./StreamerToggle.js";
@@ -255,8 +258,11 @@ export default function SettingsPanel({
           <option value="night">{t("Nuit", "Night", "Ban đêm")}</option>
         </select>
       </div>
-      {boardMap === "vietnam" && <ModelGallery />}
-      <CharacterPicker />
+      {boardMap === "vietnam" && (
+        <Suspense fallback={null}>
+          <ModelGallery />
+        </Suspense>
+      )}
       <div className="settings-streamer">
         <StreamerToggle enabled={streamer} onChange={onStreamerChange} />
         <strong aria-hidden="true">

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -192,6 +193,7 @@ async function mountMockedMatch(
         control: player.control,
         online: true,
         controller: null,
+        appearance: defaultSeatAppearance(player.seat),
       })),
     },
   });

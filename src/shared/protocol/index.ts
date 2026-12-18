@@ -5,6 +5,8 @@ import type {
   EconomyRule,
   WorldTourRule,
 } from "../board/index.js";
+import type { AppearanceInput, SeatAppearance } from "../character.js";
+import { AppearanceInputSchema } from "../character.js";
 import type {
   Action,
   BotDifficulty,
@@ -15,9 +17,9 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 12 adds lobby host kick (`kick` op); version 11 added spectator mode
-// (join-to-watch, spectator lobby flags and spectator chat). Stale clients reload.
-export const PROTOCOL_VERSION = 12;
+// Version 13 adds character appearance presets/proportions and avatar sync;
+// version 12 added lobby host kick. Stale clients reload.
+export const PROTOCOL_VERSION = 13;
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -49,10 +51,15 @@ export const CreateRoomSchema = z
     config: RoomConfigSchema.optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
     bots: z.number().int().min(0).max(3).default(0),
+    appearance: AppearanceInputSchema.optional(),
   })
   .strict();
 export const JoinRoomSchema = z
-  .object({ name: NameSchema, spectate: z.boolean().optional() })
+  .object({
+    name: NameSchema,
+    spectate: z.boolean().optional(),
+    appearance: AppearanceInputSchema.optional(),
+  })
   .strict();
 
 const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
@@ -175,6 +182,14 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     .strict(),
   z.object({ type: z.literal("chat"), text: ChatTextSchema }).strict(),
   z.object({ type: z.literal("debug-info") }).strict(),
+  z
+    .object({
+      type: z.literal("appearance"),
+      id,
+      seat: seat.optional(),
+      appearance: AppearanceInputSchema,
+    })
+    .strict(),
 ]);
 /**
  * Room operations. The room leader (`hostSeat`) owns all of them except the
@@ -214,7 +229,13 @@ export type ClientMessage =
     }
   | { type: "lobby"; id: string; op: LobbyOp }
   | { type: "ping"; t: number }
-  | { type: "debug-info" };
+  | { type: "debug-info" }
+  | {
+      type: "appearance";
+      id: string;
+      seat?: Seat;
+      appearance: AppearanceInput;
+    };
 
 /** `seat` is null for someone who joined a waiting room instead of a place. */
 export type RoomCredentials = {
@@ -231,6 +252,7 @@ export type LobbySeat = {
   online: boolean;
   /** A local player shares this seat's device and screen. */
   controller: Seat | null;
+  appearance: SeatAppearance;
 };
 /**
  * Someone without a place: they joined during a match, found every place

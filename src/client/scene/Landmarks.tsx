@@ -125,7 +125,7 @@ const IVORY = "#fbf6ec";
 const CORAL = "#e2574a";
 const GLASS = "#56b4d8";
 
-type Part = {
+export type Part = {
   geometry: THREE.BufferGeometry;
   /** Omitted when the geometry already carries its own colours. */
   color?: string;
