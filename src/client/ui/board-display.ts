@@ -252,7 +252,7 @@ const LEGACY_ENGLISH_TILE_NAMES = [
   "Osaka",
   "Tokyo",
 ] as const;
-type BoardConfig = Pick<GameConfig, "boardRule">;
+type BoardConfig = Pick<GameConfig, "boardRule" | "taiXiuTile">;
 export function tileName(
   index: number,
   config?: BoardConfig,
@@ -309,6 +309,9 @@ export function tileName(
     return tileName(source, { boardRule: "country" }, map);
   }
   const legacy = config !== undefined && boardRule(config) === "legacy";
+  const tile = getBoard(config)[index];
+  if (tile?.kind === "tai-xiu")
+    return translate("Tai Xiu", "Over / Under", "Tài Xỉu");
   if (map === "vietnam") {
     if (index === 8) return "Nhà tù Hỏa Lò";
     if (index === 16) return "Concert";
@@ -330,6 +333,7 @@ export const TILE_ICONS: Record<string, string> = {
   championship: "★",
   "world-tour": "✈",
   chance: "?",
+  "tai-xiu": "🎲",
   tax: "¤",
   resort: "☂",
   city: "⌂",
@@ -350,7 +354,9 @@ export function tileColor(index: number, config?: BoardConfig) {
       ? "#52aab8"
       : tile.kind === "chance"
         ? "#e7b24c"
-        : "#78bda7";
+        : tile.kind === "tai-xiu"
+          ? "#dc2626"
+          : "#78bda7";
 }
 /** Land price under the match's frozen rules; new rooms use the reference grid. */
 export function tilePrice(

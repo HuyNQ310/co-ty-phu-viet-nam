@@ -862,6 +862,14 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
           tile,
         })),
       ];
+    case "tai-xiu":
+      return [
+        { type: "Decline" as const },
+        ...pending.bets.flatMap((amount) => [
+          { type: "PlayTaiXiu" as const, side: "tai" as const, amount },
+          { type: "PlayTaiXiu" as const, side: "xiu" as const, amount },
+        ]),
+      ];
     case "sell":
       // Settling the debt turns the phase optional: Decline finishes it.
       return [
@@ -875,7 +883,9 @@ function sameAction(a: Action, b: Action): boolean {
     a.type === b.type &&
     (!("tile" in a) || ("tile" in b && a.tile === b.tile)) &&
     (!("level" in a) || ("level" in b && a.level === b.level)) &&
-    (!("card" in a) || ("card" in b && a.card === b.card))
+    (!("card" in a) || ("card" in b && a.card === b.card)) &&
+    (!("side" in a) || ("side" in b && a.side === b.side)) &&
+    (!("amount" in a) || ("amount" in b && a.amount === b.amount))
   );
 }
 function rankStandings(state: PublicState, winner?: Seat): Standing[] {
@@ -1965,6 +1975,20 @@ function resolver(
       case "chance":
         chance(seat);
         break;
+      case "tai-xiu": {
+        const tiers = [100_000, 200_000].filter((bet) => bet <= player.cash);
+        const bets =
+          tiers.length > 0 ? tiers : player.cash > 0 ? [player.cash] : [];
+        if (bets.length > 0)
+          open({
+            kind: "tai-xiu",
+            seat,
+            tile: tile.index,
+            bets,
+            round: 1,
+          });
+        break;
+      }
       case "start":
         break;
     }
@@ -2346,6 +2370,61 @@ function resolver(
           });
         }
         break;
+      case "PlayTaiXiu": {
+        if (pending.kind !== "tai-xiu") break;
+        const rollDie = (): number => {
+          if (context.chanceIndex) return context.chanceIndex(6) + 1;
+          const rng = nextRandom(state.rngState);
+          secrets({ rngState: rng.state });
+          return Math.floor(rng.value * 6) + 1;
+        };
+        const dice: readonly [number, number, number] = context.taiXiuDice ?? [
+          rollDie(),
+          rollDie(),
+          rollDie(),
+        ];
+        const total = dice[0] + dice[1] + dice[2];
+        const triple = dice[0] === dice[1] && dice[1] === dice[2];
+        const outcome = triple ? "triple" : total >= 11 ? "tai" : "xiu";
+        const won = action.side === outcome;
+        emit({
+          type: "TaiXiuRolled",
+          seat,
+          tile: pending.tile,
+          side: action.side,
+          dice,
+          won,
+          amount: action.amount,
+        });
+        emit({
+          type: "MoneyTransferred",
+          from: won ? null : seat,
+          to: won ? seat : null,
+          amount: action.amount,
+          reason: won ? "TaiXiuWin" : "TaiXiuLoss",
+        });
+        if (pending.round < 3) {
+          const updatedCash = getPlayer(state, seat).cash;
+          const tiers = [100_000, 200_000].filter((bet) => bet <= updatedCash);
+          const nextBets =
+            tiers.length > 0 ? tiers : updatedCash > 0 ? [updatedCash] : [];
+          if (nextBets.length > 0)
+            open({
+              kind: "tai-xiu",
+              seat,
+              tile: pending.tile,
+              bets: nextBets,
+              round: (pending.round + 1) as 1 | 2 | 3,
+              lastRoll: {
+                side: action.side,
+                dice,
+                won,
+                amount: action.amount,
+              },
+            });
+        }
+        break;
+      }
       case "Decline":
         if (
           pending.kind === "buy" &&
@@ -2664,6 +2743,7 @@ function timeoutAction(state: PublicState): Action {
     case "build":
     case "buyout":
     case "rent-card":
+    case "tai-xiu":
       return { type: "Decline" };
     case "host": {
       // A paid championship is optional: renew your own host for free, never
@@ -3140,6 +3220,14 @@ export function botAction(
         ? { type: "ChooseHost", tile: best }
         : timeoutAction(state);
     }
+    case "tai-xiu":
+      return cash >= rules(state).islandReleaseFee * 4
+        ? {
+            type: "PlayTaiXiu",
+            side: state.round % 2 === 0 ? "tai" : "xiu",
+            amount: pending.bets[0],
+          }
+        : { type: "Decline" };
     case "sell":
       if (optionalSale(state, seat)) return { type: "Decline" };
       if (difficulty === "hard")

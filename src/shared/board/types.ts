@@ -51,6 +51,7 @@ export type Tile =
   | { readonly kind: "championship"; readonly index: number }
   | { readonly kind: "world-tour"; readonly index: number }
   | { readonly kind: "chance"; readonly index: number }
+  | { readonly kind: "tai-xiu"; readonly index: number }
   | { readonly kind: "tax"; readonly index: number };
 
 export type BuildLevelConfig = {

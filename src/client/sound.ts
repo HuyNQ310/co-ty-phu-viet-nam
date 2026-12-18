@@ -1,46 +1,479 @@
-import type { GameEvent } from "../shared/engine/index.js";
-import type { Cheer } from "../shared/protocol/index.js";
+import type { GameEvent, PublicState } from "../shared/engine/index.js";
+import type { Cheer, Reaction } from "../shared/protocol/index.js";
 import { getSettings } from "./settings/store.js";
 
+const DEFAULT_SFX_VOLUME = 0.8;
+const DEFAULT_MUSIC_VOLUME = 0.45;
+const MUSIC_BAR_MS = 2400;
+
+/** Warm lounge chord progression (Cmaj7 -> Am7 -> Fmaj7 -> G6) in Hz. */
+const BGM_CHORDS: readonly (readonly number[])[] = [
+  [261.63, 329.63, 392.0, 493.88],
+  [220.0, 261.63, 329.63, 392.0],
+  [174.61, 220.0, 261.63, 329.63],
+  [196.0, 246.94, 293.66, 329.63],
+];
+
 let context: AudioContext | undefined;
-export function unlockSound() {
-  if (!getSettings().sound || typeof AudioContext === "undefined") return;
+let musicGain: GainNode | undefined;
+let musicTimer: ReturnType<typeof setInterval> | undefined;
+let musicStep = 0;
+let visibilityWired = false;
+
+function ensureContext(): AudioContext | undefined {
+  if (typeof AudioContext === "undefined") return undefined;
   try {
     context ??= new AudioContext();
     if (context.state === "suspended") void context.resume().catch(() => {});
+    if (!visibilityWired && typeof document !== "undefined") {
+      visibilityWired = true;
+      document.addEventListener("visibilitychange", () => syncMusic());
+    }
+    return context;
   } catch {
     /* Sound is optional on devices without audio output. */
+    return undefined;
   }
 }
-const melodies: Partial<Record<GameEvent["type"], number[]>> = {
-  DiceRolled: [180, 248, 165, 320],
-  PropertyBought: [523, 659, 784],
-  PropertyUpgraded: [523, 659, 784, 1047],
-  RentPaid: [784, 523, 392],
-  SalaryPaid: [988, 1319],
-  SentToIsland: [392, 294, 196],
-  ChampionshipChanged: [523, 784, 880, 1047, 1319],
-  GameOver: [523, 659, 784, 1047, 784, 1047],
-};
-export function soundCue(type: GameEvent["type"]) {
-  const ctx = context,
-    notes = melodies[type];
-  if (!ctx || !notes || !getSettings().sound || document.hidden) return;
-  const dice = type === "DiceRolled";
+
+function sfxLevel(): number {
+  const volume = getSettings().sfxVolume;
+  return typeof volume === "number" ? volume : DEFAULT_SFX_VOLUME;
+}
+
+function musicLevel(): number {
+  const volume = getSettings().musicVolume;
+  return typeof volume === "number" ? volume : DEFAULT_MUSIC_VOLUME;
+}
+
+function scheduleMusicBar() {
+  const ctx = context;
+  const master = musicGain;
+  if (!ctx || !master || ctx.state !== "running") return;
+  const chord = BGM_CHORDS[musicStep % BGM_CHORDS.length];
+  musicStep += 1;
+  const now = ctx.currentTime;
+  const barSec = MUSIC_BAR_MS / 1000;
+
+  chord.forEach((hz, index) => {
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = index === 0 ? "triangle" : "sine";
+    osc.frequency.value = index === 0 ? hz * 0.5 : hz;
+    filter.type = "lowpass";
+    filter.frequency.value = 820;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(index === 0 ? 0.045 : 0.025, now + 0.35);
+    gain.gain.setValueAtTime(index === 0 ? 0.04 : 0.022, now + barSec - 0.5);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + barSec);
+    osc.connect(filter).connect(gain).connect(master);
+    osc.start(now);
+    osc.stop(now + barSec + 0.05);
+  });
+
+  chord.slice(1).forEach((hz, index) => {
+    const start = now + 0.35 + index * 0.55;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = hz * 2;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(0.016, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.7);
+    osc.connect(gain).connect(master);
+    osc.start(start);
+    osc.stop(start + 0.75);
+  });
+}
+
+/** Starts, stops, or adjusts the background music loop from current settings. */
+export function syncMusic() {
+  const settings = getSettings();
+  const active =
+    Boolean(settings.music) &&
+    (typeof document === "undefined" || !document.hidden);
+
+  if (!active) {
+    if (musicTimer !== undefined) {
+      clearInterval(musicTimer);
+      musicTimer = undefined;
+    }
+    if (context && musicGain) {
+      const now = context.currentTime;
+      musicGain.gain.cancelScheduledValues(now);
+      musicGain.gain.setTargetAtTime(0.0001, now, 0.08);
+    }
+    return;
+  }
+
+  const ctx = ensureContext();
+  if (!ctx) return;
+  if (!musicGain) {
+    musicGain = ctx.createGain();
+    musicGain.gain.value = musicLevel();
+    musicGain.connect(ctx.destination);
+  } else {
+    const now = ctx.currentTime;
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setTargetAtTime(musicLevel(), now, 0.08);
+  }
+
+  if (musicTimer === undefined) {
+    scheduleMusicBar();
+    musicTimer = setInterval(scheduleMusicBar, MUSIC_BAR_MS);
+  }
+}
+
+export function unlockSound() {
+  const settings = getSettings();
+  if (!settings.sound && !settings.music) return;
+  const ctx = ensureContext();
+  if (ctx && settings.music) syncMusic();
+}
+
+function playNotes(
+  ctx: AudioContext,
+  notes: readonly number[],
+  {
+    step = 0.09,
+    duration = 0.23,
+    wave = "sine",
+    gainPeak = 0.08,
+  }: {
+    step?: number;
+    duration?: number;
+    wave?: OscillatorType;
+    gainPeak?: number;
+  } = {},
+) {
+  const scale = sfxLevel();
+  if (scale <= 0) return;
+  const peak = gainPeak * scale;
   notes.forEach((hz, i) => {
-    const start = ctx.currentTime + i * (dice ? 0.055 : 0.093),
-      end = start + (dice ? 0.048 : 0.23);
-    const tone = ctx.createOscillator(),
-      gain = ctx.createGain();
-    tone.type = dice ? "triangle" : "sine";
+    const start = ctx.currentTime + i * step;
+    const end = start + duration;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    tone.type = wave;
     tone.frequency.value = hz;
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(0.072, start + 0.006);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(peak, start + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     tone.connect(gain).connect(ctx.destination);
     tone.start(start);
-    tone.stop(end + 0.01);
+    tone.stop(end + 0.015);
   });
+}
+
+function playSweep(
+  ctx: AudioContext,
+  fromHz: number,
+  toHz: number,
+  duration: number,
+  wave: OscillatorType = "sine",
+  gainPeak = 0.075,
+) {
+  const scale = sfxLevel();
+  if (scale <= 0) return;
+  const start = ctx.currentTime;
+  const end = start + duration;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(fromHz, start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, toHz), end);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(gainPeak * scale, start + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, end);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(start);
+  osc.stop(end + 0.015);
+}
+
+function playNoise(
+  ctx: AudioContext,
+  duration: number,
+  filterHz: number,
+  filterType: BiquadFilterType = "bandpass",
+  gainPeak = 0.08,
+) {
+  const scale = sfxLevel();
+  if (scale <= 0) return;
+  const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  // Pseudo-random sequence keeps noise deterministic across devices.
+  let seed = 12345;
+  for (let i = 0; i < length; i += 1) {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    data[i] = seed / 2147483648 - 1;
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.frequency.value = filterHz;
+  const gain = ctx.createGain();
+  const now = ctx.currentTime;
+  gain.gain.setValueAtTime(gainPeak * scale, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.start(now);
+}
+
+/** Subtle UI interaction sounds (button click, card open). */
+export function soundUi(kind: "click" | "card-open") {
+  const ctx = context;
+  if (!ctx || !getSettings().sound || document.hidden) return;
+  if (kind === "click") playSweep(ctx, 720, 420, 0.028, "sine", 0.032);
+  else playSweep(ctx, 360, 620, 0.08, "triangle", 0.038);
+}
+
+/** Gentle countdown tick for the final 5 seconds (plays even when tab is hidden). */
+export function soundTick(secondsLeft: number) {
+  const ctx = context;
+  if (!ctx || !getSettings().sound) return;
+  const urgent = secondsLeft <= 1;
+  playSweep(
+    ctx,
+    urgent ? 1120 : 880,
+    urgent ? 820 : 660,
+    0.04,
+    "sine",
+    urgent ? 0.07 : 0.05,
+  );
+}
+
+/** Distinct sound effect for each thrown reaction on impact. */
+export function soundReaction(kind: Reaction) {
+  const ctx = context;
+  if (!ctx || !getSettings().sound || document.hidden) return;
+  switch (kind) {
+    case "bomb":
+      playSweep(ctx, 160, 38, 0.36, "sawtooth", 0.09);
+      playNoise(ctx, 0.34, 420, "lowpass", 0.11);
+      return;
+    case "egg":
+    case "tomato":
+      playSweep(ctx, kind === "egg" ? 320 : 280, 120, 0.12, "triangle", 0.06);
+      playNoise(ctx, 0.13, 1200, "bandpass", 0.075);
+      return;
+    case "water":
+      playNoise(ctx, 0.24, 1800, "highpass", 0.085);
+      playSweep(ctx, 420, 960, 0.14, "sine", 0.05);
+      return;
+    case "beer":
+      playNotes(ctx, [1480, 1975.5], {
+        step: 0.04,
+        duration: 0.24,
+        wave: "sine",
+        gainPeak: 0.07,
+      });
+      return;
+    case "kiss":
+      playSweep(ctx, 640, 1180, 0.08, "sine", 0.06);
+      return;
+    case "flowers":
+      playNotes(ctx, [784, 987.77, 1174.66, 1567.98], {
+        step: 0.05,
+        duration: 0.2,
+        wave: "sine",
+        gainPeak: 0.055,
+      });
+      return;
+    case "brick":
+      playSweep(ctx, 130, 52, 0.16, "triangle", 0.095);
+      playNoise(ctx, 0.09, 600, "lowpass", 0.07);
+      return;
+  }
+}
+
+/** Crisp wooden pawn hop sound synced to each board step. */
+export function soundStep(stepIndex: number, totalSteps: number) {
+  const ctx = context;
+  if (!ctx || !getSettings().sound || document.hidden) return;
+  const scale = sfxLevel();
+  if (scale <= 0) return;
+  const ratio = totalSteps > 1 ? (stepIndex - 1) / (totalSteps - 1) : 1;
+  const startHz = 360 + ratio * 160;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(startHz, now);
+  osc.frequency.exponentialRampToValueAtTime(140, now + 0.045);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.055 * scale, now + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.065);
+}
+
+/** Plays a synthesized sound effect for a game event or event type. */
+export function soundCue(
+  eventOrType: GameEvent | GameEvent["type"],
+  nextState?: PublicState,
+) {
+  const ctx = context;
+  if (!ctx || !getSettings().sound || document.hidden) return;
+  const type = typeof eventOrType === "string" ? eventOrType : eventOrType.type;
+  const event = typeof eventOrType === "string" ? undefined : eventOrType;
+
+  switch (type) {
+    case "DiceRolled":
+      playNotes(ctx, [210, 290, 175, 340, 240], {
+        step: 0.045,
+        duration: 0.045,
+        wave: "triangle",
+        gainPeak: 0.085,
+      });
+      return;
+    case "TaiXiuRolled":
+      if (event?.type === "TaiXiuRolled" && event.won) {
+        playNotes(ctx, [523.25, 659.25, 783.99, 1046.5], {
+          step: 0.065,
+          duration: 0.25,
+          wave: "triangle",
+          gainPeak: 0.09,
+        });
+      } else {
+        playNotes(ctx, [330, 261.63, 196], {
+          step: 0.08,
+          duration: 0.2,
+          wave: "triangle",
+          gainPeak: 0.075,
+        });
+      }
+      return;
+    case "PropertyBought":
+      playNotes(ctx, [523.25, 659.25, 783.99], {
+        step: 0.08,
+        duration: 0.22,
+        gainPeak: 0.08,
+      });
+      return;
+    case "PropertyUpgraded": {
+      const level = event?.type === "PropertyUpgraded" ? event.level : 0;
+      const isHotel =
+        level === 4 ||
+        (event?.type === "PropertyUpgraded" &&
+          nextState?.properties.find((p) => p.tile === event.tile)?.level ===
+            4);
+      if (isHotel) {
+        playNotes(ctx, [523.25, 659.25, 783.99, 1046.5, 1318.5], {
+          step: 0.075,
+          duration: 0.34,
+          wave: "triangle",
+          gainPeak: 0.09,
+        });
+      } else {
+        playNotes(ctx, [392.0, 493.88, 587.33, 783.99], {
+          step: 0.075,
+          duration: 0.22,
+          gainPeak: 0.08,
+        });
+      }
+      return;
+    }
+    case "BoughtOut":
+      playNotes(ctx, [293.66, 440.0, 587.33, 739.99], {
+        step: 0.07,
+        duration: 0.32,
+        wave: "triangle",
+        gainPeak: 0.095,
+      });
+      return;
+    case "RentPaid":
+      playNotes(ctx, [987.77, 1318.51, 783.99], {
+        step: 0.065,
+        duration: 0.18,
+        gainPeak: 0.07,
+      });
+      return;
+    case "MoneyTransferred":
+      playNotes(ctx, [880, 1174.66], {
+        step: 0.06,
+        duration: 0.16,
+        gainPeak: 0.06,
+      });
+      return;
+    case "SalaryPaid":
+      playNotes(ctx, [783.99, 987.77, 1174.66], {
+        step: 0.07,
+        duration: 0.24,
+        gainPeak: 0.08,
+      });
+      return;
+    case "ChampionshipChanged":
+      playNotes(ctx, [523.25, 783.99, 880, 1046.5, 1318.51], {
+        step: 0.08,
+        duration: 0.3,
+        wave: "triangle",
+        gainPeak: 0.085,
+      });
+      return;
+    case "CardDrawn":
+    case "CardUsed":
+      playNotes(ctx, [659.25, 880], {
+        step: 0.055,
+        duration: 0.18,
+        wave: "triangle",
+        gainPeak: 0.065,
+      });
+      return;
+    case "WorldEventChanged":
+      playNotes(ctx, [440, 554.37, 659.25], {
+        step: 0.09,
+        duration: 0.28,
+        wave: "triangle",
+        gainPeak: 0.07,
+      });
+      return;
+    case "SentToIsland":
+      playNotes(ctx, [392, 293.66, 196], {
+        step: 0.11,
+        duration: 0.24,
+        wave: "sawtooth",
+        gainPeak: 0.045,
+      });
+      return;
+    case "LeftIsland":
+      playSweep(ctx, 260, 620, 0.24, "sine", 0.07);
+      return;
+    case "PowerCut":
+      playSweep(ctx, 280, 75, 0.35, "sawtooth", 0.045);
+      return;
+    case "ShieldRaised":
+      playNotes(ctx, [880, 1318.51], {
+        step: 0.07,
+        duration: 0.25,
+        gainPeak: 0.065,
+      });
+      return;
+    case "ShieldBroken":
+      playSweep(ctx, 560, 160, 0.22, "triangle", 0.075);
+      return;
+    case "PlayerBankrupt":
+      playNotes(ctx, [261.63, 233.08, 196.0, 130.81], {
+        step: 0.14,
+        duration: 0.42,
+        wave: "sawtooth",
+        gainPeak: 0.055,
+      });
+      return;
+    case "GameOver":
+      playNotes(ctx, [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5], {
+        step: 0.095,
+        duration: 0.35,
+        wave: "triangle",
+        gainPeak: 0.095,
+      });
+      return;
+    default:
+      return;
+  }
 }
 
 const cheerNotes: Record<Cheer, number[]> = {
@@ -51,11 +484,13 @@ const cheerNotes: Record<Cheer, number[]> = {
   gasp: [440, 587],
   boo: [196, 175],
 };
+
 /** Crowd sounds for a viewer's cheer; a bigger crowd plays louder, never longer. */
 export function cheerCue(kind: Cheer, intensity = 1) {
   const ctx = context;
   if (!ctx || !getSettings().sound || document.hidden) return;
-  const level = Math.min(0.05 + intensity * 0.01, 0.12);
+  const level = Math.min(0.05 + intensity * 0.01, 0.12) * sfxLevel();
+  if (level <= 0) return;
   if (kind === "applause" || kind === "boo") {
     const length = Math.floor(ctx.sampleRate * 0.6);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);

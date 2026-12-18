@@ -1,0 +1,97 @@
+.signature-moment-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: max(4.2rem, env(safe-area-inset-top, 0px) + 3.2rem);
+}
+
+.signature-moment {
+  --moment-accent: #c74024;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 15.5rem;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 0.72rem 1.15rem;
+  border-radius: 14px;
+  background: linear-gradient(#fffaf0, #f5ecd9);
+  border: 2px solid var(--moment-accent);
+  box-shadow:
+    0 5px 0 #526f5f,
+    0 16px 34px rgba(23, 59, 69, 0.26);
+  color: #173b45;
+}
+
+.signature-moment-badge {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 10px;
+  background: var(--moment-accent);
+  color: #fffaf0;
+  box-shadow: 0 3px 0 rgba(23, 59, 69, 0.25);
+  flex-shrink: 0;
+}
+
+.signature-moment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.signature-moment-kicker {
+  font-family: "Trebuchet MS", sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--moment-accent);
+}
+
+.signature-moment-title {
+  margin: 0;
+  font-family: "Trebuchet MS", sans-serif;
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #173b45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.signature-moment-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #46666e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.signature-moment[data-tone="danger"] {
+  --moment-accent: #c74024;
+}
+
+.signature-moment[data-tone="hotel"] {
+  --moment-accent: #d97706;
+}
+
+.signature-moment[data-tone="buyout"] {
+  --moment-accent: #0f766e;
+}
+
+.signature-moment[data-tone="festival"] {
+  --moment-accent: #be185d;
+}
+
+.signature-moment[data-tone="victory"] {
+  --moment-accent: #15803d;
+}

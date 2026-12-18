@@ -5,6 +5,9 @@ export type ClientSettings = {
   version: 1;
   lighting?: "auto" | "day" | "night";
   sound?: boolean;
+  music?: boolean;
+  sfxVolume?: number;
+  musicVolume?: number;
   boardMap?: "world" | "vietnam";
   graphics: "high" | "low";
   boardZoom: number;
@@ -57,6 +60,15 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
       ? { lighting: record.lighting }
       : {}),
     ...(typeof record.sound === "boolean" ? { sound: record.sound } : {}),
+    ...(typeof record.music === "boolean" ? { music: record.music } : {}),
+    ...(typeof record.sfxVolume === "number" &&
+    Number.isFinite(record.sfxVolume)
+      ? { sfxVolume: Math.min(1, Math.max(0, record.sfxVolume)) }
+      : {}),
+    ...(typeof record.musicVolume === "number" &&
+    Number.isFinite(record.musicVolume)
+      ? { musicVolume: Math.min(1, Math.max(0, record.musicVolume)) }
+      : {}),
     ...(record.boardMap === "vietnam" || record.boardMap === "world"
       ? { boardMap: record.boardMap }
       : {}),

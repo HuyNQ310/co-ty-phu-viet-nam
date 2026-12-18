@@ -74,9 +74,7 @@ import { botDifficultyName } from "./ui/bot-display.js";
 import CardMoment from "./ui/CardMoment.js";
 import Changelog from "./ui/Changelog.js";
 import { initialLooks } from "./ui/Characters.js";
-
 import { cardName } from "./ui/chance-display.js";
-
 import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
 import HeldCardHand from "./ui/HeldCardHand.js";
@@ -98,6 +96,7 @@ import {
   WaitingRoom,
 } from "./ui/RoomPeople.js";
 import { QuickSettings } from "./ui/RoomSettings.js";
+import SignatureMoment from "./ui/SignatureMoment.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
 import {
@@ -1752,6 +1751,7 @@ function MatchView({
       <Weather state={game} />
       <WorldNotice state={game} />
       <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
+      <SignatureMoment />
 
       <header className="match-topbar">
         <Logo small />
@@ -2699,6 +2699,7 @@ function App() {
     fourResortRent: room.lobby?.fourResortRent ?? true,
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
+    taiXiuTile: true,
     chanceRule: room.lobby?.chanceRule ?? "reworked",
     resortFestivals: room.lobby ? resortFestivals(room.lobby) : false,
     escapeCard: room.lobby ? room.lobby.escapeCard === true : true,

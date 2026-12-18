@@ -38,6 +38,7 @@ import type { AnimationContext } from "../director/director.js";
 import { director, useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
 import { nightAt, useSettings } from "../settings/store.js";
+import { soundStep } from "../sound.js";
 import {
   buildingColor,
   money,
@@ -424,6 +425,7 @@ function TileFace({
   pickable,
   forSale,
   boardRule,
+  taiXiuTile,
   unpowered,
 }: {
   index: number;
@@ -438,6 +440,7 @@ function TileFace({
   pickable: boolean;
   forSale: boolean;
   boardRule: BoardRule;
+  taiXiuTile?: boolean;
 }) {
   const { locale } = useLocale();
   const { boardMap } = useSettings();
@@ -460,6 +463,7 @@ function TileFace({
               locale,
               forSale,
               boardRule,
+              taiXiuTile,
             }),
         season,
         sky,
@@ -473,6 +477,7 @@ function TileFace({
       salary,
       forSale,
       boardRule,
+      taiXiuTile,
       boardMap,
       season,
       sky,
@@ -612,6 +617,7 @@ function BoardTiles({
               saleSeat !== undefined && Boolean(targets?.includes(tile.index))
             }
             boardRule={rule}
+            taiXiuTile={boardConfig?.taiXiuTile}
             amount={
               owner != null && state
                 ? propertyRent(state, tile.index)
@@ -1696,6 +1702,7 @@ function Die({
   position: readonly [number, number, number];
 }) {
   const pips = useRef<THREE.InstancedMesh>(null);
+  const pipColor = useSettings().boardMap === "vietnam" ? "#ffd34d" : "#fffaf0";
   useEffect(() => {
     const mesh = pips.current;
     if (!mesh) return;
@@ -1730,7 +1737,7 @@ function Die({
       </mesh>
       <instancedMesh ref={pips} args={[undefined, undefined, 21]}>
         <circleGeometry args={[0.05, 14]} />
-        <meshBasicMaterial color="#fffaf0" toneMapped={false} />
+        <meshBasicMaterial color={pipColor} toneMapped={false} />
       </instancedMesh>
     </group>
   );
@@ -2502,6 +2509,7 @@ function SceneContent(props: BoardProps) {
         if (event.type === "DiceRolled") flightSeat = null;
         if (event.type === "ChampionshipChanged" && event.host)
           fireworks.current?.(event.host.tile);
+        if (event.type === "BoughtOut") fireworks.current?.(event.tile);
         if (
           event.type === "PropertyUpgraded" &&
           (getProperty(context.next, event.tile)?.level ?? 0) >= 4
@@ -2774,6 +2782,11 @@ function SceneContent(props: BoardProps) {
                   const at = (step - 1) * duration;
                   if (tile === 0)
                     timeline.call(paySalary, [], at + duration * 0.9);
+                  timeline.call(
+                    () => soundStep(step, count),
+                    [],
+                    at + duration * 0.42,
+                  );
                   timeline.to(
                     pawn.position,
                     { x, z, duration: duration * 0.9, ease: "sine.inOut" },
