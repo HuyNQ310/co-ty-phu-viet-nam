@@ -177,7 +177,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
             skill: z.number().int().min(0).max(11).optional(),
             color: z.number().int().min(0).max(11).optional(),
             seat,
-            value: z.number().int().min(0).max(47),
+            value: z.number().int().min(0).max(55),
           })
           .strict(),
         z.object({ type: z.literal("add-bot"), seat }).strict(),

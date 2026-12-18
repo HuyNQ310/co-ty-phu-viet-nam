@@ -18,3 +18,13 @@ it("keeps all 48 wardrobe combinations finite and on their bases", () => {
     g.dispose();
   }
 });
+
+it("builds all eight Vietnamese characters within the same bounds", () => {
+  for (let kind = 4; kind < 12; kind++) {
+    const g = mascot(kind, 0, 0, "#1264ce");
+    g.computeBoundingBox();
+    expect(g.boundingBox?.max.y).toBeLessThan(0.95);
+    expect(g.boundingBox?.min.y).toBeCloseTo(-0.028);
+    g.dispose();
+  }
+});

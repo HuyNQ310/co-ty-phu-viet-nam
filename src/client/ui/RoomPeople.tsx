@@ -6,6 +6,12 @@ import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
+import {
+  characterNames,
+  decodeLook,
+  VN_FIRST,
+  withKind,
+} from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
@@ -46,12 +52,7 @@ function ChooseLook({
     t("Olive", "Olive", "Xanh ô liu"),
     t("Brique", "Brick", "Đỏ gạch"),
   ];
-  const names = [
-    t("Voyageur", "Traveller", "Du khách"),
-    t("Chat", "Cat", "Mèo"),
-    t("Lapin", "Rabbit", "Thỏ"),
-    t("Ours", "Bear", "Gấu"),
-  ];
+  const names = characterNames(t);
   const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
   const [skill, setSkill] = useState(selected);
   const [cards, setCards] = useState(false);
@@ -164,7 +165,7 @@ function ChooseLook({
           ref.current?.showModal();
         }}
       >
-        {names[value % 4]} · {t("Couleur", "Color", "Màu")} ✎
+        {names[decodeLook(value).kind]} · {t("Couleur", "Color", "Màu")} ✎
       </button>
       <dialog
         className="look-dialog"
@@ -244,8 +245,8 @@ function ChooseLook({
                 <button
                   type="button"
                   key={name}
-                  aria-pressed={draft % 4 === i}
-                  onClick={() => setDraft(draft - (draft % 4) + i)}
+                  aria-pressed={decodeLook(draft).kind === i}
+                  onClick={() => setDraft(withKind(draft, i))}
                 >
                   {name}
                 </button>
@@ -254,7 +255,8 @@ function ChooseLook({
             <label>
               {t("Chapeau", "Hat", "Mũ")}{" "}
               <select
-                value={Math.floor(draft / 4) % 4}
+                value={decodeLook(draft).hat}
+                disabled={draft >= VN_FIRST}
                 onChange={(e) =>
                   setDraft(
                     draft +
@@ -278,7 +280,8 @@ function ChooseLook({
             <label>
               {t("Expression", "Expression", "Biểu cảm")}{" "}
               <select
-                value={Math.floor(draft / 16)}
+                value={decodeLook(draft).mood}
+                disabled={draft >= VN_FIRST}
                 onChange={(e) =>
                   setDraft((draft % 16) + Number(e.target.value) * 16)
                 }

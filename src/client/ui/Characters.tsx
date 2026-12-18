@@ -15,7 +15,7 @@ try {
     if (
       Array.isArray(parsed) &&
       parsed.length === 4 &&
-      parsed.every((v) => Number.isInteger(v) && v >= 0 && v < 48)
+      parsed.every((v) => Number.isInteger(v) && v >= 0 && v < 56)
     )
       styles = parsed;
   } else if (old && /^[0-3]{4}$/.test(old)) styles = old.split("").map(Number);
@@ -37,14 +37,58 @@ export function useCharacter(seat: Seat, synced?: number) {
     () => 0,
   );
   const value = synced ?? local;
-  return {
-    kind: value % 4,
-    hat: Math.floor(value / 4) % 4,
-    mood: Math.floor(value / 16),
-    value,
-  };
+  return { ...decodeLook(value), value };
+}
+/**
+ * A look is 0-47 for the four mascots (kind + 4 * hat + 16 * mood) or 48-55
+ * for the eight Vietnamese characters, whose outfit is fixed.
+ */
+export const VN_FIRST = 48;
+export function decodeLook(value: number) {
+  return value >= VN_FIRST
+    ? { kind: 4 + value - VN_FIRST, hat: 0, mood: 0 }
+    : {
+        kind: value % 4,
+        hat: Math.floor(value / 4) % 4,
+        mood: Math.floor(value / 16),
+      };
+}
+/** The same look with another character; mascots keep the hat and mood. */
+export function withKind(value: number, kind: number) {
+  if (kind >= 4) return VN_FIRST + kind - 4;
+  const old = decodeLook(value);
+  return kind + 4 * old.hat + 16 * old.mood;
 }
 export const skin = ["#ffd199", "#ffa649", "#fffbf0", "#ba7546"];
+/** Skin and hair of the Vietnamese characters (kind 4 to 11). */
+export const VN_LOOKS = [
+  { skin: "#f1c08d", hair: "#2f2420" },
+  { skin: "#d9a066", hair: "#2f2420" },
+  { skin: "#ffd9b0", hair: "#3a2430" },
+  { skin: "#cf8f5a", hair: "#2f2420" },
+  { skin: "#e8b88a", hair: "#cfcfcf" },
+  { skin: "#f6cba0", hair: "#4a2c24" },
+  { skin: "#ffd9b0", hair: "#6b4a2a" },
+  { skin: "#e9b283", hair: "#241c1c" },
+];
+export function characterNames(
+  t: (fr: string, en: string, vi: string) => string,
+) {
+  return [
+    t("Voyageur", "Traveller", "Du khách"),
+    t("Chat", "Cat", "Mèo"),
+    t("Lapin", "Rabbit", "Thỏ"),
+    t("Ours", "Bear", "Gấu"),
+    t("Vendeuse de riz gluant", "Sticky-rice seller", "Bà bán xôi"),
+    t("Motard", "Moto driver", "Ông xe ôm"),
+    t("Prêteuse", "Loan shark", "Cô chủ nợ"),
+    t("Pote de comptoir", "Drinking buddy", "Anh thợ nhậu"),
+    t("Chef de quartier", "Block warden", "Bác tổ trưởng"),
+    t("Commère", "Gossip", "Chị dâu hóng"),
+    t("Dandy", "Rich kid", "Cậu ấm"),
+    t("Entremetteuse", "Matchmaker", "Dì Ba"),
+  ];
+}
 export function Portrait({
   seat,
   previewColor,
@@ -58,8 +102,10 @@ export function Portrait({
   mood: number;
   previewColor?: string;
 }) {
+  const vn = kind >= 4 ? kind - 4 : -1;
   const c = previewColor ?? PLAYER_COLORS[seat],
-    fur = skin[kind];
+    fur = vn >= 0 ? VN_LOOKS[vn].skin : skin[kind],
+    hair = vn >= 0 ? VN_LOOKS[vn].hair : "#492e29";
   return (
     <svg aria-hidden="true" viewBox="0 0 100 104" width="100%" height="100%">
       <path fill={c} d="M10 104Q12 70 50 70T90 104Z" />
@@ -78,7 +124,10 @@ export function Portrait({
             </>
           ) : (
             <>
-              <circle r={kind ? 15 : 10} fill={kind ? fur : "#492e29"} />
+              <circle
+                r={kind && vn < 0 ? 15 : 10}
+                fill={kind && vn < 0 ? fur : hair}
+              />
               <circle r="8" fill="#f7aa85" />
             </>
           )}
@@ -88,10 +137,12 @@ export function Portrait({
       {kind === 0 && (
         <path
           d="M12 50Q7 15 47 15Q85 12 88 47L72 34 64 40 53 32Q40 46 12 50"
-          fill="#492e29"
+          fill={hair}
         />
       )}
-      {kind > 0 && <ellipse cx="50" cy="67" rx="18" ry="13" fill="#ffe6bc" />}
+      {kind > 0 && vn < 0 && (
+        <ellipse cx="50" cy="67" rx="18" ry="13" fill="#ffe6bc" />
+      )}
       {[-1, 1].map((s) => (
         <g key={s} transform={`translate(${50 + s * 16} 54)`}>
           <ellipse cy="10" cx={s * 7} rx="6" ry="3" fill="#fa8077" />
@@ -150,8 +201,143 @@ export function Portrait({
           <circle cx="50" cy="10" r="7" fill="#fff5ce" />
         </>
       )}
+      {vn >= 0 && <VietnamGear vn={vn} color={c} />}
     </svg>
   );
+}
+/** The signature accessories of each Vietnamese character, in portrait space. */
+function VietnamGear({ vn, color }: { vn: number; color: string }) {
+  const glasses = (
+    <g fill="#1d1a24" stroke="#1d1a24" strokeWidth="2">
+      <rect x="27" y="48" width="20" height="12" rx="5" />
+      <rect x="53" y="48" width="20" height="12" rx="5" />
+      <path d="M47 53H53" fill="none" />
+    </g>
+  );
+  switch (vn) {
+    case 0:
+      return (
+        <>
+          <path
+            fill="#ffcf67"
+            stroke="#aa571f"
+            strokeWidth="2"
+            d="M3 34L50 3 97 34Q52 42 3 34Z"
+          />
+          <path d="M30 80Q50 90 70 80L66 74Q50 82 34 74Z" fill="#d63a3a" />
+        </>
+      );
+    case 1:
+      return (
+        <>
+          <path
+            d="M14 31Q16 6 50 6Q84 6 86 31Q50 38 14 31Z"
+            fill="#6b7a3a"
+            stroke="#3f4a21"
+            strokeWidth="2"
+          />
+          <path
+            d="M50 12L52 18 58 18 53 22 55 28 50 24 45 28 47 22 42 18 48 18Z"
+            fill="#ffd83a"
+          />
+          <path
+            d="M36 70Q50 66 64 70"
+            stroke="#2b221f"
+            strokeWidth="4"
+            fill="none"
+            strokeLinecap="round"
+          />
+        </>
+      );
+    case 2:
+      return (
+        <>
+          <circle cx="50" cy="8" r="9" fill="#3a2430" />
+          {glasses}
+          <circle cx="15" cy="64" r="3.5" fill="#ffca42" />
+          <circle cx="85" cy="64" r="3.5" fill="#ffca42" />
+        </>
+      );
+    case 3:
+      return (
+        <>
+          <path d="M14 30Q50 22 86 30L86 38Q50 30 14 38Z" fill="#d63a3a" />
+          <circle cx="50" cy="63" r="4" fill="#f06a5a" />
+        </>
+      );
+    case 4:
+      return (
+        <>
+          <g fill="none" stroke="#c9a23a" strokeWidth="2.5">
+            <circle cx="37" cy="54" r="9" />
+            <circle cx="63" cy="54" r="9" />
+            <path d="M46 54H54" />
+          </g>
+          <path
+            d="M38 71Q50 67 62 71"
+            stroke="#bdbdbd"
+            strokeWidth="4"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <rect x="78" y="82" width="12" height="18" rx="3" fill="#d63a3a" />
+        </>
+      );
+    case 5:
+      return (
+        <>
+          {[-22, 0, 22].map((x) => (
+            <rect
+              key={x}
+              x={42 + x}
+              y="2"
+              width="16"
+              height="12"
+              rx="6"
+              fill="#ff9bc2"
+            />
+          ))}
+          <circle cx="82" cy="20" r="8" fill="#ff7aa8" />
+          <circle cx="82" cy="20" r="3" fill="#ffd83a" />
+        </>
+      );
+    case 6:
+      return (
+        <>
+          <path d="M15 33Q50 -4 85 33Z" fill={color} />
+          <rect x="62" y="28" width="32" height="7" rx="3" fill={color} />
+          {glasses}
+          <path
+            d="M34 80Q50 94 66 80"
+            stroke="#ffca42"
+            strokeWidth="3"
+            fill="none"
+          />
+        </>
+      );
+    default:
+      return (
+        <>
+          {[-34, -17, 0, 17, 34].map((x) => (
+            <circle
+              key={x}
+              cx={50 + x}
+              cy={14 + Math.abs(x) * 0.45}
+              r="9"
+              fill="#241c1c"
+            />
+          ))}
+          <circle cx="78" cy="16" r="7" fill="#ff7aa8" />
+          <path
+            d="M44 70Q50 74 56 70"
+            stroke="#d62c4a"
+            strokeWidth="4"
+            fill="none"
+            strokeLinecap="round"
+          />
+        </>
+      );
+  }
 }
 export function CharacterPicker() {
   const { t } = useLocale();
@@ -166,17 +352,7 @@ export function CharacterPicker() {
     for (const fn of listeners) fn();
   }
   const rows = [
-    [
-      t("Personnage", "Character", "Nhân vật"),
-      [
-        t("Voyageur", "Traveller", "Du khách"),
-        t("Chat", "Cat", "Mèo"),
-        t("Lapin", "Rabbit", "Thỏ"),
-        t("Ours", "Bear", "Gấu"),
-      ],
-      kind,
-      1,
-    ],
+    [t("Personnage", "Character", "Nhân vật"), characterNames(t), kind, 1],
     [
       t("Chapeau", "Headwear", "Phụ kiện"),
       [
@@ -231,8 +407,14 @@ export function CharacterPicker() {
               {label}
               <select
                 value={current}
+                disabled={kind >= 4 && weight > 1}
                 onChange={(e) =>
-                  save(look.value + (Number(e.target.value) - current) * weight)
+                  save(
+                    weight === 1
+                      ? withKind(look.value, Number(e.target.value))
+                      : look.value +
+                          (Number(e.target.value) - current) * weight,
+                  )
                 }
               >
                 {options.map((v, i) => (
@@ -249,7 +431,7 @@ export function CharacterPicker() {
         type="button"
         className="shuffle-style"
         onClick={() =>
-          save((look.value + 1 + Math.floor(Math.random() * 47)) % 48)
+          save((look.value + 1 + Math.floor(Math.random() * 55)) % 56)
         }
       >
         🎲 {t("Au hasard", "Randomize", "Phối ngẫu nhiên")}
