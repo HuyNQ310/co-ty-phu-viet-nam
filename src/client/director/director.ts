@@ -145,7 +145,7 @@ class Director {
         this.update({ viewState: moved });
         this.animator?.snap(moved);
       }
-      if (!behind) soundCue(event.type);
+      if (!behind) soundCue(event, moved);
       const next = salary ? applyEvent(moved, salary) : moved;
       let settled = false;
       const settle = () => {

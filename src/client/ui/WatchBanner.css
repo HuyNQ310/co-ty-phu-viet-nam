@@ -4,11 +4,16 @@
   gap: 0.25rem 0.75rem;
   align-items: baseline;
   justify-content: center;
-  padding: 0.4rem 0.9rem;
+  padding: 0.4rem 0.95rem;
   border-radius: 999px;
-  background: rgb(20 24 38 / 0.82);
-  color: #fff;
+  background: #fffaf0;
+  color: #173b45;
+  border: 2px solid #526f5f;
+  box-shadow:
+    0 3px 0 #526f5f,
+    0 8px 18px rgba(23, 59, 69, 0.22);
   font-size: 0.9rem;
+  font-weight: 700;
   pointer-events: none;
 }
 
@@ -42,11 +47,14 @@
 
 .audience-chat p {
   margin: 0;
-  padding: 0.3rem 0.7rem;
-  border-radius: 0.8rem;
-  background: rgb(20 24 38 / 0.78);
-  color: #fff;
+  padding: 0.35rem 0.75rem;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #173b45;
+  border: 2px solid #526f5f;
+  box-shadow: 0 3px 0 #526f5f;
   font-size: 0.85rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 

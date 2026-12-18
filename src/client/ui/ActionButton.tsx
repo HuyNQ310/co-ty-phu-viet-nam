@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { soundUi } from "../sound.js";
 
 /** Unavailable actions stay focusable so their explanation works by keyboard. */
 export default function ActionButton({
@@ -17,6 +18,7 @@ export default function ActionButton({
           event.preventDefault();
           return;
         }
+        soundUi("click");
         onClick?.(event);
       }}
     />

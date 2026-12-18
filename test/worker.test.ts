@@ -3277,7 +3277,7 @@ describe("Authoritative private rooms", () => {
       expect((await reconnect.next("welcome")).you.seat).toBeNull();
     },
   );
-  it("freezes new rooms on rules version 18 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it("freezes new rooms on rules version 19 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3312,7 +3312,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("18");
+    expect(rules).toBe("19");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);

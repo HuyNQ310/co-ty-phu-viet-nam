@@ -91,6 +91,13 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Sell"), tile }).strict(),
   z.object({ type: z.literal("ChooseHost"), tile }).strict(),
   z.object({ type: z.literal("ChooseTarget"), tile }).strict(),
+  z
+    .object({
+      type: z.literal("PlayTaiXiu"),
+      side: z.enum(["tai", "xiu"]),
+      amount: z.number().int().positive(),
+    })
+    .strict(),
   z.object({ type: z.literal("Buy"), level }).strict(),
   z.object({ type: z.literal("Build"), level }).strict(),
   z

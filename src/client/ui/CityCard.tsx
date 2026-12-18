@@ -29,6 +29,7 @@ import {
 } from "../../shared/engine/index.js";
 import { useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
+import { soundUi } from "../sound.js";
 import {
   levelName,
   money,
@@ -75,6 +76,7 @@ export default function CityCard({
         ? document.activeElement
         : null;
     dialog.showModal();
+    soundUi("card-open");
     return () => {
       dialog.close();
       if (previousFocus?.isConnected) previousFocus.focus();
@@ -664,6 +666,12 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
           "Piochez une carte. Fortune, voyage ou surprise au programme.",
           "Draw a card and follow its instructions.",
           "Rút thẻ và làm theo hướng dẫn.",
+        );
+      case "tai-xiu":
+        return t(
+          "Pariez sur 3 dés : Petit (4-10) ou Grand (11-17) pour doubler votre mise. Les triples reviennent à la banque.",
+          "Bet on 3 dice: Under (4-10) or Over (11-17) to double your bet. Triples go to the bank.",
+          "Đặt cược 3 xúc xắc: Xỉu (4-10) hoặc Tài (11-17) để nhận x2 tiền cược. Ra Bão (3 mặt giống nhau) nhà cái ăn.",
         );
       default:
         return t(
