@@ -23,6 +23,7 @@ import {
   getProperty,
   legalActions,
   powerCutActive,
+  powerCutRemainingLaps,
   propertyRefund,
   propertyRent,
 } from "../../shared/engine/index.js";
@@ -93,6 +94,7 @@ import {
   lawnTexture,
   lotTexture,
   noteTexture,
+  powerCutTexture,
   roadTexture,
   scoreTexture,
   shieldTexture,
@@ -100,6 +102,7 @@ import {
 import { Downtown, type DowntownHandle } from "./Downtown.js";
 import { BeachUmbrella, bake, Landmarks } from "./Landmarks.js";
 import { Fireworks, Transit } from "./Transit.js";
+import { monumentFlagSpot } from "./town-layout.js";
 import { useBoardView } from "./use-board-view.js";
 
 const DEFAULT_BOARD_ROTATION = new THREE.Quaternion();
@@ -882,7 +885,7 @@ function Towns({
               dummy.scale.set(width * 0.72, 0.094 * scale[1], depth * 0.78);
               dummy.updateMatrix();
               roofs.current?.setMatrixAt(roofCount, dummy.matrix);
-              roofs.current?.setColorAt(roofCount++, color.set("#d44b25"));
+              roofs.current?.setColorAt(roofCount++, color.set(roofColor));
             }
           }
           count += 1;
@@ -952,6 +955,55 @@ function Towns({
           dummy.updateMatrix();
           details.current.setMatrixAt(detailCount, dummy.matrix);
           details.current.setColorAt(detailCount++, color.set(roofColor));
+          if (!preview && owner != null) {
+            const { localX, localZ } = monumentFlagSpot(
+              tile.index,
+              resort,
+              hosting,
+            );
+            const [fx, fz] = tilePoint(
+              tile.index,
+              localX + (growing?.shake ?? 0),
+              localZ,
+            );
+            const flagScale = scale[1];
+            const flagColor = PLAYER_COLORS[owner];
+            const pushFlagPart = (
+              bottom: number,
+              dimensions: [number, number, number],
+              hex: string,
+              rotY = angle,
+            ) => {
+              dummy.rotation.set(0, rotY, 0);
+              dummy.position.set(fx, LOT_TOP + bottom + dimensions[1] / 2, fz);
+              dummy.scale.set(...dimensions);
+              dummy.updateMatrix();
+              details.current?.setMatrixAt(detailCount, dummy.matrix);
+              details.current?.setColorAt(detailCount++, color.set(hex));
+            };
+            pushFlagPart(
+              0,
+              [0.08 * scale[0], 0.036 * flagScale, 0.08 * scale[0]],
+              "#fffaf4",
+            );
+            const poleBottom = 0.036 * flagScale;
+            const poleHeight = 0.46 * flagScale;
+            pushFlagPart(poleBottom, [0.02, poleHeight, 0.02], "#5d4c3e");
+            pushFlagPart(
+              poleBottom + poleHeight,
+              [0.038, 0.038, 0.038],
+              "#ffdf70",
+            );
+            const wingY = poleBottom + poleHeight - 0.11 * flagScale;
+            for (const yaw of [-Math.PI / 4, Math.PI / 4]) {
+              pushFlagPart(
+                wingY,
+                [0.16 * scale[0], 0.1 * flagScale, 0.016],
+                flagColor,
+                angle + yaw,
+              );
+            }
+          }
         } else if (resort) {
           // A low bungalow under a wide thatch roof, beside the parasol.
           building(0.2, 0.36, 0.14, 0.26, 0.1, 0.14);
@@ -1068,7 +1120,7 @@ function Towns({
       </instancedMesh>
       <instancedMesh
         ref={details}
-        args={[undefined, undefined, 384]}
+        args={[undefined, undefined, 512]}
         castShadow
       >
         <boxGeometry />
@@ -1290,6 +1342,57 @@ function ShieldMarkers({ state }: { state: PublicState | null }) {
             </sprite>
           );
         })}
+    </>
+  );
+}
+
+function PowerCutMarker({
+  tile,
+  laps,
+  shielded,
+}: {
+  tile: number;
+  laps: number;
+  shielded: boolean;
+}) {
+  const texture = useMemo(() => powerCutTexture(laps), [laps]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const [x, z] = tileCenter(tile);
+  return (
+    <sprite
+      position={[x, LOT_TOP + (shielded ? 1.16 : 0.72), z]}
+      scale={[0.58, 0.29, 1]}
+      renderOrder={4}
+    >
+      <spriteMaterial
+        map={texture}
+        transparent
+        depthTest={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
+function PowerCutMarkers({ state }: { state: PublicState | null }) {
+  if (!state) return null;
+  return (
+    <>
+      {state.properties
+        .map((property) => ({
+          tile: property.tile,
+          laps: powerCutRemainingLaps(state, property),
+          shielded: Boolean(property.shielded),
+        }))
+        .filter(({ laps }) => laps > 0)
+        .map(({ tile, laps, shielded }) => (
+          <PowerCutMarker
+            key={tile}
+            tile={tile}
+            laps={laps}
+            shielded={shielded}
+          />
+        ))}
     </>
   );
 }
@@ -2990,6 +3093,7 @@ function SceneContent(props: BoardProps) {
         <ResortProps boardRule={rule} />
         <FestivalMarkers state={state} animated={ambient} />
         {!preview && <ShieldMarkers state={state} />}
+        {!preview && <PowerCutMarkers state={state} />}
         <Landmarks
           boardRule={rule}
           state={state}

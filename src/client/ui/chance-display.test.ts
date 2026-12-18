@@ -7,6 +7,7 @@ import {
 } from "../../shared/engine/index.js";
 import { setLocale } from "../i18n.js";
 import {
+  chanceDeckSummary,
   describeCard,
   describeChanceCard,
   describeChanceCardDetails,
@@ -252,4 +253,40 @@ describe("luck-card descriptions without a draw", () => {
       }
     },
   );
+});
+
+describe("chanceDeckSummary", () => {
+  it("reports exact counts and percentages for reworked deck with market events", () => {
+    expect(
+      chanceDeckSummary({ ...DEFAULT_GAME_CONFIG, marketEvents: true }),
+    ).toEqual({
+      unique: 37,
+      total: 48,
+      beneficial: 28,
+      adverse: 20,
+      beneficialPercent: 58.3,
+      adversePercent: 41.7,
+    });
+  });
+
+  it("reports 50/50 split for reworked deck without market events and legacy deck counts", () => {
+    expect(chanceDeckSummary(DEFAULT_GAME_CONFIG)).toEqual({
+      unique: 25,
+      total: 36,
+      beneficial: 18,
+      adverse: 18,
+      beneficialPercent: 50,
+      adversePercent: 50,
+    });
+    expect(
+      chanceDeckSummary({ chanceRule: "original", escapeCard: false }),
+    ).toEqual({
+      unique: 16,
+      total: 16,
+      beneficial: 11,
+      adverse: 5,
+      beneficialPercent: 68.8,
+      adversePercent: 31.3,
+    });
+  });
 });

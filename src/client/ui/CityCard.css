@@ -330,3 +330,86 @@
     font-size: 20px;
   }
 }
+
+.city-card-shield {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 7px 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #164674;
+  background: #dff0fc;
+  box-shadow: 0 2px 0 #95c4ea;
+}
+.city-card-power-cut {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 2px solid #ffd043;
+  background: #172736;
+  color: #f3f7fa;
+  box-shadow: 0 3px 0 #0d1822;
+}
+.city-card-power-cut strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 850;
+  color: #ffd043;
+}
+.city-card-power-cut small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #dbe6ef;
+}
+.city-card-prisoners {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f1efe0;
+  text-align: left;
+}
+.city-card-prisoners strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2f5359;
+}
+.city-card-prisoners ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.city-card-prisoners li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #173b45;
+}
+.city-card-prisoner-dot {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 50%;
+}
+.city-card-prisoner-turns {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: #fffaf0;
+  color: #1d4e5a;
+}
