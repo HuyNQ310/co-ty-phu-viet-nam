@@ -6,6 +6,7 @@ import {
   type PlayerState,
   type PublicState,
   type WorldEvent,
+  worldEventTurnsRemaining,
 } from "../../shared/engine/index.js";
 import { translate as t } from "../i18n.js";
 import { money, tileName } from "./board-display.js";
@@ -92,11 +93,19 @@ export function WorldNotice({ state }: { state: PublicState }) {
   const event = state.worldEvent;
   if (!event || state.status !== "active") return null;
   const [icon, title, description] = eventCopy(event, state);
+  const turnsLeft = worldEventTurnsRemaining(state);
   return (
     <div className="world-notice" key={state.round} role="status">
       <span aria-hidden="true">{icon}</span>
       <div>
-        <strong>{title}</strong> · {t("Manche", "Round", "Vòng")} {state.round}
+        <strong>{title}</strong>
+        <div className="world-notice-meta">
+          {t(
+            `Manche ${state.round} · 1 manche · ${turnsLeft} ${turnsLeft === 1 ? "tour restant" : "tours restants"}`,
+            `Round ${state.round} · 1 round · ${turnsLeft} ${turnsLeft === 1 ? "turn" : "turns"} left`,
+            `Vòng ${state.round} · hiệu lực 1 vòng · còn ${turnsLeft} lượt`,
+          )}
+        </div>
         <div>{description}</div>
       </div>
     </div>

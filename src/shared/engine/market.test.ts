@@ -12,13 +12,16 @@ import {
   type GameState,
   getPlayer,
   getProperty,
+  islandTurnsRemaining,
   landPrice,
   legalActions,
   MARKET_CARDS,
   netWorth,
+  powerCutRemainingLaps,
   propertyRent,
   toPublic,
   WORLD_EVENTS,
+  worldEventTurnsRemaining,
 } from "./index.js";
 
 function game(enabled = true, players = 2) {
@@ -239,5 +242,206 @@ describe("whole board calendar", () => {
     const after = finish(next, []);
     expect(after.worldEvent).toBeNull();
     expect(after.nextEventRound).toBe(next.nextEventRound);
+  });
+});
+
+function prop(state: GameState, tile: number) {
+  const entry = getProperty(state, tile);
+  if (!entry) throw new Error(`Missing property ${tile}`);
+  return entry;
+}
+describe("countdown helpers", () => {
+  it("tracks powerCutRemainingLaps from 3 to 0 and resets on owner change, sale, or bankruptcy", () => {
+    const base = game(true, 2);
+    const bought = applyEvent(base, {
+      type: "PropertyBought",
+      seat: 0,
+      tile: 1,
+      level: 1,
+      amount: 100_000,
+    });
+    const cut = applyEvent(bought, {
+      type: "PowerCut",
+      seat: 1,
+      tile: 1,
+      untilLap: 3,
+    });
+    expect(powerCutRemainingLaps(cut, prop(cut, 1))).toBe(3);
+
+    const lap1 = applyEvent(cut, {
+      type: "PlayerMoved",
+      seat: 0,
+      position: 0,
+      laps: 1,
+    });
+    expect(powerCutRemainingLaps(lap1, prop(lap1, 1))).toBe(2);
+
+    const lap2 = applyEvent(lap1, {
+      type: "PlayerMoved",
+      seat: 0,
+      position: 0,
+      laps: 2,
+    });
+    expect(powerCutRemainingLaps(lap2, prop(lap2, 1))).toBe(1);
+
+    const lap3 = applyEvent(lap2, {
+      type: "PlayerMoved",
+      seat: 0,
+      position: 0,
+      laps: 3,
+    });
+    expect(powerCutRemainingLaps(lap3, prop(lap3, 1))).toBe(0);
+
+    const boughtOut = applyEvent(cut, {
+      type: "BoughtOut",
+      seat: 1,
+      previousOwner: 0,
+      tile: 1,
+      amount: 200_000,
+    });
+    expect(powerCutRemainingLaps(boughtOut, prop(boughtOut, 1))).toBe(
+      0,
+    );
+
+    const sold = applyEvent(cut, {
+      type: "PropertySold",
+      seat: 0,
+      tile: 1,
+      amount: 100_000,
+    });
+    expect(powerCutRemainingLaps(sold, prop(sold, 1))).toBe(0);
+
+    const bankrupt = applyEvent(cut, {
+      type: "PlayerBankrupt",
+      seat: 0,
+      creditor: null,
+      writtenOff: 0,
+      turnOrder: [1],
+      roundSeatsRemaining: [1],
+    });
+    expect(powerCutRemainingLaps(bankrupt, prop(bankrupt, 1))).toBe(0);
+  });
+
+  it("counts down worldEventTurnsRemaining across turns and handles mid-round bankruptcy", () => {
+    const start = game(true, 4);
+    expect(worldEventTurnsRemaining(start)).toBe(0);
+
+    const eventStart = finish(
+      { ...start, round: 3, nextEventRound: 4 },
+      [WORLD_EVENTS.indexOf("crisis"), 0, 1, 2, 3, 2],
+    );
+    expect(eventStart.worldEvent?.kind).toBe("crisis");
+    expect(worldEventTurnsRemaining(eventStart)).toBe(4);
+
+    // Seat 1 bankrupts mid-round, leaving seats 0, 2, 3 in the round order.
+    const afterBankrupt = applyEvent(eventStart, {
+      type: "PlayerBankrupt",
+      seat: 1,
+      creditor: null,
+      writtenOff: 0,
+      turnOrder: [0, 2, 3],
+      roundSeatsRemaining: [2, 3],
+    });
+    expect(worldEventTurnsRemaining(afterBankrupt)).toBe(2);
+
+    const oneLeft = applyEvent(afterBankrupt, {
+      type: "TurnAdvanced",
+      activeSeat: 3,
+      round: afterBankrupt.round,
+      roundSeatsRemaining: [3],
+    });
+    expect(worldEventTurnsRemaining(oneLeft)).toBe(1);
+
+    // Even if roundSeatsRemaining contains a bankrupt seat, ignore it (min 1 while active).
+    const staleSeats = {
+      ...oneLeft,
+      roundSeatsRemaining: [1, 3] as const,
+    };
+    expect(worldEventTurnsRemaining(staleSeats)).toBe(1);
+
+    const afterRound = finish(oneLeft, []);
+    expect(afterRound.worldEvent).toBeNull();
+    expect(worldEventTurnsRemaining(afterRound)).toBe(0);
+  });
+
+  it("computes islandTurnsRemaining for reference and prototype economies", () => {
+    const refGame = createGame(
+      { ...DEFAULT_GAME_CONFIG, economyRule: "reference" },
+      [
+        { playerId: "p0", name: "P0", control: "human" },
+        { playerId: "p1", name: "P1", control: "human" },
+      ],
+      11,
+      { now: 0 },
+    ).state;
+    expect(islandTurnsRemaining(refGame, getPlayer(refGame, 0))).toBeNull();
+
+    let refJailed = applyEvent(refGame, {
+      type: "SentToIsland",
+      seat: 0,
+      reason: "tile",
+    });
+    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(3);
+
+    refJailed = applyEvent(refJailed, {
+      type: "IslandEscapeFailed",
+      seat: 0,
+      islandTurns: 1,
+    });
+    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(2);
+
+    refJailed = applyEvent(refJailed, {
+      type: "IslandEscapeFailed",
+      seat: 0,
+      islandTurns: 2,
+    });
+    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(1);
+
+    const refReleased = applyEvent(refJailed, {
+      type: "LeftIsland",
+      seat: 0,
+      method: "released",
+    });
+    expect(
+      islandTurnsRemaining(refReleased, getPlayer(refReleased, 0)),
+    ).toBeNull();
+
+    const refBankrupt = applyEvent(refJailed, {
+      type: "PlayerBankrupt",
+      seat: 0,
+      creditor: null,
+      writtenOff: 0,
+      turnOrder: [1],
+      roundSeatsRemaining: [1],
+    });
+    expect(
+      islandTurnsRemaining(refBankrupt, getPlayer(refBankrupt, 0)),
+    ).toBeNull();
+
+    const protoGame = createGame(
+      { ...DEFAULT_GAME_CONFIG, economyRule: "prototype" },
+      [
+        { playerId: "p0", name: "P0", control: "human" },
+        { playerId: "p1", name: "P1", control: "human" },
+      ],
+      11,
+      { now: 0 },
+    ).state;
+    let protoJailed = applyEvent(protoGame, {
+      type: "SentToIsland",
+      seat: 0,
+      reason: "tile",
+    });
+    expect(islandTurnsRemaining(protoJailed, getPlayer(protoJailed, 0))).toBe(
+      2,
+    );
+    protoJailed = applyEvent(protoJailed, {
+      type: "IslandEscapeFailed",
+      seat: 0,
+      islandTurns: 1,
+    });
+    expect(islandTurnsRemaining(protoJailed, getPlayer(protoJailed, 0))).toBe(
+      1,
+    );
   });
 });

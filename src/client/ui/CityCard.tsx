@@ -15,7 +15,9 @@ import {
   buyoutPrice,
   economyRule,
   getProperty,
+  islandTurnsRemaining,
   type PublicState,
+  powerCutRemainingLaps,
   previewPropertyRent,
   propertyRent,
   propertyRentAt,
@@ -88,6 +90,7 @@ export default function CityCard({
   const tile = getBoard(state.config)[index];
   const landmark = sites[tileName(index, state.config)];
   const property = getProperty(state, index);
+  const powerCutLaps = property ? powerCutRemainingLaps(state, property) : 0;
   const owner =
     property?.owner != null
       ? state.players.find((player) => player.seat === property.owner)
@@ -224,6 +227,35 @@ export default function CityCard({
                 )}
               </p>
               <BoostBadge boost={rentBoost(state, index)} />
+              {property.shielded && (
+                <p className="city-card-shield">
+                  <span aria-hidden="true">🛡️</span>
+                  {t(
+                    "Bouclier actif · bloque la prochaine attaque",
+                    "Shield active · blocks the next attack",
+                    "Lá chắn đang bật · chặn đòn tấn công tiếp theo",
+                  )}
+                </p>
+              )}
+              {powerCutLaps > 0 && (
+                <div className="city-card-power-cut" role="status">
+                  <strong>
+                    <span aria-hidden="true">⚡</span>
+                    {t(
+                      `Coupure · ${powerCutLaps} ${powerCutLaps === 1 ? "tour restant" : "tours restants"}`,
+                      `Power cut · ${powerCutLaps} ${powerCutLaps === 1 ? "lap" : "laps"} left`,
+                      `Cúp điện · còn ${powerCutLaps} vòng`,
+                    )}
+                  </strong>
+                  <small>
+                    {t(
+                      `Loyer = 0 jusqu'à ${powerCutLaps} ${powerCutLaps === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
+                      `Rent = 0 until the owner passes Start ${powerCutLaps} ${powerCutLaps === 1 ? "time" : "times"} or ownership changes.`,
+                      `Tiền thuê = 0 cho tới khi chủ qua Xuất phát ${powerCutLaps} lần hoặc đổi chủ.`,
+                    )}
+                  </small>
+                </div>
+              )}
             </div>
             {tile.kind === "city" ? (
               <CityDeed state={state} seat={seat} index={index} />
@@ -584,6 +616,23 @@ function ResortDeed({
 function SpaceRule({ state, index }: { state: PublicState; index: number }) {
   const host = state.championshipHost;
   const rules = ruleEconomy(economyRule(state.config));
+  const tileKind = getBoard(state.config)[index].kind;
+  const prisoners =
+    tileKind === "island"
+      ? state.players
+          .map((player) => ({
+            player,
+            turnsLeft: islandTurnsRemaining(state, player),
+          }))
+          .filter(
+            (
+              entry,
+            ): entry is {
+              player: (typeof state.players)[number];
+              turnsLeft: number;
+            } => entry.turnsLeft !== null,
+          )
+      : [];
   const text = (() => {
     switch (getBoard(state.config)[index].kind) {
       case "start":
@@ -670,7 +719,41 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
         {TILE_ICONS[getBoard(state.config)[index].kind]}
       </span>
       <p className="tile-rule">{text}</p>
-      {getBoard(state.config)[index].kind === "championship" && host && (
+      {prisoners.length > 0 && (
+        <div className="city-card-prisoners">
+          <strong>
+            {t(
+              isVietnamBoard()
+                ? "Détenus actuellement :"
+                : "Actuellement sur l'île :",
+              isVietnamBoard()
+                ? "Currently detained:"
+                : "Currently on the Island:",
+              isVietnamBoard() ? "Đang bị giam:" : "Đang ở đảo:",
+            )}
+          </strong>
+          <ul>
+            {prisoners.map(({ player, turnsLeft }) => (
+              <li key={player.seat}>
+                <span
+                  className="city-card-prisoner-dot"
+                  style={{ backgroundColor: PLAYER_COLORS[player.seat] }}
+                  aria-hidden="true"
+                />
+                <span>{player.name}</span>
+                <span className="city-card-prisoner-turns">
+                  {t(
+                    `${turnsLeft} ${turnsLeft === 1 ? "tour restant" : "tours restants"}`,
+                    `${turnsLeft} ${turnsLeft === 1 ? "turn" : "turns"} left`,
+                    `còn ${turnsLeft} lượt`,
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {tileKind === "championship" && host && (
         <p className="city-card-boost" data-source="championship">
           <span aria-hidden="true">★</span>
           {t(

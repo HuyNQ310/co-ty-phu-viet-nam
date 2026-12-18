@@ -176,6 +176,38 @@ export function powerCutActive(
     getPlayer(state, property.owner).laps < property.powerCutUntilLap
   );
 }
+export function powerCutRemainingLaps(
+  state: PublicState,
+  property: PropertyState,
+): number {
+  if (
+    !powerCutActive(state, property) ||
+    property.owner === null ||
+    property.powerCutUntilLap === undefined
+  )
+    return 0;
+  return Math.max(
+    1,
+    property.powerCutUntilLap - getPlayer(state, property.owner).laps,
+  );
+}
+export function worldEventTurnsRemaining(state: PublicState): number {
+  if (!state.worldEvent) return 0;
+  const remaining = state.roundSeatsRemaining.filter(
+    (seat) => !getPlayer(state, seat).bankrupt,
+  ).length;
+  return state.status === "active" ? Math.max(1, remaining) : remaining;
+}
+export function islandTurnsRemaining(
+  state: PublicState,
+  player: PlayerState,
+): number | null {
+  if (!player.onIsland || player.bankrupt) return null;
+  return Math.max(
+    0,
+    rules(state).islandMaxFailedEscapes - player.islandTurns,
+  );
+}
 /** The opponent still in play with the least (or most) cash; ties keep turn order. */
 export function cashRankedOpponent(
   state: PublicState,

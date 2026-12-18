@@ -5,7 +5,9 @@ import {
 } from "../../shared/board/index.js";
 import {
   arrivalSalary,
+  BAD_CHANCE_CARDS,
   type ChanceCard,
+  chanceDeck,
   chanceRule,
   economyRule,
   type GameConfig,
@@ -1206,4 +1208,35 @@ export function describeChanceCard(
         ),
       };
   }
+}
+
+export type ChanceDeckSummary = {
+  readonly unique: number;
+  readonly total: number;
+  readonly beneficial: number;
+  readonly adverse: number;
+  readonly beneficialPercent: number;
+  readonly adversePercent: number;
+};
+
+export function chanceDeckSummary(
+  config: Pick<GameConfig, "chanceRule" | "escapeCard" | "marketEvents">,
+): ChanceDeckSummary {
+  const deck = chanceDeck(config);
+  const total = deck.length;
+  const unique = new Set(deck).size;
+  const adverse = deck.filter((card) => BAD_CHANCE_CARDS.includes(card)).length;
+  const beneficial = total - adverse;
+  const beneficialPercent =
+    total > 0 ? Math.round((beneficial / total) * 1000) / 10 : 0;
+  const adversePercent =
+    total > 0 ? Math.round((adverse / total) * 1000) / 10 : 0;
+  return {
+    unique,
+    total,
+    beneficial,
+    adverse,
+    beneficialPercent,
+    adversePercent,
+  };
 }

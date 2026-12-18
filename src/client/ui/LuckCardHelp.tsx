@@ -10,6 +10,7 @@ import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
 import CardArt from "./CardArt.js";
 import {
+  chanceDeckSummary,
   describeChanceCard,
   describeChanceCardDetails,
 } from "./chance-display.js";
@@ -39,6 +40,7 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
     };
   }, [selected]);
 
+  const deckSummary = chanceDeckSummary(config);
   const card = selected && describeChanceCard(selected.card, config);
   return (
     <>
@@ -53,6 +55,25 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
             "Rút một trong các thẻ này khi dừng ở ô Cơ hội.",
           )}
         </p>
+        <div className="luck-deck-summary">
+          <p className="luck-deck-summary-line">
+            {t(
+              `Paquet actif : ${deckSummary.total} cartes (${deckSummary.unique} types) - ${deckSummary.beneficial} favorables (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} pénalisantes (${deckSummary.adversePercent}%)`,
+              `Active deck: ${deckSummary.total} cards (${deckSummary.unique} types) - ${deckSummary.beneficial} beneficial (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} adverse (${deckSummary.adversePercent}%)`,
+              `Bộ thẻ hiện tại: ${deckSummary.total} lá (${deckSummary.unique} loại) - ${deckSummary.beneficial} có lợi (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} bất lợi (${deckSummary.adversePercent}%)`,
+            )}
+          </p>
+          <div className="luck-deck-summary-bar" aria-hidden="true">
+            <span
+              className="luck-deck-summary-beneficial"
+              style={{ width: `${deckSummary.beneficialPercent}%` }}
+            />
+            <span
+              className="luck-deck-summary-adverse"
+              style={{ width: `${deckSummary.adversePercent}%` }}
+            />
+          </div>
+        </div>
         <ul className="luck-card-list">
           {[...new Set(chanceDeck(config))].map((entry) => {
             const presentation = describeChanceCard(entry, config);
