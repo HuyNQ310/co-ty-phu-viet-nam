@@ -400,4 +400,51 @@ describe("player board framing", () => {
       side: 1440 * 0.04,
     });
   });
+
+  it("uses portrait HUD-safe insets on narrow tall screens without affecting preview", () => {
+    const camera = initializeBoardCamera(new THREE.OrthographicCamera());
+    for (const [width, height] of [
+      [360, 740],
+      [375, 667],
+      [390, 844],
+      [430, 932],
+    ] as const) {
+      const frame = frameBoard(
+        camera,
+        width,
+        height,
+        false,
+        BOARD_ZOOM.default,
+      );
+      expect(frame.insets).toEqual({
+        top: Math.round(THREE.MathUtils.clamp(height * 0.24, 166, 210)),
+        bottom: Math.round(THREE.MathUtils.clamp(height * 0.19, 132, 175)),
+        side: Math.round(width * 0.03),
+      });
+      for (const x of [frame.bounds.min.x, frame.bounds.max.x])
+        for (const y of [frame.bounds.min.y, frame.bounds.max.y]) {
+          const point = screen(camera, x, y, width, height);
+          expect(point.x).toBeGreaterThanOrEqual(frame.insets.side - 0.001);
+          expect(point.x).toBeLessThanOrEqual(
+            width - frame.insets.side + 0.001,
+          );
+          expect(point.y).toBeGreaterThanOrEqual(frame.insets.top - 0.001);
+          expect(point.y).toBeLessThanOrEqual(
+            height - frame.insets.bottom + 0.001,
+          );
+        }
+      const preview = frameBoard(
+        camera,
+        width,
+        height,
+        true,
+        BOARD_ZOOM.default,
+      );
+      expect(preview.insets).toEqual({
+        top: height * 0.03,
+        bottom: height * 0.03,
+        side: width * 0.03,
+      });
+    }
+  });
 });

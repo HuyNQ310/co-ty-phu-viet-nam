@@ -994,6 +994,65 @@
   margin-top: 0;
 }
 
+@media (max-width: 520px) and (orientation: portrait) {
+  .pause-dialog,
+  .pause-dialog[data-tab="rules"],
+  .pause-dialog[data-debug="true"] {
+    width: calc(100vw - 24px);
+    max-height: calc(100svh - 24px);
+  }
+  .pause-dialog-body {
+    padding: 18px 16px 20px;
+    max-height: calc(100svh - 92px);
+  }
+  .pause-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .pause-tabs button {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .pause-rules .room-settings,
+  .pause-rules .room-settings-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: 14px;
+  }
+  .pause-rules .room-settings-main,
+  .pause-rules .room-settings-rules,
+  .pause-rules .room-settings-fairness,
+  .pause-rules .room-settings-wins {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .settings-language,
+  .settings-streamer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-motion-options {
+    gap: 6px;
+  }
+  .settings-motion-options label {
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+  .pause-debug .room-debug-statistics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pause-debug dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+  .pause-debug dd {
+    text-align: left;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .pause-dialog {
     width: min(

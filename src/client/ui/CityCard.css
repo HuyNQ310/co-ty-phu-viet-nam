@@ -418,6 +418,30 @@ body:has(.city-card-dialog[open]) .world-notice {
   color: #1d4e5a;
 }
 
+@media (max-width: 760px) and (orientation: portrait) {
+  .city-card {
+    padding-top: 38px;
+  }
+  .city-card .city-card-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .city-card-deed {
+    overflow-x: auto;
+  }
+  .city-card-table th,
+  .city-card-table td {
+    padding: 5px 4px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  .city-card-table td {
+    white-space: nowrap;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .city-card-dialog {
     width: min(

@@ -51,6 +51,7 @@ export default defineConfig({
         "room-flow.spec.ts",
         "spectator-flow.spec.ts",
         "mobile-landscape.spec.ts",
+        "mobile-portrait.spec.ts",
         "bot-difficulty.spec.ts",
         "pause-game.spec.ts",
         "smoke.spec.ts",

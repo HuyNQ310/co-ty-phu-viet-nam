@@ -125,11 +125,21 @@ export function frameBoard(
           bottom: Math.max(48 * ui, height * 0.13),
           side: width * 0.04,
         }
-      : {
-          top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
-          bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
-          side: width * 0.04,
-        };
+      : width <= 520 && height > width
+        ? {
+            top: Math.round(
+              THREE.MathUtils.clamp(height * 0.24, 166 * ui, 210 * ui),
+            ),
+            bottom: Math.round(
+              THREE.MathUtils.clamp(height * 0.19, 132 * ui, 175 * ui),
+            ),
+            side: Math.round(width * 0.03),
+          }
+        : {
+            top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
+            bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
+            side: width * 0.04,
+          };
   const bounds = new THREE.Box3();
   const referenceBounds = new THREE.Box3();
   const point = new THREE.Vector3();

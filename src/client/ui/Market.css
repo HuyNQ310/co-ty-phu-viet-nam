@@ -248,6 +248,20 @@
   }
 }
 
+@media (max-width: 520px) and (orientation: portrait) {
+  .world-notice {
+    top: calc(max(8px, var(--safe-top)) + 150px);
+    max-width: min(90vw, 340px);
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+  .game-shell .bank-trigger {
+    top: calc(100% + 42px);
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .world-notice {
     top: calc(max(4px, var(--safe-top)) + 58px);

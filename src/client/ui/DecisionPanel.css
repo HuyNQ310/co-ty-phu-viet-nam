@@ -665,6 +665,132 @@
   }
 }
 
+@media (max-width: 850px) and (orientation: portrait) {
+  .contextual-action:has(.decision-pick),
+  .contextual-action:has(.decision-resume) {
+    width: min(440px, calc(100vw - 24px));
+    bottom: max(92px, calc(var(--safe-bottom) + 84px));
+  }
+}
+
+@media (max-width: 540px) and (orientation: portrait) {
+  .contextual-action:has(.decision-pick),
+  .contextual-action:has(.decision-resume) {
+    width: min(440px, calc(100vw - 24px));
+    bottom: max(134px, calc(var(--safe-bottom) + 126px));
+  }
+  .decision-popup-ribbon {
+    min-width: 0;
+    max-width: calc(100% - 104px);
+    padding: 6px 14px;
+    font-size: 14px;
+  }
+  .decision-popup-inner {
+    display: block;
+    max-height: calc(100svh - 64px);
+    padding: 34px 16px 16px;
+  }
+  .decision-story-art,
+  .decision-illustration .city-art,
+  .decision-island-art {
+    max-height: 110px;
+    width: auto;
+    max-width: 160px;
+  }
+  .decision-popup h2 {
+    font-size: 22px;
+  }
+  .decision-popup .construction-cost {
+    font-size: 16px;
+  }
+  .decision-popup .construction-rent {
+    font-size: 12px;
+  }
+  .decision-confirmation {
+    flex-wrap: wrap;
+    gap: 8px;
+    position: sticky;
+    bottom: -16px;
+    background: #fffaf0;
+    padding: 8px 0 2px;
+    margin-top: 12px;
+    z-index: 2;
+  }
+  .decision-popup .decision-confirm {
+    min-width: 0;
+  }
+  .decision-popup .decision-confirmation .button {
+    min-height: 44px;
+    flex: 1 1 120px;
+    padding: 10px 14px;
+  }
+  .game-shell .decision-pick .pick-head {
+    flex-wrap: wrap;
+  }
+  .game-shell .decision-pick .pick-list {
+    max-width: 100%;
+    width: 100%;
+    min-height: 40px;
+    font-size: 16px;
+  }
+  .game-shell .decision-pick .pick-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .game-shell .decision-pick .pick-summary {
+    min-width: 0;
+  }
+  .game-shell .decision-pick .pick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sale-topline {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sale-controls {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sale-confirmation {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sale-confirmation .sale-confirm {
+    min-width: 0;
+    flex: 1 1 140px;
+    min-height: 44px;
+    white-space: normal;
+  }
+  .game-shell .decision-pick h2 {
+    font-size: 17px;
+  }
+  .game-shell .decision-sale .sale-topline h2 {
+    white-space: normal;
+    font-size: 16px;
+  }
+  .game-shell .sale-confirmation .button {
+    min-height: 44px;
+    white-space: normal;
+    flex: 1 1 120px;
+  }
+  .game-shell .decision-pick .pick-actions .button {
+    min-height: 44px;
+    flex: 1 1 110px;
+    white-space: normal;
+    text-align: center;
+  }
+  .game-shell .decision-pick .pick-actions .decision-confirm {
+    min-width: 0;
+    flex: 1 1 160px;
+    white-space: normal;
+    min-height: 44px;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .decision-popup.decision-panel {
     width: min(
