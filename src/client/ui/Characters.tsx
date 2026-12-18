@@ -202,6 +202,7 @@ export function Portrait({
         </>
       )}
       {vn >= 0 && <VietnamGear vn={vn} color={c} />}
+      {vn >= 0 && <VietnamProp vn={vn} hair={hair} />}
     </svg>
   );
 }
@@ -338,6 +339,103 @@ function VietnamGear({ vn, color }: { vn: number; color: string }) {
         </>
       );
   }
+}
+/** Eyebrows and the joke prop each character holds, in portrait space. */
+function VietnamProp({ vn, hair }: { vn: number; hair: string }) {
+  const tilt = [4, -5, 2, 6, -2, -4, 7, -3][vn];
+  return (
+    <>
+      <g stroke={hair} strokeWidth="3" strokeLinecap="round">
+        <path d={`M35 ${44 - tilt}L46 ${44 + tilt}`} />
+        <path d={`M54 ${44 + tilt}L65 ${44 - tilt}`} />
+      </g>
+      <g transform="translate(70 76)">
+        {vn === 0 && (
+          <>
+            <path d="M0 8H22L19 20H3Z" fill="#9a5b2e" />
+            <path d="M1 8Q11 -4 21 8Z" fill="#fffdf2" />
+          </>
+        )}
+        {vn === 1 && (
+          <>
+            <path d="M0 18Q11 0 22 18Z" fill="#2f7d4f" />
+            <rect x="-1" y="17" width="24" height="4" rx="2" fill="#244f33" />
+          </>
+        )}
+        {vn === 2 && (
+          <>
+            <rect
+              x="2"
+              y="2"
+              width="18"
+              height="22"
+              rx="2"
+              fill="#a2262e"
+              transform="rotate(10 11 13)"
+            />
+            <rect
+              x="6"
+              y="9"
+              width="10"
+              height="3"
+              fill="#ffca42"
+              transform="rotate(10 11 13)"
+            />
+          </>
+        )}
+        {vn === 3 && (
+          <>
+            <rect x="2" y="6" width="16" height="18" rx="3" fill="#f0b030" />
+            <path d="M0 8Q10 -2 20 8Z" fill="#fff" />
+            <path
+              d="M18 11Q27 11 26 18Q25 22 18 21"
+              fill="none"
+              stroke="#f0b030"
+              strokeWidth="3"
+            />
+          </>
+        )}
+        {vn === 4 && (
+          <>
+            <path d="M0 8L22 -2 22 22 0 14Z" fill="#d63a3a" />
+            <rect x="-6" y="8" width="8" height="6" fill="#444" />
+          </>
+        )}
+        {vn === 5 && (
+          <>
+            <rect x="4" y="0" width="14" height="24" rx="3" fill="#2b2b3a" />
+            <rect x="6" y="3" width="10" height="17" rx="1" fill="#79deff" />
+          </>
+        )}
+        {vn === 6 &&
+          [0, 1, 2, 3].map((n) => (
+            <ellipse
+              key={n}
+              cx="11"
+              cy={20 - n * 5}
+              rx="10"
+              ry="3.5"
+              fill="#ffca42"
+              stroke="#b8862a"
+              strokeWidth="1"
+            />
+          ))}
+        {vn === 7 && (
+          <>
+            <circle
+              cx="11"
+              cy="8"
+              r="11"
+              fill="#ff9bb8"
+              stroke="#d4577d"
+              strokeWidth="1.5"
+            />
+            <rect x="9" y="16" width="4" height="12" fill="#9a5b2e" />
+          </>
+        )}
+      </g>
+    </>
+  );
 }
 export function CharacterPicker() {
   const { t } = useLocale();

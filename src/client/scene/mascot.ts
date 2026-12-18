@@ -80,9 +80,89 @@ export function mascot(kind: number, hat: number, mood: number, color: string) {
     });
     cylinder("#d79940", 0.646, 0.3, 0.29, 0.012);
   }
+  function cyl(
+    c: string,
+    x: number,
+    y: number,
+    z: number,
+    top: number,
+    bottom: number,
+    h: number,
+  ) {
+    parts.push({
+      geometry: new THREE.CylinderGeometry(top, bottom, h, 16),
+      color: c,
+      position: [x, y, z],
+    });
+  }
+  function box(
+    c: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    angle = 0,
+  ) {
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      color: c,
+      position: [x, y, z],
+      rotation: [0, 0, angle],
+    });
+  }
+  /** What each character holds at their side: a quick joke about the role. */
+  function prop(i: number) {
+    const x = 0.215,
+      y = 0.2,
+      z = 0.11;
+    if (i === 0) {
+      cyl("#9a5b2e", x, y, z, 0.07, 0.05, 0.06);
+      oval("#fffdf2", x, y + 0.035, z, 0.07, 0.04, 0.07);
+    } else if (i === 1) {
+      oval("#2f7d4f", x, y + 0.01, z, 0.065, 0.05, 0.065);
+      cyl("#244f33", x, y - 0.02, z, 0.07, 0.07, 0.012);
+    } else if (i === 2) {
+      box("#a2262e", x, y + 0.02, z, 0.075, 0.1, 0.022, 0.2);
+      box("#ffca42", x, y + 0.02, z + 0.014, 0.05, 0.012, 0.004, 0.2);
+    } else if (i === 3) {
+      cyl("#f0b030", x, y, z, 0.045, 0.04, 0.095);
+      oval("#ffffff", x, y + 0.055, z, 0.05, 0.026, 0.05);
+      parts.push({
+        geometry: new THREE.TorusGeometry(0.03, 0.007, 6, 12),
+        color: "#f0b030",
+        position: [x + 0.05, y, z],
+      });
+    } else if (i === 4) {
+      parts.push({
+        geometry: new THREE.ConeGeometry(0.075, 0.15, 16),
+        color: "#ffb02e",
+        position: [x, y + 0.02, z + 0.06],
+        rotation: [Math.PI / 2, 0, 0],
+      });
+      cyl("#444444", x, y, z - 0.03, 0.02, 0.02, 0.05);
+    } else if (i === 5) {
+      box("#2b2b3a", x, y + 0.02, z, 0.05, 0.09, 0.012);
+      box("#79deff", x, y + 0.02, z + 0.008, 0.04, 0.07, 0.003);
+    } else if (i === 6) {
+      for (let n = 0; n < 4; n++)
+        cyl(gold, x, y - 0.02 + n * 0.02, z, 0.05, 0.05, 0.016);
+    } else {
+      oval("#ff9bb8", x, y + 0.04, z, 0.085, 0.085, 0.012);
+      cyl("#9a5b2e", x, y - 0.03, z, 0.008, 0.008, 0.07);
+    }
+  }
+  function brows(tilt: number) {
+    for (const s of [-1, 1])
+      oval(hair, s * 0.078, 0.585, 0.172, 0.038, 0.008, 0.01, s * tilt);
+  }
   function gear(i: number) {
+    prop(i);
+    brows([0.1, -0.12, 0.05, 0.14, -0.05, -0.1, 0.16, -0.08][i]);
     const red = "#d63a3a";
     if (i === 0) {
+      oval(hair, 0, 0.5, -0.2, 0.09);
       conicalHat();
       band(red, 0.352, 0.15);
     } else if (i === 1) {
@@ -97,6 +177,12 @@ export function mascot(kind: number, hat: number, mood: number, color: string) {
       for (const s of [-1, 1]) oval(gold, s * 0.205, 0.44, 0.02, 0.022);
     } else if (i === 3) {
       band(red, 0.615, 0.205);
+      for (const x of [-0.07, 0, 0.07])
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.04, 0.09, 5),
+          color: hair,
+          position: [x, 0.715, -0.02],
+        });
       oval("#f06a5a", 0, 0.483, 0.205, 0.03);
     } else if (i === 4) {
       for (const s of [-1, 1]) ring(gold, s * 0.078, 0.532, 0.186, 0.05);
@@ -105,6 +191,7 @@ export function mascot(kind: number, hat: number, mood: number, color: string) {
         oval("#c9c9c9", s * 0.034, 0.449, 0.19, 0.04, 0.012, 0.014);
       oval(red, 0.2, 0.25, 0.02, 0.04, 0.07, 0.1);
     } else if (i === 5) {
+      oval(hair, -0.19, 0.57, -0.06, 0.055, 0.13, 0.06, 0.3);
       for (const x of [-0.1, 0, 0.1])
         oval("#ff9bc2", x, 0.735, 0.02, 0.045, 0.06, 0.045);
       oval("#ff7aa8", 0.15, 0.68, 0.1, 0.06);
