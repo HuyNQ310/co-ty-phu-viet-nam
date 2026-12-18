@@ -1133,6 +1133,35 @@ function Towns({
           dummy.updateMatrix();
           details.current.setMatrixAt(detailCount, dummy.matrix);
           details.current.setColorAt(detailCount++, color.set(roofColor));
+          // The landmark keeps its own palette, so the owner shows on a
+          // pennant at each end of the plot and a stripe along its front.
+          if (!resort && !hosting) {
+            const pennant = (side: number, hex: string) => {
+              const [px, pz] = tilePoint(
+                tile.index,
+                side * 0.42 + (growing?.shake ?? 0),
+                bandZ,
+              );
+              const rise = Math.max(0.02, scale[1]);
+              dummy.rotation.set(0, angle, 0);
+              dummy.position.set(px, LOT_TOP + 0.13 * rise, pz);
+              dummy.scale.set(0.02, 0.26 * rise, 0.02);
+              dummy.updateMatrix();
+              details.current?.setMatrixAt(detailCount, dummy.matrix);
+              details.current?.setColorAt(detailCount++, color.set("#6d5b4b"));
+              dummy.position.set(
+                px + Math.cos(angle) * -side * 0.07,
+                LOT_TOP + 0.22 * rise,
+                pz - Math.sin(angle) * -side * 0.07,
+              );
+              dummy.scale.set(0.14, 0.1 * rise, 0.016);
+              dummy.updateMatrix();
+              details.current?.setMatrixAt(detailCount, dummy.matrix);
+              details.current?.setColorAt(detailCount++, color.set(hex));
+            };
+            pennant(-1, roofColor);
+            pennant(1, roofColor);
+          }
         } else if (resort) {
           // A low bungalow under a wide thatch roof, beside the parasol.
           building(0.2, 0.36, 0.14, 0.26, 0.1, 0.14);
@@ -1234,7 +1263,7 @@ function Towns({
       </instancedMesh>
       <instancedMesh
         ref={details}
-        args={[undefined, undefined, 576]}
+        args={[undefined, undefined, 1024]}
         castShadow
       >
         <boxGeometry />
