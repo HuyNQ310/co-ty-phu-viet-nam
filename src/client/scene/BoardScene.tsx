@@ -2071,6 +2071,7 @@ function SceneContent(props: BoardProps) {
     function play(
       build: (timeline: gsap.core.Timeline) => void,
       context: AnimationContext,
+      clock: "scene" | "elapsed" = "scene",
     ) {
       return new Promise<void>((resolve) => {
         const timeline = gsap.timeline({
@@ -2081,8 +2082,27 @@ function SceneContent(props: BoardProps) {
             resolve();
           },
         });
-        timelines.current.set(timeline, resolve);
         build(timeline);
+        if (clock === "elapsed") {
+          // GSAP normally smooths long frame gaps. On a slow renderer that can
+          // stretch a single throw past the next decision's deadline. Sample
+          // this paused timeline by elapsed time and still fire crossed cues.
+          const started = performance.now();
+          const end = timeline.duration();
+          const advance = () => {
+            const elapsed =
+              ((performance.now() - started) * context.playbackRate) / 1000;
+            timeline.totalTime(Math.min(end, elapsed), false);
+            if (elapsed >= end) gsap.ticker.remove(advance);
+          };
+          timelines.current.set(timeline, () => {
+            gsap.ticker.remove(advance);
+            resolve();
+          });
+          gsap.ticker.add(advance);
+          return;
+        }
+        timelines.current.set(timeline, resolve);
         timeline.timeScale(context.playbackRate);
         timeline.play();
       });
@@ -2330,121 +2350,125 @@ function SceneContent(props: BoardProps) {
           paintDice(event.seat);
           const sprite = score.current;
           if (sprite) sprite.visible = false;
-          await play((timeline) => {
-            for (let index = 0; index < 2; index++) {
-              const die = dice.current[index];
-              if (!die) continue;
-              const rest = DIE_REST[index];
-              const target = diceRotation(event.dice[index]);
-              const start = shake + index * stagger;
-              const fromX = rest[0] - inward[0] * reach;
-              const fromZ = rest[2] - inward[1] * reach;
-              timeline.set(
-                die.position,
-                { x: fromX, y: DIE_REST_Y + 0.55, z: fromZ },
-                0,
-              );
-              timeline.set(die.rotation, { x: 0.3, y: index, z: -0.2 }, 0);
-              timeline.to(
-                die.rotation,
-                {
-                  keyframes: [
-                    { z: 0.25, duration: shake / 3 },
-                    { z: -0.25, duration: shake / 3 },
-                    { z: 0, duration: shake / 3 },
-                  ],
-                  ease: "sine.inOut",
-                },
-                0,
-              );
-              timeline.to(
-                die.position,
-                {
-                  x: rest[0],
-                  z: rest[2],
-                  duration: throwTime,
-                  ease: "power1.out",
-                },
-                start,
-              );
-              timeline.to(
-                die.position,
-                {
-                  keyframes: [
-                    {
-                      y: DIE_REST_Y + height,
-                      duration: throwTime * 0.27,
-                      ease: "power1.out",
-                    },
-                    {
-                      y: DIE_REST_Y,
-                      duration: throwTime * 0.36,
-                      ease: "power1.in",
-                    },
-                    {
-                      y: DIE_REST_Y + height * 0.19,
-                      duration: throwTime * 0.125,
-                      ease: "power1.out",
-                    },
-                    {
-                      y: DIE_REST_Y,
-                      duration: throwTime * 0.125,
-                      ease: "power1.in",
-                    },
-                    {
-                      y: DIE_REST_Y + height * 0.04,
-                      duration: throwTime * 0.06,
-                      ease: "power1.out",
-                    },
-                    {
-                      y: DIE_REST_Y,
-                      duration: throwTime * 0.06,
-                      ease: "power1.in",
-                    },
-                  ],
-                },
-                start,
-              );
-              timeline.to(
-                die.rotation,
-                {
-                  x: target[0] + Math.PI * 2 * (spins + 1),
-                  y: target[1] + Math.PI * 2 * spins,
-                  z: target[2] + Math.PI * 2 * spins,
-                  duration: throwTime,
-                  ease: "power1.out",
-                },
-                start,
-              );
-            }
-            if (arrival?.type === "PlayerMoved")
-              timeline.call(
-                () => markDestination(arrival.position, event.seat),
-                [],
-                reveal,
-              );
-            if (sprite) {
-              timeline.call(
-                () => showScore({ seat: event.seat, dice: event.dice }),
-                [],
-                reveal,
-              );
-              timeline.fromTo(
-                sprite.scale,
-                { x: 0.2, y: 0.2 },
-                {
-                  x: 0.7,
-                  y: 0.7,
-                  duration: 0.3,
-                  ease: "back.out(2.6)",
-                  immediateRender: false,
-                },
-                reveal,
-              );
-            }
-            // Hold the total equally long after a gentle toss or a fast throw.
-            timeline.set({}, {}, duration);
-          }, context);
+          await play(
+            (timeline) => {
+              for (let index = 0; index < 2; index++) {
+                const die = dice.current[index];
+                if (!die) continue;
+                const rest = DIE_REST[index];
+                const target = diceRotation(event.dice[index]);
+                const start = shake + index * stagger;
+                const fromX = rest[0] - inward[0] * reach;
+                const fromZ = rest[2] - inward[1] * reach;
+                timeline.set(
+                  die.position,
+                  { x: fromX, y: DIE_REST_Y + 0.55, z: fromZ },
+                  0,
+                );
+                timeline.set(die.rotation, { x: 0.3, y: index, z: -0.2 }, 0);
+                timeline.to(
+                  die.rotation,
+                  {
+                    keyframes: [
+                      { z: 0.25, duration: shake / 3 },
+                      { z: -0.25, duration: shake / 3 },
+                      { z: 0, duration: shake / 3 },
+                    ],
+                    ease: "sine.inOut",
+                  },
+                  0,
+                );
+                timeline.to(
+                  die.position,
+                  {
+                    x: rest[0],
+                    z: rest[2],
+                    duration: throwTime,
+                    ease: "power1.out",
+                  },
+                  start,
+                );
+                timeline.to(
+                  die.position,
+                  {
+                    keyframes: [
+                      {
+                        y: DIE_REST_Y + height,
+                        duration: throwTime * 0.27,
+                        ease: "power1.out",
+                      },
+                      {
+                        y: DIE_REST_Y,
+                        duration: throwTime * 0.36,
+                        ease: "power1.in",
+                      },
+                      {
+                        y: DIE_REST_Y + height * 0.19,
+                        duration: throwTime * 0.125,
+                        ease: "power1.out",
+                      },
+                      {
+                        y: DIE_REST_Y,
+                        duration: throwTime * 0.125,
+                        ease: "power1.in",
+                      },
+                      {
+                        y: DIE_REST_Y + height * 0.04,
+                        duration: throwTime * 0.06,
+                        ease: "power1.out",
+                      },
+                      {
+                        y: DIE_REST_Y,
+                        duration: throwTime * 0.06,
+                        ease: "power1.in",
+                      },
+                    ],
+                  },
+                  start,
+                );
+                timeline.to(
+                  die.rotation,
+                  {
+                    x: target[0] + Math.PI * 2 * (spins + 1),
+                    y: target[1] + Math.PI * 2 * spins,
+                    z: target[2] + Math.PI * 2 * spins,
+                    duration: throwTime,
+                    ease: "power1.out",
+                  },
+                  start,
+                );
+              }
+              if (arrival?.type === "PlayerMoved")
+                timeline.call(
+                  () => markDestination(arrival.position, event.seat),
+                  [],
+                  reveal,
+                );
+              if (sprite) {
+                timeline.call(
+                  () => showScore({ seat: event.seat, dice: event.dice }),
+                  [],
+                  reveal,
+                );
+                timeline.fromTo(
+                  sprite.scale,
+                  { x: 0.2, y: 0.2 },
+                  {
+                    x: 0.7,
+                    y: 0.7,
+                    duration: 0.3,
+                    ease: "back.out(2.6)",
+                    immediateRender: false,
+                  },
+                  reveal,
+                );
+              }
+              // Hold the total equally long after a gentle toss or a fast throw.
+              timeline.set({}, {}, duration);
+            },
+            context,
+            "elapsed",
+          );
         } else if (event.type === "PlayerMoved") {
           const pawn = pawns.current[event.seat];
           if (!pawn) return;
