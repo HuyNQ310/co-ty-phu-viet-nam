@@ -21,6 +21,7 @@ import {
   propertyRent,
   skillBonus,
   skillRent,
+  skillRentRelief,
   toPublic,
   WORLD_EVENTS,
 } from "./index.js";
@@ -460,5 +461,127 @@ describe("skill cards", () => {
     const s = cards([0, 5, 6, 7]);
     expect(skillRent(s, 2, 0, 1_005)).toBe(1_056);
     expect(skillRent(s, 3, 0, 1_005)).toBe(885);
+  });
+});
+
+describe("skill actions", () => {
+  function active(skills: number[], extra: Partial<GameConfig> = {}) {
+    const state = createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        skillCards: true,
+        activeSkills: true,
+        timeLimitMinutes: null,
+        ...extra,
+      },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    // The first card goes to whoever rolls first, the rest follow in turn order.
+    const order = [
+      state.activeSeat,
+      ...state.players.map((p) => p.seat).filter((x) => x !== state.activeSeat),
+    ];
+    return {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        skill: skills[order.indexOf(p.seat)],
+      })),
+    };
+  }
+  const use = { type: "UseSkill" } as const;
+  const cashOf = (state: GameState, seat: number) =>
+    state.players.find((p) => p.seat === seat)?.cash ?? 0;
+  function asSeat(state: GameState, seat: number) {
+    // Make `seat` the one to roll without playing the turns before it.
+    return {
+      ...state,
+      activeSeat: seat as GameState["activeSeat"],
+      pending: state.pending
+        ? { ...state.pending, seat: seat as GameState["activeSeat"] }
+        : state.pending,
+    } as GameState;
+  }
+  it("offers the skill only to its owner, in rooms with the rule", () => {
+    const state = active([8, 0]);
+    const first = state.activeSeat;
+    expect(legalActions(state, first)).toContainEqual(use);
+    const plain = active([0, 8]);
+    expect(legalActions(plain, plain.activeSeat)).not.toContainEqual(use);
+    const off = active([8, 0], { activeSkills: false });
+    expect(legalActions(off, off.activeSeat)).not.toContainEqual(use);
+  });
+  it("lets the motorbike driver pay 20k for 2 extra steps, then rest", () => {
+    const start = active([8, 0]);
+    const seat = start.activeSeat;
+    const before = getPlayer(start, seat);
+    let state = act(start, use);
+    expect(getPlayer(state, seat).cash).toBe(before.cash - 20_000);
+    expect(getPlayer(state, seat).skillArmed).toBe(true);
+    expect(getPlayer(state, seat).skillReadyRound).toBe(state.round + 4);
+    expect(state.pending).toMatchObject({ kind: "roll", seat });
+    expect(legalActions(state, seat)).not.toContainEqual(use);
+    state = act(state, roll);
+    const moved = getPlayer(state, seat).position;
+    expect(moved).toBe(
+      (before.position + 1 + 2 + 2) % getBoard(state.config).length,
+    );
+    expect(getPlayer(state, seat).skillArmed).toBeFalsy();
+  });
+  it("lets the drinker take 30k from the richest richer player", () => {
+    const base = active([9, 0, 0]);
+    const seat = base.activeSeat;
+    const rich = base.players.find((p) => p.seat !== seat)?.seat ?? 0;
+    const state = {
+      ...base,
+      players: base.players.map((p) =>
+        p.seat === rich ? { ...p, cash: p.cash + 500_000 } : p,
+      ),
+    };
+    const next = act(state, use);
+    expect(cashOf(next, seat)).toBe(cashOf(state, seat) + 30_000);
+    expect(cashOf(next, rich)).toBe(cashOf(state, rich) - 30_000);
+    const poor = {
+      ...state,
+      players: state.players.map((p) =>
+        p.seat === seat ? { ...p, cash: p.cash + 2_000_000 } : p,
+      ),
+    };
+    expect(legalActions(poor, seat)).not.toContainEqual(use);
+  });
+  it("lets the gossip arm a half-rent shield, capped at 40k", () => {
+    const state = act(active([10, 0]), use);
+    const seat = state.pending?.seat as GameState["activeSeat"];
+    expect(getPlayer(state, seat).skillArmed).toBe(true);
+    expect(skillRentRelief(state, seat, 100_000)).toBe(60_000);
+    expect(skillRentRelief(state, seat, 400_000)).toBe(360_000);
+    expect(skillRentRelief(active([10, 0]), seat, 100_000)).toBe(100_000);
+  });
+  it("lets the matchmaker pay both herself and the next player 20k", () => {
+    const start = active([11, 0, 0]);
+    const seat = start.activeSeat;
+    const next = start.turnOrder[(start.turnOrder.indexOf(seat) + 1) % 3];
+    const state = act(start, use);
+    expect(cashOf(state, seat)).toBe(cashOf(start, seat) + 20_000);
+    expect(cashOf(state, next)).toBe(cashOf(start, next) + 20_000);
+  });
+  it("makes a card ready again after its rest rounds", () => {
+    const used = act(active([8, 0]), use);
+    const seat = used.pending?.seat as GameState["activeSeat"];
+    const ready = getPlayer(used, seat).skillReadyRound ?? 0;
+    const later = {
+      ...used,
+      round: ready,
+      players: used.players.map((p) => ({ ...p, skillArmed: false })),
+    };
+    expect(legalActions(later, seat)).toContainEqual(use);
+    expect(asSeat(later, seat).activeSeat).toBe(seat);
   });
 });

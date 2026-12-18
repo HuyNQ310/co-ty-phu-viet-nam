@@ -47,6 +47,8 @@ export {
   resortFestivals,
   skillBonus,
   skillRent,
+  skillRentRelief,
+  skillUsable,
   toPublic,
   travelSalary,
   worldTourRule,

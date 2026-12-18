@@ -82,6 +82,7 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Bid") }).strict(),
   z.object({ type: z.literal("Deposit") }).strict(),
   z.object({ type: z.literal("Borrow") }).strict(),
+  z.object({ type: z.literal("UseSkill") }).strict(),
   z.object({ type: z.literal("Roll") }).strict(),
   z.object({ type: z.literal("PayIsland") }).strict(),
   z.object({ type: z.literal("UseEscapeCard") }).strict(),
@@ -173,7 +174,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         z
           .object({
             type: z.literal("character"),
-            skill: z.number().int().min(0).max(7).optional(),
+            skill: z.number().int().min(0).max(11).optional(),
             color: z.number().int().min(0).max(11).optional(),
             seat,
             value: z.number().int().min(0).max(47),

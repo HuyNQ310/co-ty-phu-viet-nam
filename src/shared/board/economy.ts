@@ -21,6 +21,18 @@ export const SKILL_CARDS = {
   wardenStart: 15000,
   wardenPercent: 12,
   wardenCap: 30000,
+  // Skill cards 8 to 11 are used by hand before a roll (rules 19+).
+  activeStart: 25000,
+  motoFee: 20000,
+  motoSteps: 2,
+  motoRest: 4,
+  drinkSteal: 30000,
+  drinkRest: 5,
+  gossipPercent: 50,
+  gossipCap: 40000,
+  gossipRest: 7,
+  matchPay: 20000,
+  matchRest: 4,
 };
 // Legacy matches used character-based bonuses.
 export const SKILL_BONUS = {

@@ -118,9 +118,10 @@ const LOBBY_LIFETIME = 7_200_000;
  * 15 adds bank contracts, auctions and an expanded chance deck.
  * 16 adds extended boards, character bonuses and a round cap on power cuts;
  * 17 shortens auctions (see GameConfig.auctionRule);
- * 18 adds skill cards 4 to 7 (see GameConfig.skillCards).
+ * 18 adds skill cards 4 to 7 (see GameConfig.skillCards);
+ * 19 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills).
  */
-const RULES_VERSION = 18;
+const RULES_VERSION = 19;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -139,12 +140,14 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 15 &&
     version !== 16 &&
     version !== 17 &&
-    version !== 18
+    version !== 18 &&
+    version !== 19
   )
     throw new Error("Unsupported saved rules version");
   return {
     ...(version >= 16 ? { roundPowerCut: true } : {}),
     skillCards: version >= 18,
+    activeSkills: version >= 19,
     auctionRule: version >= 17 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
@@ -377,6 +380,7 @@ export class GameRoom extends DurableObject<Env> {
     const startBonus = state.config.startLandingBonus;
     const auctionRule = state.config.auctionRule;
     const skillCards = state.config.skillCards;
+    const activeSkills = state.config.activeSkills;
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
@@ -384,6 +388,10 @@ export class GameRoom extends DurableObject<Env> {
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&
         (rulesVersion >= 14 || extraSales !== undefined)) ||
+      // Saves through version 18 have no hand-used skill cards.
+      (rulesVersion !== null &&
+        activeSkills !== frozen.activeSkills &&
+        (rulesVersion >= 19 || activeSkills !== undefined)) ||
       // Saves through version 17 have no skill cards 4 to 7.
       (rulesVersion !== null &&
         skillCards !== frozen.skillCards &&
@@ -1451,7 +1459,8 @@ export class GameRoom extends DurableObject<Env> {
       // Cards 4 to 7 belong to rules 18; an older lobby cannot use them.
       if (
         (op.skill ?? 0) > 3 &&
-        (this.readMeta<number>("rulesVersion") ?? 0) < 18
+        (this.readMeta<number>("rulesVersion") ?? 0) <
+          ((op.skill ?? 0) > 7 ? 19 : 18)
       )
         return this.reject(socket, message.id, "bad-request");
       if (

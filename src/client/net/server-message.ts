@@ -91,6 +91,9 @@ const publicState = z.object({
       properties: z.array(tile),
       heldCards: z.array(z.enum(["Guardian Angel", "Coupon", "Escape"])),
       travelPending: z.boolean(),
+      skill: integer.optional(),
+      skillReadyRound: integer.optional(),
+      skillArmed: z.boolean().optional(),
     }),
   ),
   properties: z.array(
@@ -160,6 +163,7 @@ const eventTypes = new Set([
   "BoughtOut",
   "PurchaseUnaffordable",
   "RentPaid",
+  "SkillUsed",
   "MoneyTransferred",
   "ChampionshipChanged",
   "CardDrawn",

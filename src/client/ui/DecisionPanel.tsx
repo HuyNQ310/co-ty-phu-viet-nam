@@ -51,6 +51,7 @@ import { cardName } from "./chance-display.js";
 import Icon from "./Icon.js";
 import { BankOffer, WorldNotice } from "./Market.js";
 import RollButton from "./RollButton.js";
+import { SkillButton } from "./SkillButton.js";
 import "./DecisionPanel.css";
 
 export type DecisionPanelProps = {
@@ -200,6 +201,8 @@ function actionLabel(action: Action, state: PublicState): string {
       return t("Épargner", "Save", "Gửi tiết kiệm");
     case "Borrow":
       return t("Emprunter", "Borrow", "Vay nhanh");
+    case "UseSkill":
+      return t("Utiliser la carte", "Use skill card", "Dùng thẻ kỹ năng");
     case "Bid":
       return t("Enchérir", "Bid", "Trả giá");
     case "Roll":
@@ -1444,7 +1447,12 @@ export default function DecisionPanel({
               </button>
             ) : (
               actions
-                .filter((a) => a.type !== "Deposit" && a.type !== "Borrow")
+                .filter(
+                  (a) =>
+                    a.type !== "Deposit" &&
+                    a.type !== "Borrow" &&
+                    a.type !== "UseSkill",
+                )
                 .map((action) =>
                   action.type === "Roll" ? (
                     <RollButton
@@ -1470,6 +1478,15 @@ export default function DecisionPanel({
                   ),
                 )
             )}
+            {pending?.kind === "roll" &&
+              active &&
+              actions.some((a) => a.type === "UseSkill") && (
+                <SkillButton
+                  skill={active.skill ?? 0}
+                  blocked={blocked}
+                  onUse={() => act({ type: "UseSkill" })}
+                />
+              )}
             {pending?.kind === "roll" &&
               active &&
               state.config.marketEvents && (

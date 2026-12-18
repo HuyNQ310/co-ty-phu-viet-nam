@@ -33,6 +33,8 @@ export type GameConfig = {
   readonly auctions?: boolean;
   /** Rules 18+: skill ids 4 to 7 (soup seller, creditor, spender, warden) work. */
   readonly skillCards?: boolean;
+  /** Rules 19+: skill ids 8 to 11 can be used before a roll. */
+  readonly activeSkills?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -172,6 +174,10 @@ export type TargetCard =
 export type PlayerState = {
   readonly account?: BankAccount | null;
   readonly skill?: number;
+  /** Round from which a used skill card works again. */
+  readonly skillReadyRound?: number;
+  /** A skill card that waits for its trigger (motorbike steps, gossip shield). */
+  readonly skillArmed?: boolean;
   readonly character?: number;
   readonly playerId: string;
   readonly name: string;
@@ -413,7 +419,16 @@ export type LeftIslandEvent = {
   readonly method: "doubles" | "released" | "paid" | "card";
 };
 export type GameOverEvent = { readonly type: "GameOver" } & GameResult;
+export type SkillUsedEvent = {
+  readonly type: "SkillUsed";
+  readonly seat: Seat;
+  readonly skill: number;
+  /** Set when the card starts resting; absent when only the arming changes. */
+  readonly readyRound?: number;
+  readonly armed?: boolean;
+};
 export type GameEvent =
+  | SkillUsedEvent
   | GameCreatedEvent
   | DiceRolledEvent
   | PlayerMovedEvent
@@ -585,7 +600,8 @@ export type Action =
   | { readonly type: "Sell"; readonly tile: number }
   | { readonly type: "ChooseHost"; readonly tile: number }
   | { readonly type: "ChooseTarget"; readonly tile: number }
-  | { readonly type: "UseRentCard"; readonly card: RentCard };
+  | { readonly type: "UseRentCard"; readonly card: RentCard }
+  | { readonly type: "UseSkill" };
 export type RuleError = {
   readonly code:
     | "not-active-seat"

@@ -17,7 +17,7 @@ a stylized 3D board with juicy, choreographed animations.
 > server bots, persistence/reconnection, a Three.js board, and immediate server
 > Web Crypto dice exist. Drand remains for saved-room compatibility only in the UI.
 > The default is 2 M cash, 400 k salary, 3 festivals, line/triple wins (four-beach win optional, off) and
-> 120 minutes. New rooms (rules version 18) use the reference economy: its rent
+> 120 minutes. New rooms (rules version 19) use the reference economy: its rent
 > grid laid side by side on the board, additive rent modifiers up to ×10, a paid
 > championship, a retained island Escape card, a reworked 36-card Chance deck (half bad
 > cards), Hotels that cannot be bought out and no Landmark. Festivals are
@@ -37,6 +37,7 @@ a stylized 3D board with juicy, choreographed animations.
 > Version 16 adds 40/48-tile boards for 6/8 seats, shared character bonuses and a three-round limit on outages. Existing matches retain their board and rules.
 > Version 17 shortens auctions: the player who declined a purchase stays out of the sale, bids stop at 110% of the land price and each turn lasts at most ten seconds; a room can also turn auctions off. Earlier rooms keep the original auction.
 > Version 18 adds skill cards 4 to 7 (sticky-rice seller, loan shark, big spender, block warden); earlier rooms keep the four original cards.
+> Version 19 adds hand-used skill cards 8 to 11 (moto driver, drinking buddy, gossip, matchmaker) with a rest period; earlier rooms omit them.
 Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
 > a board event every 3 to 5 completed rounds. Earlier rooms omit these features.
 > From version 14 a forced sale stays open once the debt is settled, so the seller

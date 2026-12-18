@@ -117,6 +117,38 @@ function ChooseLook({
         "Giảm 12% tiền thuê bạn trả (tối đa 30.000), nhưng chỉ nhận 15.000 khi qua Xuất phát",
       ),
     ],
+    [
+      t("Motard", "Moto driver", "Ông xe ôm"),
+      t(
+        "25 k au passage ; avant le jet, payez 20 k pour avancer de 2 cases de plus (repos 4 tours)",
+        "25 k on Start; before rolling pay 20 k to move 2 extra steps (rests 4 rounds)",
+        "25.000 khi qua Xuất phát; trước khi gieo, trả 20.000 để đi thêm 2 bước (nghỉ 4 vòng)",
+      ),
+    ],
+    [
+      t("Pote de comptoir", "Drinking buddy", "Anh thợ nhậu"),
+      t(
+        "25 k au passage ; prenez 30 k au joueur le plus riche s'il a plus que vous (repos 5 tours)",
+        "25 k on Start; take 30 k from the richest player if they have more than you (rests 5 rounds)",
+        "25.000 khi qua Xuất phát; xin 30.000 từ người giàu nhất nếu họ nhiều tiền hơn bạn (nghỉ 5 vòng)",
+      ),
+    ],
+    [
+      t("Commère", "Gossip", "Chị dâu hóng"),
+      t(
+        "25 k au passage ; divisez par deux votre prochain loyer, jusqu'à 40 k (repos 7 tours)",
+        "25 k on Start; halve your next rent, up to 40 k off (rests 7 rounds)",
+        "25.000 khi qua Xuất phát; giảm nửa tiền thuê kế tiếp, tối đa 40.000 (nghỉ 7 vòng)",
+      ),
+    ],
+    [
+      t("Entremetteuse", "Matchmaker", "Dì Ba mai mối"),
+      t(
+        "25 k au passage ; vous et le joueur suivant recevez 20 k (repos 4 tours)",
+        "25 k on Start; you and the next player each get 20 k (rests 4 rounds)",
+        "25.000 khi qua Xuất phát; bạn và người chơi kế tiếp đều nhận 20.000 (nghỉ 4 vòng)",
+      ),
+    ],
   ];
   return (
     <>

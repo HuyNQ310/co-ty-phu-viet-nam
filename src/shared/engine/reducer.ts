@@ -155,6 +155,14 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...player,
         islandTurns: event.islandTurns,
       }));
+    case "SkillUsed":
+      return updatePlayer(state, event.seat, (player) => ({
+        ...player,
+        ...(event.readyRound === undefined
+          ? {}
+          : { skillReadyRound: event.readyRound }),
+        ...(event.armed === undefined ? {} : { skillArmed: event.armed }),
+      }));
     case "LeftIsland":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
