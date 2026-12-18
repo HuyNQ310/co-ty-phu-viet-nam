@@ -1758,12 +1758,19 @@ function Pawn({
   look?: number;
   groupRef: (group: THREE.Group | null) => void;
 }) {
-  const { kind, hat, mood: usual } = useCharacter(seat, look);
+  const {
+    kind,
+    hat,
+    mood: usual,
+    outfit,
+    tone,
+    hair,
+  } = useCharacter(seat, look);
   const mood = expression ?? usual;
   const color = PLAYER_COLORS[seat];
   const figure = useMemo(
-    () => mascot(kind, hat, mood, color),
-    [kind, hat, mood, color],
+    () => mascot(kind, hat, mood, color, outfit, tone, hair),
+    [kind, hat, mood, color, outfit, tone, hair],
   );
   useEffect(() => () => figure.dispose(), [figure]);
   return (

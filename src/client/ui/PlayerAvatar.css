@@ -108,41 +108,119 @@
 }
 .style-body {
   display: grid;
-  grid-template-columns: 26% 1fr;
-  gap: 12px;
-  margin: 10px 0;
-  align-items: center;
+  grid-template-columns: 164px 1fr;
+  gap: 14px;
+  margin: 10px 0 4px;
+  align-items: start;
+}
+.style-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .style-face {
+  position: relative;
   display: grid;
   place-items: center;
-  border-radius: 18px;
+  border-radius: 16px;
+  border: 2px solid #d4c5a9;
+  box-shadow: 0 4px 0 rgba(23, 59, 69, 0.14);
   overflow: hidden;
+  aspect-ratio: 1;
+  min-height: 156px;
+  cursor: grab;
+  touch-action: none;
 }
-.style-body label {
-  display: grid;
-  grid-template-columns: 40% 60%;
-  font-size: 13px;
-  font-weight: 750;
-  align-items: center;
-  margin: 4px 0;
+.style-face:active {
+  cursor: grabbing;
 }
-.style-body select {
+.style-rotate-hint {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(23, 59, 69, 0.75);
+  color: #fffaf0;
+  font-size: 10px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.wardrobe-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
   min-width: 0;
-  width: 100%;
+  max-height: 235px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #c5b494 transparent;
+}
+.wardrobe-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #f5ecd9;
+  border: 1.5px solid #dfd3ba;
+}
+.wardrobe-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #526f5f;
+}
+.wardrobe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.wardrobe-chip {
   font: inherit;
-  background: white;
-  color: #193e49;
-  border: 1px solid #b4c9cc;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 4px 9px;
   border-radius: 8px;
-  padding: 6px;
+  background: #fffaf0;
+  color: #173b45;
+  border: 1.5px solid #d4c5a9;
+  box-shadow: 0 2px 0 #d4c5a9;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+.wardrobe-chip[aria-pressed="true"] {
+  background: #173b45;
+  color: #fffaf0;
+  border-color: #173b45;
+  box-shadow: 0 2px 0 #0d242b;
+}
+.wardrobe-chip:active {
+  transform: translateY(1px);
 }
 .shuffle-style {
-  background: #fff0bd;
-  border-color: #edd289;
-  color: #76461a;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: #ffe9a3;
+  border: 1.5px solid #d9aa3c;
+  box-shadow: 0 3px 0 #c99628;
+  border-radius: 10px;
+  color: #5c340b;
   width: 100%;
-  padding: 7px;
+  padding: 7px 8px;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .style-body {
+    grid-template-columns: 1fr;
+  }
+  .style-stage-col {
+    max-width: 180px;
+    margin: 0 auto;
+  }
 }
 .stylist button:hover {
   filter: brightness(0.93);

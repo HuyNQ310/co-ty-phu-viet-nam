@@ -50,7 +50,7 @@ export const CreateRoomSchema = z
   .object({
     name: NameSchema,
     config: RoomConfigSchema.optional(),
-    looks: z.array(z.number().int().min(0).max(47)).length(4).optional(),
+    looks: z.array(z.number().int().min(0).max(74843)).length(4).optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
     bots: z.number().int().min(0).max(7).default(0),
   })
@@ -182,7 +182,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
             skill: z.number().int().min(0).max(3).optional(),
             color: z.number().int().min(0).max(11).optional(),
             seat,
-            value: z.number().int().min(0).max(47),
+            value: z.number().int().min(0).max(74843),
           })
           .strict(),
         z.object({ type: z.literal("add-bot"), seat }).strict(),
