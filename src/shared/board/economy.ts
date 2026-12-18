@@ -11,6 +11,17 @@ export const CARD_BONUS = {
   city: 4000,
   cap: 48000,
 };
+/** The four newer skill cards (rules 18+): ids 4 to 7. Percentages are integers. */
+export const SKILL_CARDS = {
+  soupPercent: 7,
+  soupCap: 70000,
+  creditorPercent: 8,
+  spenderStart: 55000,
+  spenderPercent: 5,
+  wardenStart: 15000,
+  wardenPercent: 12,
+  wardenCap: 30000,
+};
 // Legacy matches used character-based bonuses.
 export const SKILL_BONUS = {
   traveller: 40000,

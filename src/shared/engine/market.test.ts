@@ -20,6 +20,7 @@ import {
   netWorth,
   propertyRent,
   skillBonus,
+  skillRent,
   toPublic,
   WORLD_EVENTS,
 } from "./index.js";
@@ -402,5 +403,62 @@ describe("quick auctions", () => {
     const state = act(act(start, roll), pass);
     if (state.pending?.kind !== "auction") throw new Error("Missing sale");
     expect(state.pending.queue).toContain(start.activeSeat);
+  });
+});
+
+describe("skill cards", () => {
+  function cards(skills: number[], cash = 1_000_000) {
+    const state = createGame(
+      { ...DEFAULT_GAME_CONFIG, skillCards: true, timeLimitMinutes: null },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    return {
+      ...state,
+      players: state.players.map((p) => ({ ...p, cash })),
+    };
+  }
+  it("pays the soup seller 7% of cash on passing Start, capped", () => {
+    const rich = cards([4, 0], 500_000);
+    expect(skillBonus(rich, rich.players[0])).toBe(35_000);
+    const very = cards([4, 0], 5_000_000);
+    expect(skillBonus(very, very.players[0])).toBe(70_000);
+    const poor = cards([4, 0], 100_000);
+    expect(skillBonus(poor, poor.players[0])).toBe(7_000);
+  });
+  it("gives the spender a bigger Start bonus and the warden a small one", () => {
+    const s = cards([6, 7]);
+    expect(skillBonus(s, s.players[0])).toBe(55_000);
+    expect(skillBonus(s, s.players[1])).toBe(15_000);
+  });
+  it("ignores the new cards in rooms without the card rule", () => {
+    const old = { ...cards([4, 6]), config: { ...DEFAULT_GAME_CONFIG } };
+    expect(skillBonus(old, old.players[0])).toBe(0);
+    expect(skillRent(old, 0, 1, 100_000)).toBe(100_000);
+  });
+  it("adjusts rent between payer and owner", () => {
+    const s = cards([0, 5, 6, 7]);
+    // Plain payer, creditor owner: owner collects 8% extra.
+    expect(skillRent(s, 0, 1, 100_000)).toBe(108_000);
+    // Creditor pays 8% extra to a plain owner.
+    expect(skillRent(s, 1, 0, 100_000)).toBe(108_000);
+    // Spender pays 5% extra.
+    expect(skillRent(s, 2, 0, 100_000)).toBe(105_000);
+    // Warden pays 12% less, at most 30k less.
+    expect(skillRent(s, 3, 0, 100_000)).toBe(88_000);
+    expect(skillRent(s, 3, 0, 400_000)).toBe(370_000);
+    // The effects stack: a warden paying a creditor.
+    expect(skillRent(s, 3, 1, 100_000)).toBe(96_000);
+  });
+  it("rounds charges up and discounts down to whole units", () => {
+    const s = cards([0, 5, 6, 7]);
+    expect(skillRent(s, 2, 0, 1_005)).toBe(1_056);
+    expect(skillRent(s, 3, 0, 1_005)).toBe(885);
   });
 });
