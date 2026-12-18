@@ -2952,6 +2952,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
 .look-dialog footer,
 .look-dialog > div:not(.player-avatar) {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: center;
   margin: 12px 0;
@@ -2982,7 +2983,10 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   color: #153755;
   border: 4px solid white;
   background: #fffaf0;
-  width: min(94vw, 405px);
+  width: min(94vw, 430px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
   border-radius: 20px;
   text-align: center;
   padding: 18px;

@@ -830,7 +830,7 @@ export class GameRoom extends DurableObject<Env> {
         return {
           seat,
           name: entry?.name ?? "Place libre",
-          ...(this.readMeta<number>("rulesVersion") === 16
+          ...((this.readMeta<number>("rulesVersion") ?? 0) >= 16
             ? {
                 skill: this.skill(seat),
                 character: this.character(seat),
@@ -1658,7 +1658,7 @@ export class GameRoom extends DurableObject<Env> {
         {
           playerId: `seat-${index}`,
           name: entry?.name ?? BOT_NAMES[index],
-          ...(this.readMeta<number>("rulesVersion") === 16
+          ...((this.readMeta<number>("rulesVersion") ?? 0) >= 16
             ? { character: this.character(index), skill: this.skill(index) }
             : {}),
           control: entry?.control ?? "bot",
