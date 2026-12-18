@@ -633,6 +633,7 @@ export type LotPrint = {
   /** Eligible sale lots print their strip white, in the owner's ink. */
   readonly forSale?: boolean;
   readonly boardRule?: BoardRule;
+  readonly taiXiuTile?: boolean;
 };
 
 export function lotTexture(index: number, print: LotPrint) {
@@ -641,17 +642,45 @@ export function lotTexture(index: number, print: LotPrint) {
   const band = Math.round((BUILDING_BAND / LOT_DEPTH) * height);
   const strip = Math.round((PRICE_BAND / LOT_DEPTH) * height);
   const ground = height - strip;
-  const { amount, owner, locale, forSale, boardRule = "country" } = print;
+  const {
+    amount,
+    owner,
+    locale,
+    forSale,
+    boardRule = "country",
+    taiXiuTile,
+  } = print;
   return canvasTexture(width, height, (context) => {
-    const tile = getBoard(boardRule)[index];
+    const tile = getBoard({ boardRule, taiXiuTile })[index];
     const name = tileName(
       index,
-      { boardRule },
+      { boardRule, taiXiuTile },
       print.boardMap,
     ).toLocaleUpperCase(locale);
-    if (tile.kind === "chance") {
+    if (tile.kind === "chance" || tile.kind === "tai-xiu") {
       paintConcrete(context, index, width, height);
-      wheel(context, width / 2, height * 0.38, width * 0.36);
+      if (tile.kind === "tai-xiu") {
+        context.fillStyle = "#b91c1c";
+        context.beginPath();
+        context.arc(width / 2, height * 0.38, width * 0.32, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "#fde047";
+        context.lineWidth = 6;
+        context.stroke();
+        context.fillStyle = "#fef08a";
+        fitText(
+          context,
+          "T / X",
+          width / 2,
+          height * 0.41,
+          width * 0.5,
+          56,
+          900,
+          LABEL_FONT,
+        );
+      } else {
+        wheel(context, width / 2, height * 0.38, width * 0.36);
+      }
       context.fillStyle = INK;
       fitText(
         context,

@@ -30,6 +30,7 @@ import {
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
+import { soundTick } from "../sound.js";
 import ActionButton from "./ActionButton.js";
 import {
   levelName,
@@ -106,6 +107,12 @@ const COPY = {
     "Utilisez une carte de protection ou payez le loyer.",
     "Pay rent",
     "Use a protection card or pay the rent.",
+  ],
+  "tai-xiu": [
+    "Tài Xỉu",
+    "Choisissez Grand (11-17) ou Petit (4-10) pour tenter de doubler votre mise.",
+    "Over / Under",
+    "Pick Over (11-17) or Under (4-10) to double your bet (triples lose).",
   ],
 } as const;
 /** What the chosen city will receive, for each card that asks for one. */
@@ -189,7 +196,7 @@ function settledSale(state: PublicState): boolean {
   );
 }
 function actionKey(action: Action): string {
-  return `${action.type}:${"level" in action ? action.level : "tile" in action ? action.tile : "card" in action ? action.card : ""}`;
+  return `${action.type}:${"level" in action ? action.level : "tile" in action ? action.tile : "card" in action ? action.card : "side" in action ? `${action.side}:${action.amount}` : ""}`;
 }
 function actionLabel(action: Action, state: PublicState): string {
   switch (action.type) {
@@ -204,6 +211,12 @@ function actionLabel(action: Action, state: PublicState): string {
       return t("Enchérir", "Bid", "Trả giá");
     case "Roll":
       return t("Lancer les dés", "Roll the dice", "Gieo xúc xắc");
+    case "PlayTaiXiu":
+      return `${
+        action.side === "tai"
+          ? t("Grand (11-17)", "Over (11-17)", "Tài (11-17)")
+          : t("Petit (4-10)", "Under (4-10)", "Xỉu (4-10)")
+      } · ${money(action.amount)}`;
     case "RequestPause":
       return t("Demander une pause", "Request pause", "Xin tạm dừng");
     case "VotePause":
@@ -444,6 +457,65 @@ function confirmLabel(action: Action, state: PublicState): string {
   }
 }
 
+function TaiXiuDie({ value }: { value: number }) {
+  const pips: Record<number, readonly [number, number][]> = {
+    1: [[16, 16]],
+    2: [
+      [10, 10],
+      [22, 22],
+    ],
+    3: [
+      [10, 10],
+      [16, 16],
+      [22, 22],
+    ],
+    4: [
+      [10, 10],
+      [22, 10],
+      [10, 22],
+      [22, 22],
+    ],
+    5: [
+      [10, 10],
+      [22, 10],
+      [16, 16],
+      [10, 22],
+      [22, 22],
+    ],
+    6: [
+      [10, 9],
+      [22, 9],
+      [10, 16],
+      [22, 16],
+      [10, 23],
+      [22, 23],
+    ],
+  };
+  return (
+    <svg className="taixiu-die-svg" viewBox="0 0 32 32" aria-hidden="true">
+      <rect
+        x="2"
+        y="2"
+        width="28"
+        height="28"
+        rx="6"
+        fill="#fffaf0"
+        stroke="#d4c5a9"
+        strokeWidth="2"
+      />
+      {(pips[value] ?? pips[1]).map(([cx, cy]) => (
+        <circle
+          key={`${cx}:${cy}`}
+          cx={cx}
+          cy={cy}
+          r="2.4"
+          fill={value === 1 ? "#dc2626" : "#1e293b"}
+        />
+      ))}
+    </svg>
+  );
+}
+
 export default function DecisionPanel({
   state,
   seat: viewer,
@@ -467,6 +539,8 @@ export default function DecisionPanel({
     tile: number | null;
   } | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [taiXiuBet, setTaiXiuBet] = useState<number | null>(null);
+  const [taiXiuSide, setTaiXiuSide] = useState<"tai" | "xiu">("tai");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resumeRef = useRef<HTMLButtonElement>(null);
@@ -685,6 +759,23 @@ export default function DecisionPanel({
         ),
       )
     : 0;
+  const lastTick = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !ownTurn ||
+      !pending ||
+      state.pause?.kind === "paused" ||
+      countdown < 1 ||
+      countdown > 5
+    ) {
+      if (!pending || !ownTurn) lastTick.current = null;
+      return;
+    }
+    const tickKey = `${decisionKey}:${countdown}`;
+    if (lastTick.current === tickKey) return;
+    lastTick.current = tickKey;
+    soundTick(countdown);
+  }, [countdown, decisionKey, ownTurn, pending, state.pause?.kind]);
   const islandRollsLeft = Math.max(
     0,
     ruleEconomy(economyRule(state.config)).islandMaxFailedEscapes -
@@ -1602,144 +1693,154 @@ export default function DecisionPanel({
               </span>
             )}
           </div>
-          <div className="decision-preview">
-            <span className="decision-preview-name">
-              {bankruptcy
-                ? t(
-                    "Fin de votre partie",
-                    "End of your game",
-                    "Bạn đã kết thúc ván",
-                  )
-                : selectedAction && "level" in selectedAction
-                  ? resort
-                    ? t("Plage", "Beach", "Bãi biển")
-                    : levelName(selectedAction.level)
-                  : selectedAction
-                    ? actionLabel(selectedAction, state)
-                    : t("Votre choix", "Your choice", "Lựa chọn của bạn")}
-            </span>
-            <dl className="decision-ledger">
-              {pending?.kind === "rent-card" ? (
-                <>
+          {pending?.kind !== "tai-xiu" && (
+            <div className="decision-preview">
+              <span className="decision-preview-name">
+                {bankruptcy
+                  ? t(
+                      "Fin de votre partie",
+                      "End of your game",
+                      "Bạn đã kết thúc ván",
+                    )
+                  : selectedAction && "level" in selectedAction
+                    ? resort
+                      ? t("Plage", "Beach", "Bãi biển")
+                      : levelName(selectedAction.level)
+                    : selectedAction
+                      ? actionLabel(selectedAction, state)
+                      : t("Votre choix", "Your choice", "Lựa chọn của bạn")}
+              </span>
+              <dl className="decision-ledger">
+                {pending?.kind === "rent-card" ? (
+                  <>
+                    <div>
+                      <dt>
+                        {t(
+                          "Loyer avant protection",
+                          "Rent before protection",
+                          "Tiền thuê trước bảo vệ",
+                        )}
+                      </dt>
+                      <dd>{money(pending.amount)}</dd>
+                    </div>
+                    <div className="ledger-main">
+                      <dt>{t("À payer", "Amount due", "Cần thanh toán")}</dt>
+                      <dd>{money(cost)}</dd>
+                    </div>
+                  </>
+                ) : refund !== null ? (
+                  <div className="ledger-main">
+                    <dt>
+                      {t(
+                        "Revente à la banque",
+                        "Sell back to the bank",
+                        "Bán lại cho ngân hàng",
+                      )}
+                    </dt>
+                    <dd>+{money(refund)}</dd>
+                  </div>
+                ) : selectedAction && cost > 0 ? (
+                  <div className="ledger-main">
+                    <dt>
+                      {pending?.kind === "buy"
+                        ? t("Prix total", "Total price", "Tổng giá")
+                        : pending?.kind === "build"
+                          ? t(
+                              "Coût des travaux",
+                              "Building cost",
+                              "Chi phí xây",
+                            )
+                          : t("À payer", "Amount due", "Cần thanh toán")}
+                    </dt>
+                    <dd>{money(cost)}</dd>
+                  </div>
+                ) : (
+                  <div className="ledger-main">
+                    <dt>{t("Votre argent", "Your cash", "Tiền của bạn")}</dt>
+                    <dd>{money(active?.cash ?? 0)}</dd>
+                  </div>
+                )}
+                {rent !== null &&
+                  !bankruptcy &&
+                  pending?.kind !== "rent-card" && (
+                    <div>
+                      <dt>
+                        {construction || pending?.kind === "buyout" || hosting
+                          ? t("Nouveau loyer", "New rent", "Tiền thuê mới")
+                          : t(
+                              "Loyer actuel",
+                              "Current rent",
+                              "Tiền thuê hiện tại",
+                            )}
+                      </dt>
+                      <dd>{money(rent)}</dd>
+                    </div>
+                  )}
+                {salary > 0 && !bankruptcy && (
                   <div>
                     <dt>
                       {t(
-                        "Loyer avant protection",
-                        "Rent before protection",
-                        "Tiền thuê trước bảo vệ",
+                        "Salaire au départ",
+                        "Salary at Start",
+                        "Lương ở ô Xuất phát",
                       )}
                     </dt>
-                    <dd>{money(pending.amount)}</dd>
-                  </div>
-                  <div className="ledger-main">
-                    <dt>{t("À payer", "Amount due", "Cần thanh toán")}</dt>
-                    <dd>{money(cost)}</dd>
-                  </div>
-                </>
-              ) : refund !== null ? (
-                <div className="ledger-main">
-                  <dt>
-                    {t(
-                      "Revente à la banque",
-                      "Sell back to the bank",
-                      "Bán lại cho ngân hàng",
-                    )}
-                  </dt>
-                  <dd>+{money(refund)}</dd>
-                </div>
-              ) : selectedAction && cost > 0 ? (
-                <div className="ledger-main">
-                  <dt>
-                    {pending?.kind === "buy"
-                      ? t("Prix total", "Total price", "Tổng giá")
-                      : pending?.kind === "build"
-                        ? t("Coût des travaux", "Building cost", "Chi phí xây")
-                        : t("À payer", "Amount due", "Cần thanh toán")}
-                  </dt>
-                  <dd>{money(cost)}</dd>
-                </div>
-              ) : (
-                <div className="ledger-main">
-                  <dt>{t("Votre argent", "Your cash", "Tiền của bạn")}</dt>
-                  <dd>{money(active?.cash ?? 0)}</dd>
-                </div>
-              )}
-              {rent !== null &&
-                !bankruptcy &&
-                pending?.kind !== "rent-card" && (
-                  <div>
-                    <dt>
-                      {construction || pending?.kind === "buyout" || hosting
-                        ? t("Nouveau loyer", "New rent", "Tiền thuê mới")
-                        : t(
-                            "Loyer actuel",
-                            "Current rent",
-                            "Tiền thuê hiện tại",
-                          )}
-                    </dt>
-                    <dd>{money(rent)}</dd>
+                    <dd>+{money(salary)}</dd>
                   </div>
                 )}
-              {salary > 0 && !bankruptcy && (
-                <div>
-                  <dt>
-                    {t(
-                      "Salaire au départ",
-                      "Salary at Start",
-                      "Lương ở ô Xuất phát",
-                    )}
-                  </dt>
-                  <dd>+{money(salary)}</dd>
-                </div>
-              )}
-              {construction && decisionTile !== undefined && !bankruptcy && (
-                <div className="ledger-buyout">
-                  <dt>
-                    {t(
-                      "Rachat par un adversaire",
-                      "Opponent buyout",
-                      "Đối thủ mua lại",
-                    )}
-                  </dt>
-                  <dd>
-                    {(() => {
-                      const price = buyoutPriceAt(
-                        state,
-                        decisionTile,
-                        selectedLevel,
-                      );
-                      return price === null
-                        ? t("Protégé", "Protected", "Được bảo vệ")
-                        : money(price);
-                    })()}
-                  </dd>
-                </div>
-              )}
-              {projectedCash !== null && !bankruptcy && (
-                <div
-                  className="ledger-balance"
-                  data-negative={projectedCash < 0}
-                >
-                  <dt>
-                    {refund !== null
-                      ? t(
-                          "Disponible pour la dette",
-                          "Available to settle the debt",
-                          "Có thể dùng trả nợ",
-                        )
-                      : pending?.kind === "travel"
+                {construction && decisionTile !== undefined && !bankruptcy && (
+                  <div className="ledger-buyout">
+                    <dt>
+                      {t(
+                        "Rachat par un adversaire",
+                        "Opponent buyout",
+                        "Đối thủ mua lại",
+                      )}
+                    </dt>
+                    <dd>
+                      {(() => {
+                        const price = buyoutPriceAt(
+                          state,
+                          decisionTile,
+                          selectedLevel,
+                        );
+                        return price === null
+                          ? t("Protégé", "Protected", "Được bảo vệ")
+                          : money(price);
+                      })()}
+                    </dd>
+                  </div>
+                )}
+                {projectedCash !== null && !bankruptcy && (
+                  <div
+                    className="ledger-balance"
+                    data-negative={projectedCash < 0}
+                  >
+                    <dt>
+                      {refund !== null
                         ? t(
-                            "Après le voyage",
-                            "After the trip",
-                            "Sau chuyến đi",
+                            "Disponible pour la dette",
+                            "Available to settle the debt",
+                            "Có thể dùng trả nợ",
                           )
-                        : t("Argent restant", "Cash remaining", "Tiền còn lại")}
-                  </dt>
-                  <dd>{money(projectedCash)}</dd>
-                </div>
-              )}
-            </dl>
-          </div>
+                        : pending?.kind === "travel"
+                          ? t(
+                              "Après le voyage",
+                              "After the trip",
+                              "Sau chuyến đi",
+                            )
+                          : t(
+                              "Argent restant",
+                              "Cash remaining",
+                              "Tiền còn lại",
+                            )}
+                    </dt>
+                    <dd>{money(projectedCash)}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          )}
         </div>
 
         <div className="decision-actions">
@@ -1907,6 +2008,187 @@ export default function DecisionPanel({
                 </fieldset>
               )}
             </div>
+          ) : pending?.kind === "tai-xiu" ? (
+            (() => {
+              const activeBet =
+                taiXiuBet !== null && pending.bets.includes(taiXiuBet)
+                  ? taiXiuBet
+                  : (pending.bets[0] ?? 100_000);
+              const last = pending.lastRoll;
+              const lastTotal = last
+                ? last.dice[0] + last.dice[1] + last.dice[2]
+                : null;
+              const isTai =
+                lastTotal !== null &&
+                last !== undefined &&
+                lastTotal >= 11 &&
+                !(
+                  last.dice[0] === last.dice[1] && last.dice[1] === last.dice[2]
+                );
+              // Red (Tai) segments sit at 0..30deg (center 15deg -> -15deg / 345deg);
+              // Dark slate (Xiu) segments sit at 30..60deg (center 45deg -> -45deg / 315deg).
+              const targetAngle =
+                last && lastTotal !== null
+                  ? 360 * pending.round +
+                    (lastTotal % 6) * 60 +
+                    (isTai ? 345 : 315)
+                  : 15;
+              return (
+                <div className="taixiu-wheel-box">
+                  <div className="taixiu-top-row">
+                    <span className="taixiu-round-badge">
+                      {t(
+                        `Tour ${pending.round}/3`,
+                        `Round ${pending.round}/3`,
+                        `Lượt ${pending.round}/3`,
+                      )}
+                    </span>
+                    {pending.bets.length > 1 && (
+                      <div className="taixiu-bets">
+                        {pending.bets.map((bet) => (
+                          <ActionButton
+                            key={bet}
+                            type="button"
+                            className={
+                              bet === activeBet
+                                ? "button primary"
+                                : "button secondary"
+                            }
+                            disabled={blocked}
+                            onClick={() => setTaiXiuBet(bet)}
+                          >
+                            {money(bet)}
+                          </ActionButton>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="taixiu-wheel-stage">
+                    <span className="taixiu-pointer" aria-hidden="true" />
+                    <motion.div
+                      key={
+                        last
+                          ? `${pending.round}:${last.dice.join("-")}`
+                          : "idle"
+                      }
+                      className="taixiu-wheel-ring"
+                      initial={
+                        reducedMotion
+                          ? undefined
+                          : { rotate: last ? targetAngle - 360 : 15 }
+                      }
+                      animate={
+                        reducedMotion ? undefined : { rotate: targetAngle }
+                      }
+                      transition={{ duration: 0.75, ease: "easeOut" }}
+                    />
+                    <div className="taixiu-wheel-core">
+                      {last ? (
+                        <>
+                          <div className="taixiu-dice-row">
+                            <TaiXiuDie value={last.dice[0]} />
+                            <TaiXiuDie value={last.dice[1]} />
+                            <TaiXiuDie value={last.dice[2]} />
+                          </div>
+                          <span
+                            className="taixiu-result-text"
+                            data-won={last.won}
+                          >
+                            {lastTotal} ·{" "}
+                            {last.won
+                              ? `+${money(last.amount)}`
+                              : `-${money(last.amount)}`}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="taixiu-dice-row">
+                            <TaiXiuDie value={4} />
+                            <TaiXiuDie value={5} />
+                            <TaiXiuDie value={6} />
+                          </div>
+                          <span className="taixiu-result-text">
+                            {t("Tài / Xỉu", "Over / Under", "Tài / Xỉu")}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="taixiu-sides">
+                    <ActionButton
+                      type="button"
+                      className="button taixiu-side-btn"
+                      data-side="tai"
+                      data-selected={taiXiuSide === "tai"}
+                      aria-pressed={taiXiuSide === "tai"}
+                      disabled={blocked}
+                      disabledReason={unavailableReason}
+                      onClick={() => setTaiXiuSide("tai")}
+                    >
+                      <span>{t("Grand", "Over", "TÀI")}</span>
+                      <small>11-17</small>
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      className="button taixiu-side-btn"
+                      data-side="xiu"
+                      data-selected={taiXiuSide === "xiu"}
+                      aria-pressed={taiXiuSide === "xiu"}
+                      disabled={blocked}
+                      disabledReason={unavailableReason}
+                      onClick={() => setTaiXiuSide("xiu")}
+                    >
+                      <span>{t("Petit", "Under", "XỈU")}</span>
+                      <small>4-10</small>
+                    </ActionButton>
+                  </div>
+                  <div className="taixiu-actions-row">
+                    <ActionButton
+                      type="button"
+                      className="button secondary"
+                      disabled={blocked}
+                      onClick={() => act({ type: "Decline" })}
+                    >
+                      {t("Quitter", "Stop", "Dừng chơi")}
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      className="button primary"
+                      disabled={blocked || !taiXiuSide}
+                      disabledReason={
+                        !taiXiuSide
+                          ? t(
+                              "Choisissez Grand ou Petit",
+                              "Pick Over or Under",
+                              "Chọn Tài hoặc Xỉu trước",
+                            )
+                          : unavailableReason
+                      }
+                      onClick={() => {
+                        if (!taiXiuSide) return;
+                        act({
+                          type: "PlayTaiXiu",
+                          side: taiXiuSide,
+                          amount: activeBet,
+                        });
+                      }}
+                    >
+                      {taiXiuSide
+                        ? t(
+                            `Lancer · ${money(activeBet)}`,
+                            `Spin · ${money(activeBet)}`,
+                            `Bắt đầu quay · ${money(activeBet)}`,
+                          )
+                        : t(
+                            "Choisir Grand / Petit",
+                            "Pick Over / Under",
+                            "Chọn Tài hoặc Xỉu",
+                          )}
+                    </ActionButton>
+                  </div>
+                </div>
+              );
+            })()
           ) : pending?.kind === "island" ? (
             <fieldset
               className="decision-other-choices"
@@ -1996,44 +2278,50 @@ export default function DecisionPanel({
             </fieldset>
           ) : null}
         </div>
-        <div className="decision-confirmation">
-          {decline && (
+        {pending?.kind !== "tai-xiu" && (
+          <div className="decision-confirmation">
+            {decline && (
+              <ActionButton
+                type="button"
+                className="button quiet"
+                disabled={blocked}
+                disabledReason={unavailableReason}
+                onClick={() => {
+                  if (pending?.kind === "sell") {
+                    if (bankruptcy && fallbackChoice) choose(fallbackChoice);
+                    else choose(decline);
+                  } else act(decline);
+                }}
+              >
+                {bankruptcy
+                  ? t(
+                      "Revenir aux ventes",
+                      "Back to property sales",
+                      "Quay lại bán đất",
+                    )
+                  : actionLabel(decline, state)}
+              </ActionButton>
+            )}
             <ActionButton
               type="button"
-              className="button quiet"
-              disabled={blocked}
+              className={`button primary decision-confirm ${bankruptcy ? "decision-bankruptcy" : ""}`}
+              disabled={blocked || !selectedAction}
               disabledReason={unavailableReason}
-              onClick={() => {
-                if (pending?.kind === "sell") {
-                  if (bankruptcy && fallbackChoice) choose(fallbackChoice);
-                  else choose(decline);
-                } else act(decline);
-              }}
+              onClick={confirm}
             >
-              {bankruptcy
-                ? t(
-                    "Revenir aux ventes",
-                    "Back to property sales",
-                    "Quay lại bán đất",
-                  )
-                : actionLabel(decline, state)}
+              {blocked
+                ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
+                : selectedAction
+                  ? confirmLabel(selectedAction, state)
+                  : t(
+                      "Choisir une option",
+                      "Choose an option",
+                      "Chọn phương án",
+                    )}
+              <Icon name="arrow" size={20} />
             </ActionButton>
-          )}
-          <ActionButton
-            type="button"
-            className={`button primary decision-confirm ${bankruptcy ? "decision-bankruptcy" : ""}`}
-            disabled={blocked || !selectedAction}
-            disabledReason={unavailableReason}
-            onClick={confirm}
-          >
-            {blocked
-              ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
-              : selectedAction
-                ? confirmLabel(selectedAction, state)
-                : t("Choisir une option", "Choose an option", "Chọn phương án")}
-            <Icon name="arrow" size={20} />
-          </ActionButton>
-        </div>
+          </div>
+        )}
       </motion.div>
     </dialog>,
     document.body,

@@ -593,4 +593,4 @@ run a load test (`tools/sim` can drive fake clients) to measure real cost per ma
 
 Rules version 16 freezes capacity at creation. Four, six and eight seats select the country, six and eight layouts. Character selections are copied from lobby metadata to players at start. Older saves keep lap-only outages and no character bonus.
 
-Rules version 17 sets `auctionRule: "quick"`: the player who declined a purchase is not asked to bid, bids stop at 110% of the land price and an auction turn lasts at most ten seconds. `GameConfig.auctions: false` (a room setting, default on) skips the sale of declined land. Saves through version 16 carry no `auctionRule` and keep the original auction (150% ceiling, everyone asked, full decision time).
+Rules version 18 sets `auctionRule: "quick"`: the player who declined a purchase is not asked to bid, bids stop at 110% of the land price and an auction turn lasts at most ten seconds. `GameConfig.auctions: false` (a room setting, default on) skips the sale of declined land. Saves through version 17 carry no `auctionRule` and keep the original auction (150% ceiling, everyone asked, full decision time).

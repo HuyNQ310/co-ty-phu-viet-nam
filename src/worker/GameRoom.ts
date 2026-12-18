@@ -117,9 +117,10 @@ const LOBBY_LIFETIME = 7_200_000;
  * 14 lets a seller who has settled their debt keep selling.
  * 15 adds bank contracts, auctions and an expanded chance deck.
  * 16 adds extended boards, character bonuses and a round cap on power cuts;
- * 17 shortens auctions (see GameConfig.auctionRule).
+ * 17 adds the Tai Xiu mini-game tile at board position 20;
+ * 18 shortens auctions (see GameConfig.auctionRule).
  */
-const RULES_VERSION = 17;
+const RULES_VERSION = 18;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -137,12 +138,14 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 14 &&
     version !== 15 &&
     version !== 16 &&
-    version !== 17
+    version !== 17 &&
+    version !== 18
   )
     throw new Error("Unsupported saved rules version");
   return {
+    ...(version >= 17 ? { taiXiuTile: true } : {}),
     ...(version >= 16 ? { roundPowerCut: true } : {}),
-    auctionRule: version >= 17 ? ("quick" as const) : ("classic" as const),
+    auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
         ? ("eight" as const)
@@ -383,7 +386,7 @@ export class GameRoom extends DurableObject<Env> {
       // Saves through version 16 keep the original auction.
       (rulesVersion !== null &&
         auctionRule !== frozen.auctionRule &&
-        (rulesVersion >= 17 || auctionRule !== undefined)) ||
+        (rulesVersion >= 18 || auctionRule !== undefined)) ||
       // Saves through version 12 retain their flat salary.
       (rulesVersion !== null &&
         startBonus !== frozen.startLandingBonus &&

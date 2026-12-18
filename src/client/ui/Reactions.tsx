@@ -6,6 +6,7 @@ import {
   ReactionSchema,
 } from "../../shared/protocol/index.js";
 import { translate as t } from "../i18n.js";
+import { soundReaction } from "../sound.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import { ReactionHit } from "./ReactionHit.js";
@@ -456,8 +457,10 @@ export function ReactionFlight({
           ),
         );
       }
+    const impactTimer = setTimeout(() => soundReaction(event.kind), duration);
     const timer = setTimeout(() => finish(event.id), duration + 1780);
     return () => {
+      clearTimeout(impactTimer);
       clearTimeout(timer);
       for (const animation of animations) animation.cancel();
     };

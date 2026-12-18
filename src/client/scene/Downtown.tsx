@@ -30,6 +30,7 @@ import {
   townPlots,
   townTrees,
 } from "./town-layout.js";
+import { VietnamTown } from "./VietnamTown.js";
 import { tiledRoof } from "./vietnam-houses.js";
 
 // The living town in the middle of the board. Its plots mirror the board:
@@ -66,6 +67,12 @@ const CABIN_COLORS = [
   "#f59fc1",
 ] as const;
 
+const VIETNAM_TREES = [
+  { sx: 0.6, sy: 1.8, colors: ["#9cc34a", "#7fae3c"] },
+  { sx: 1.55, sy: 0.6, colors: ["#2f7d3a", "#3d8f3f"] },
+  { sx: 1.3, sy: 1.0, colors: ["#e2392b", "#f0592a", "#d92d20"] },
+  { sx: 0.65, sy: 1.5, colors: ["#3f9a4a", "#58ad4d"] },
+] as const;
 const WINDOW_COLOR = "#35546a";
 const WATER_COLOR = "#68cbe2";
 const GOLD = "#f4c24f";
@@ -267,16 +274,35 @@ function TownBuildings({
       const plantTree = (tree: TownTree, index: number) => {
         const radius = Math.min(0.11, tree.height * 0.36);
         const [x, z] = tree.position;
+        // Vietnam: bamboo, coconut, flame tree and areca palm in turn.
+        const kind = vietnam
+          ? VIETNAM_TREES[index % VIETNAM_TREES.length]
+          : null;
+        const sx = radius * (kind?.sx ?? 1);
+        const sy = radius * (kind?.sy ?? 1.15);
+        const trunkHeight = Math.max(
+          0.04,
+          tree.height - sy * (kind ? 1.5 : 1.3),
+        );
         dummy.rotation.set(0, index, 0);
-        dummy.position.set(x, LAWN_TOP + (tree.height - radius * 1.5) / 2, z);
-        dummy.scale.set(0.028, tree.height - radius * 1.5, 0.028);
+        dummy.position.set(x, LAWN_TOP + trunkHeight / 2, z);
+        dummy.scale.set(0.028, trunkHeight, 0.028);
         dummy.updateMatrix();
         trunk.setMatrixAt(treeCount, dummy.matrix);
-        dummy.position.set(x, LAWN_TOP + tree.height - radius * 1.15, z);
-        dummy.scale.set(radius, radius * 1.15, radius);
+        dummy.position.set(x, LAWN_TOP + tree.height - sy, z);
+        dummy.scale.set(sx, sy, sx);
         dummy.updateMatrix();
         crown.setMatrixAt(treeCount, dummy.matrix);
-        crown.setColorAt(treeCount, color.set(palette[index % palette.length]));
+        crown.setColorAt(
+          treeCount,
+          color.set(
+            kind
+              ? kind.colors[
+                  Math.floor(index / VIETNAM_TREES.length) % kind.colors.length
+                ]
+              : palette[index % palette.length],
+          ),
+        );
         treeCount += 1;
       };
       for (const [index, tree] of trees.entries()) plantTree(tree, index);
@@ -537,6 +563,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
   const rotor = useRef<THREE.Group>(null);
   const jets = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const vietnam = useSettings().boardMap === "vietnam";
   const hub = FERRIS_WHEEL.height - FERRIS_WHEEL_RADIUS - 0.06;
 
   useEffect(() => {
@@ -739,6 +766,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       </instancedMesh>
       {/* The big wheel turns square to the camera. */}
       <group
+        visible={!vietnam}
         position={[
           FERRIS_WHEEL.position[0],
           LAWN_TOP,
@@ -790,6 +818,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       {/* A carousel with bobbing horses under a striped canopy. */}
       <group
         ref={carousel}
+        visible={!vietnam}
         position={[CAROUSEL.position[0], LAWN_TOP, CAROUSEL.position[1]]}
       >
         <mesh position={[0, 0.02, 0]} receiveShadow castShadow>
@@ -819,7 +848,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
         </instancedMesh>
       </group>
       {/* A little sailing boat on the pond. */}
-      <group ref={boat}>
+      <group ref={boat} visible={!vietnam}>
         <mesh position={[0, 0.015, 0]} scale={[0.05, 0.03, 0.11]} castShadow>
           <boxGeometry />
           <meshStandardMaterial color="#fffaf0" />
@@ -832,6 +861,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       {/* A helicopter on its pad near the world tour. */}
       <group
         ref={helicopter}
+        visible={!vietnam}
         position={[HELIPAD.position[0], LAWN_TOP, HELIPAD.position[1]]}
       >
         <mesh position={[0, 0.07, 0]} scale={[0.1, 0.065, 0.065]} castShadow>
@@ -909,6 +939,12 @@ export function Downtown({
         handle={handle}
       />
       <AmbientLife animated={animated} />
+      <VietnamBoardTown animated={animated} />
     </group>
   );
+}
+
+function VietnamBoardTown({ animated }: { animated: boolean }) {
+  const { boardMap } = useSettings();
+  return boardMap === "vietnam" ? <VietnamTown animated={animated} /> : null;
 }
