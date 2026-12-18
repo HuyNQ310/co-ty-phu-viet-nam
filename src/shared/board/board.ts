@@ -115,13 +115,26 @@ export function originalTile(index: number, rule: BoardRule) {
     ? routes[rule].sources[index]
     : index;
 }
-export type BoardSelector = BoardRule | { readonly boardRule?: BoardRule };
+export type BoardSelector =
+  | BoardRule
+  | { readonly boardRule?: BoardRule; readonly taiXiuTile?: boolean };
 /** An absent marker on a config is a production save, not a new board. */
 export function getBoard(selector: BoardSelector = "country"): readonly Tile[] {
   const rule =
     typeof selector === "string" ? selector : (selector.boardRule ?? "legacy");
-  if (rule === "six" || rule === "eight") return routes[rule].tiles;
-  return rule === "legacy" ? LEGACY_BOARD : BOARD;
+  const taiXiu = typeof selector === "object" && Boolean(selector.taiXiuTile);
+  const base =
+    rule === "six" || rule === "eight"
+      ? routes[rule].tiles
+      : rule === "legacy"
+        ? LEGACY_BOARD
+        : BOARD;
+  if (!taiXiu || rule === "legacy") return base;
+  return base.map((tile) =>
+    originalTile(tile.index, rule) === 20 && tile.kind === "chance"
+      ? { kind: "tai-xiu", index: tile.index }
+      : tile,
+  );
 }
 
 function findTileIndex(kind: Tile["kind"]): number {

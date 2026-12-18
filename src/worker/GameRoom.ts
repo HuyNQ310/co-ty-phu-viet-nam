@@ -117,8 +117,9 @@ const LOBBY_LIFETIME = 7_200_000;
  * 14 lets a seller who has settled their debt keep selling.
  * 15 adds bank contracts, auctions and an expanded chance deck.
  * 16 adds extended boards, character bonuses and a round cap on power cuts.
+ * 17 adds the Tai Xiu mini-game tile at board position 20.
  */
-const RULES_VERSION = 16;
+const RULES_VERSION = 17;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -135,10 +136,12 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 13 &&
     version !== 14 &&
     version !== 15 &&
-    version !== 16
+    version !== 16 &&
+    version !== 17
   )
     throw new Error("Unsupported saved rules version");
   return {
+    ...(version >= 17 ? { taiXiuTile: true } : {}),
     ...(version >= 16 ? { roundPowerCut: true } : {}),
     boardRule:
       capacity === 8
