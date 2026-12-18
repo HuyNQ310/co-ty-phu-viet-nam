@@ -120,11 +120,13 @@ export function frameBoard(
   camera.updateMatrixWorld();
   const insets = preview
     ? { top: height * 0.03, bottom: height * 0.03, side: width * 0.03 }
-    : {
-        top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
-        bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
-        side: width * 0.04,
-      };
+    : width <= 1050
+      ? { top: 10, bottom: 10, side: width * 0.018 }
+      : {
+          top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
+          bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
+          side: width * 0.04,
+        };
   const bounds = new THREE.Box3();
   const referenceBounds = new THREE.Box3();
   const point = new THREE.Vector3();

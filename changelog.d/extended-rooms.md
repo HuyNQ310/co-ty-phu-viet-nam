@@ -1,6 +1,8 @@
 <!-- bump: minor -->
 ### Added
 
+- Phone layouts keep all players visible, move the dice controls below the board and collapse chat into a button.
+
 - Snow settles on rooftops, street edges and lots. Petals, leaves, sunlight and wet reflections follow the season and weather.
 
 - Four seasons change every four rounds with seasonal trees, flowers, leaves and snowfall across all maps.

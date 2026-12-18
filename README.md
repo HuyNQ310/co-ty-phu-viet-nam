@@ -4,6 +4,10 @@ Bản Việt hóa của [Polytour](https://github.com/Rusutsu-Studios/Polytour) 
 
 ![Bàn cờ Việt Nam với các công trình và sân khấu Concert](docs/ban-co-viet-nam.png)
 
+## Chơi trên điện thoại
+
+Khi cầm dọc, danh sách người chơi nằm phía trên bàn. Xoay ngang để chuyển danh sách sang hai bên. Chụm hai ngón tay để thay đổi độ phóng đại. Giữ nút **Gieo** để tăng lực rồi thả tay. Chạm **Chat** để mở hoặc đóng trò chuyện.
+
 ## Bốn mùa trên bàn cờ
 
 Xuân ở vòng 1–4, Hạ ở vòng 5–8, Thu ở vòng 9–12 và Đông ở vòng 13–16. Chu kỳ lặp lại từ vòng 17. Cây, sân cỏ và bầu trời chuyển màu theo mùa trên cả hai bản đồ. Mùa chỉ thay đổi hình ảnh, các sự kiện kinh tế vẫn theo luật của phòng.

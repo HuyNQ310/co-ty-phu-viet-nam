@@ -34,7 +34,7 @@ import type {
   RoomCredentials,
 } from "../shared/protocol/index.js";
 import { RoomCodeSchema, RoomConfigSchema } from "../shared/protocol/index.js";
-import { BOARD_ZOOM } from "./board-view.js";
+import { BOARD_ZOOM, clampBoardZoom } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
 import {
@@ -96,6 +96,7 @@ import { QuickSettings } from "./ui/RoomSettings.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
 import "./App.css";
+import "./phone.css";
 
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
@@ -1689,6 +1690,43 @@ function MatchView({
         </SceneBoundary>
       </div>
 
+      {game.status === "active" && (
+        <div className="phone-turn">
+          {boardZoomAvailable && !viewLocked && (
+            <button
+              type="button"
+              aria-label={t("Réduire", "Zoom out", "Thu nhỏ")}
+              disabled={zoom <= BOARD_ZOOM.min}
+              onClick={() =>
+                updateSettings({ boardZoom: clampBoardZoom(zoom - 0.2) })
+              }
+            >
+              −
+            </button>
+          )}
+          <div>
+            <small>
+              {t("Manche", "Round", "Vòng")} {game.round} ·{" "}
+              {t("Tour de", "Turn", "Lượt của")}
+            </small>
+            <strong>
+              {game.players.find((p) => p.seat === decidingSeat)?.name}
+            </strong>
+          </div>
+          {boardZoomAvailable && !viewLocked && (
+            <button
+              type="button"
+              aria-label={t("Agrandir", "Zoom in", "Phóng to")}
+              disabled={zoom >= BOARD_ZOOM.max}
+              onClick={() =>
+                updateSettings({ boardZoom: clampBoardZoom(zoom + 0.2) })
+              }
+            >
+              +
+            </button>
+          )}
+        </div>
+      )}
       <Weather state={game} />
       <WorldNotice state={game} />
       <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
@@ -2598,6 +2636,7 @@ function App() {
             <button
               type="button"
               className="text-button help-button"
+              aria-label={t("Comment jouer", "How to play", "Cách chơi")}
               onClick={() => setHelpOpen(true)}
             >
               <Icon name="book" size={18} />

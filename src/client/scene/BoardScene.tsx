@@ -56,6 +56,7 @@ import { siteGeometry } from "./vietnam-sites.js";
 import "./BoardScene.css";
 import { useAmbientMotion } from "./ambient.js";
 import {
+  BOARD_ELEVATION,
   type BoardOrientation,
   type BoardPan,
   boardScreenHit,
@@ -3455,7 +3456,26 @@ export default function BoardScene(props: BoardProps) {
   const [orientation, setOrientation] = useState<BoardOrientation>(
     DEFAULT_BOARD_ORIENTATION,
   );
-  const rotation = useMemo(() => boardViewRotation(orientation), [orientation]);
+  // A steeper view makes the top and bottom lots easier to read in portrait.
+  const tilt =
+    props.preview || size.width > 700
+      ? 0
+      : THREE.MathUtils.clamp(
+          (size.height / Math.max(1, size.width) - 0.7) * 0.95,
+          0,
+          0.46,
+        );
+  const rotation = useMemo(
+    () =>
+      boardViewRotation({
+        ...orientation,
+        pitch: Math.min(
+          BOARD_ELEVATION.max - BOARD_ELEVATION.default,
+          orientation.pitch + tilt,
+        ),
+      }),
+    [orientation, tilt],
+  );
   const hitTest = useRef<BoardHitTest>(() => false);
   const setHitTest = useCallback((test: BoardHitTest) => {
     hitTest.current = test;
