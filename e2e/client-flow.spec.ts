@@ -479,8 +479,8 @@ test("room lobby board fills its preview across desktop sizes", async ({
         );
       };
       const brand = left(".topbar .brand");
-      return [".room-lobby", ".lobby-connection", ".lobby-footer"].map(
-        (selector) => Math.abs(left(selector) - brand),
+      return [".room-lobby", ".lobby-connection"].map((selector) =>
+        Math.abs(left(selector) - brand),
       );
     });
     for (const offset of alignment) expect(offset).toBeLessThan(2);

@@ -2,6 +2,7 @@
    ribbon-and-ivory language as the buy popup. */
 .city-card-dialog {
   position: fixed;
+  z-index: 12;
   inset: 0;
   width: min(880px, calc(100vw - 48px));
   max-width: none;
@@ -19,6 +20,9 @@
 }
 .city-card-dialog::backdrop {
   background: #173b4561;
+}
+body:has(.city-card-dialog[open]) .world-notice {
+  opacity: 0;
 }
 .city-card-ribbon {
   position: absolute;

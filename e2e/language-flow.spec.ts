@@ -194,7 +194,7 @@ test("home sliders, language persistence and readable HTTP failure", async ({
       if (!content) throw new Error("Welcome grid missing");
       const rect = content.getBoundingClientRect();
       const gutter = Number.parseFloat(getComputedStyle(content).paddingLeft);
-      return [".topbar .brand", ".lobby-footer"].map((selector) => {
+      return [".topbar .brand"].map((selector) => {
         const element = document.querySelector(selector);
         if (!element) throw new Error(`${selector} missing`);
         const box = element.getBoundingClientRect();

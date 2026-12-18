@@ -12,17 +12,14 @@ test.describe("production app shell", () => {
     expect(response.headers()["cache-control"]).toBe("no-store");
     expect(await response.json()).toEqual({ version: packageMetadata.version });
     await page.goto("/");
-    const version = page
-      .locator(".lobby-footer")
-      .getByText(`v${packageMetadata.version}`, { exact: true });
+    const playButton = page.getByRole("button", { name: "Jouer", exact: true });
     for (const viewport of [
       { width: 1280, height: 720 },
       { width: 1440, height: 900 },
       { width: 1920, height: 1080 },
     ]) {
       await page.setViewportSize(viewport);
-      await version.scrollIntoViewIfNeeded();
-      await expect(version).toBeInViewport();
+      await expect(playButton).toBeInViewport();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -30,7 +27,9 @@ test.describe("production app shell", () => {
       ).toBe(true);
     }
     await chooseLanguage(page, "en");
-    await expect(version).toHaveText(`v${packageMetadata.version}`);
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }),
+    ).toBeInViewport();
   });
 
   test("loads the playable lobby and serves client routes", async ({

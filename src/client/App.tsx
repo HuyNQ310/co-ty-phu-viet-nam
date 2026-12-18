@@ -94,7 +94,6 @@ import StreamerToggle from "./ui/StreamerToggle.js";
 import "./App.css";
 
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
-const Changelog = lazy(() => import("./ui/Changelog.js"));
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
@@ -2901,38 +2900,14 @@ function App() {
           }
         />
       )}
-      {!isGame && (
-        <footer className="lobby-footer">
-          <span className="lobby-credit">
-            <span>
-              {t(
-                "Crée par Poli & GJJS",
-                "Made by Poli & GJJS",
-                "Tác giả Poli & GJJS",
-              )}
-            </span>
-            {debug && (
-              <>
-                <span aria-hidden="true">-</span>
-                <NetworkStatus
-                  className="lobby-network"
-                  ping={cloudflarePing}
-                  onClick={() => setHomeSettingsTab("debug")}
-                />
-              </>
-            )}
-          </span>
-          <a
-            href="https://github.com/Rusutsu-Studios/Polytour/"
-            target="_blank"
-            rel="noopener"
-          >
-            {t("Voir sur GitHub", "View on GitHub", "Xem trên GitHub")}
-          </a>
-          <Suspense fallback={null}>
-            <Changelog />
-          </Suspense>
-        </footer>
+      {!isGame && debug && (
+        <div className="lobby-debug-bar">
+          <NetworkStatus
+            className="lobby-network"
+            ping={cloudflarePing}
+            onClick={() => setHomeSettingsTab("debug")}
+          />
+        </div>
       )}
     </main>
   );
