@@ -6,6 +6,7 @@ import {
   ReactionSchema,
 } from "../../shared/protocol/index.js";
 import { translate as t } from "../i18n.js";
+import { PLAYER_COLORS } from "./board-display.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import { ReactionHit } from "./ReactionHit.js";
 import "./Reactions.css";
@@ -179,11 +180,13 @@ function Sticker({ kind }: { kind: Reaction }) {
   );
 }
 export function ReactionPicker({
+  look,
   seat,
   name,
   disabled,
   send,
 }: {
+  look?: number;
   seat: Seat;
   name: string;
   disabled: boolean;
@@ -202,7 +205,7 @@ export function ReactionPicker({
         popoverTarget={id}
         disabled={disabled}
       >
-        <PlayerAvatar seat={seat} />
+        <PlayerAvatar seat={seat} look={look} />
         <span aria-hidden="true">+</span>
       </button>
       <div
@@ -286,11 +289,35 @@ export function ReactionFlight({
         transform: `translate(${px}px,${py}px) rotate(${playful ? f * 680 : arc * 18}deg) scale(${0.68 + arc * 0.68 + f * 0.36})`,
       };
     });
-    const duration = reduced ? 0 : 790;
+    const duration = reduced
+      ? 0
+      : Math.min(880, 400 + Math.hypot(x - u, y - v) * 0.32);
     node.style.transform = `translate(${u}px,${v}px)`;
     const animations: Animation[] = [];
     if (!reduced)
-      animations.push(node.animate(path, { duration, easing: "ease-in-out" }));
+      animations.push(
+        node.animate(path, {
+          duration,
+          easing: "cubic-bezier(.22,.55,.52,.98)",
+        }),
+      );
+    if (!reduced) {
+      hit.querySelectorAll(".throw-trail").forEach((dot, i) => {
+        animations.push(
+          dot.animate(
+            path.map((frame, n) => ({
+              transform: `translate(${-u}px,${-v}px) ${frame.transform}`,
+              opacity: Math.sin((n * Math.PI) / 24) * (1 - i / 8),
+            })),
+            {
+              duration,
+              delay: 18 * (i + 1),
+              easing: "cubic-bezier(.22,.55,.52,.98)",
+            },
+          ),
+        );
+      });
+    }
     animations.push(
       node.animate(
         [{ opacity: 1 }, { opacity: 1, offset: 0.64 }, { opacity: 0 }],
@@ -464,6 +491,17 @@ export function ReactionFlight({
         aria-hidden="true"
       >
         <ReactionHit kind={event.kind} />
+        {[12, 10, 8, 6, 4, 2].map((size) => (
+          <span
+            key={size}
+            className="throw-trail"
+            style={{
+              width: size,
+              height: size,
+              background: PLAYER_COLORS[event.seat],
+            }}
+          />
+        ))}
         {Array.from({ length: 10 }, (_, i) => (
           <i key={String(i * Math.PI)}>{symbol}</i>
         ))}

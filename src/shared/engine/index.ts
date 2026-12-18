@@ -45,6 +45,7 @@ export {
   rentCardPayment,
   resortCount,
   resortFestivals,
+  skillBonus,
   toPublic,
   travelSalary,
   worldTourRule,

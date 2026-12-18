@@ -40,7 +40,7 @@ it("allows the eight targeted reactions without client-selectable senders", () =
     expect(parseServerMessage(JSON.stringify(echo))).toEqual(echo);
     expect(ClientMessageSchema.safeParse(echo).success).toBe(false);
   }
-  for (const target of [4, -1, 2.5, null])
+  for (const target of [8, -1, 2.5, null])
     expect(
       ClientMessageSchema.safeParse({ type: "reaction", target, kind: "egg" })
         .success,

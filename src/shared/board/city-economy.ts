@@ -1,4 +1,4 @@
-import { BOARD, isCityTile } from "./board.js";
+import { BOARD, isCityTile, originalTile } from "./board.js";
 import type { BoardRule, BuildLevel, EconomyRule } from "./types.js";
 
 type CityConfig = {
@@ -256,14 +256,18 @@ function city(tile: number, rule: EconomyRule, board: BoardRule): CityConfig {
       : board === "legacy"
         ? LEGACY_CITY_ECONOMY
         : CITY_ECONOMY;
-  const config = table.find((config) => config.tile === tile);
+  const config = table.find(
+    (config) => config.tile === originalTile(tile, board),
+  );
   if (!config) throw new RangeError(`Tile ${tile} is not a city`);
   return config;
 }
 function referenceCity(tile: number, board: BoardRule): ReferenceCityConfig {
   const table =
     board === "legacy" ? LEGACY_REFERENCE_CITY_ECONOMY : REFERENCE_CITY_ECONOMY;
-  const config = table.find((config) => config.tile === tile);
+  const config = table.find(
+    (config) => config.tile === originalTile(tile, board),
+  );
   if (!config) throw new RangeError(`Tile ${tile} is not a city`);
   return config;
 }

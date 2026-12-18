@@ -12,7 +12,10 @@ import {
   ROAD_TOP,
   ROAD_WIDTH,
   screenPoint,
+  setBoardLength,
   sideFrame,
+  TOWN_HALF,
+  TOWN_SCALE,
   tilePoint,
   tileSide,
   tileSize,
@@ -41,7 +44,45 @@ import {
   TURNING_CIRCLE_PAVED,
   townCircuit,
   townPlots,
+  townTrees,
 } from "./town-layout.js";
+
+it.each(["six", "eight"] as const)(
+  "scales the plaza and keeps the %s streets on the lawn",
+  (rule) => {
+    const board = getBoard(rule);
+    try {
+      setBoardLength(board.length);
+      expect(TOWN_SCALE).toBeGreaterThan(1);
+      expect(TOWN_HALF * TOWN_SCALE).toBeCloseTo(LAWN_HALF);
+      const plots = townPlots(rule);
+      expect(plots.length).toBe(
+        board.filter((t) => t.kind === "city" || t.kind === "resort").length,
+      );
+      for (const plot of plots) {
+        const [x, z] = plot.position;
+        expect(
+          Math.max(Math.abs(x), Math.abs(z)) + PLOT_DEPTH / 2,
+        ).toBeLessThan(TOWN_HALF);
+        expect(Math.hypot(x, z) - PLOT_DEPTH / 2).toBeGreaterThan(PLAZA_RADIUS);
+        for (const feature of [FERRIS_WHEEL, CAROUSEL, POND, HELIPAD]) {
+          const [fx, fz] = feature.position;
+          expect(Math.max(Math.abs(x - fx), Math.abs(z - fz))).toBeGreaterThan(
+            PLOT_DEPTH / 2 + feature.radius,
+          );
+        }
+        for (const tree of townTrees()) {
+          const [a, b] = tree.position;
+          expect(Math.max(Math.abs(x - a), Math.abs(z - b))).toBeGreaterThan(
+            PLOT_DEPTH / 2 + TREE_RADIUS,
+          );
+        }
+      }
+    } finally {
+      setBoardLength(32);
+    }
+  },
+);
 
 const SEATS: readonly Seat[] = [0, 1, 2, 3];
 // Where the dice rest on the plaza. A die at rest sits square to the world

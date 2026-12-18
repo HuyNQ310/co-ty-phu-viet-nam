@@ -1,4 +1,4 @@
-import { ISLAND_TILE_INDEX } from "../board/index.js";
+import { getBoard } from "../board/index.js";
 import type {
   GameEvent,
   GameState,
@@ -63,7 +63,12 @@ function changeOwner(
     properties: state.properties.map((property) => {
       if (property.tile !== tile) return property;
       // A new owner, or the bank, restores power and drops the shield.
-      const { powerCutUntilLap: _cut, shielded: _shield, ...rest } = property;
+      const {
+        powerCutUntilRound: _round,
+        powerCutUntilLap: _cut,
+        shielded: _shield,
+        ...rest
+      } = property;
       return { ...rest, owner, level: owner === null ? 0 : property.level };
     }),
     players: state.players.map((player) => ({
@@ -140,7 +145,7 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     case "SentToIsland":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
-        position: ISLAND_TILE_INDEX,
+        position: getBoard(state.config).length / 4,
         onIsland: true,
         islandTurns: 0,
         travelPending: false,
@@ -281,7 +286,13 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...state,
         properties: state.properties.map((property) =>
           property.tile === event.tile
-            ? { ...property, powerCutUntilLap: event.untilLap }
+            ? {
+                ...property,
+                powerCutUntilLap: event.untilLap,
+                ...(event.untilRound === undefined
+                  ? {}
+                  : { powerCutUntilRound: event.untilRound }),
+              }
             : property,
         ),
       };

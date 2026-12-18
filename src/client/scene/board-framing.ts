@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BOARD_SIZE } from "../../shared/board/index.js";
+
 import { BOARD_ZOOM } from "../board-view.js";
 import {
   BOARD_BOTTOM,
@@ -7,9 +7,10 @@ import {
   CAMERA_OFFSET,
   isCorner,
   LOT_TOP,
+  SIDE_STEPS,
   tileCenter,
 } from "./board-layout.js";
-import { LANDMARK_PEAKS } from "./Landmarks.js";
+import { landmarkPeaks } from "./Landmarks.js";
 
 export type BoardOrientation = { yaw: number; pitch: number };
 export const DEFAULT_BOARD_ORIENTATION: BoardOrientation = { yaw: 0, pitch: 0 };
@@ -119,11 +120,13 @@ export function frameBoard(
   camera.updateMatrixWorld();
   const insets = preview
     ? { top: height * 0.03, bottom: height * 0.03, side: width * 0.03 }
-    : {
-        top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
-        bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
-        side: width * 0.04,
-      };
+    : width <= 1050
+      ? { top: 10, bottom: 10, side: width * 0.018 }
+      : {
+          top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
+          bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
+          side: width * 0.04,
+        };
   const bounds = new THREE.Box3();
   const referenceBounds = new THREE.Box3();
   const point = new THREE.Vector3();
@@ -144,11 +147,11 @@ export function frameBoard(
       add(x, BOARD_BOTTOM, z);
       add(x, LOT_TOP, z);
     }
-  for (let tile = 0; tile < BOARD_SIZE; tile++) {
+  for (let tile = 0; tile < SIDE_STEPS * 4; tile++) {
     const [x, z] = tileCenter(tile);
     add(x, LOT_TOP + (isCorner(tile) ? 0.95 : 0.8), z);
   }
-  for (const [x, y, z] of LANDMARK_PEAKS) add(x, y, z);
+  for (const [x, y, z] of landmarkPeaks()) add(x, y, z);
   const availableWidth = Math.max(1, width - insets.side * 2);
   const availableHeight = Math.max(1, height - insets.top - insets.bottom);
   // Orbit changes foreshortening, never the player's projection scale.

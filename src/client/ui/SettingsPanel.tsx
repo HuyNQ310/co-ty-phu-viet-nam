@@ -256,7 +256,17 @@ export default function SettingsPanel({
         </select>
       </div>
       {boardMap === "vietnam" && <ModelGallery />}
-      <CharacterPicker />
+      {rules || hasGame ? (
+        <p>
+          {t(
+            "Choisissez le personnage dans le salon avant la partie.",
+            "Choose a character on your seat in the lobby before the match.",
+            "Chọn nhân vật và kỹ năng tại ghế của bạn trong phòng chờ trước khi bắt đầu.",
+          )}
+        </p>
+      ) : (
+        <CharacterPicker />
+      )}
       <div className="settings-streamer">
         <StreamerToggle enabled={streamer} onChange={onStreamerChange} />
         <strong aria-hidden="true">

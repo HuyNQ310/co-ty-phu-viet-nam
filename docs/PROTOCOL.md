@@ -244,7 +244,7 @@ debug socket has been removed; `/api/health` remains.
 A device joins as a read-only viewer by offering the WebSocket subprotocol
 `spectator` (instead of `seat.<token>`); the room code is the capability. The room
 answers 403 `watch-closed` when the leader has not enabled viewing (rooms created
-before protocol 11 have no such setting and stay closed) and 429 `watch-full` at
+before protocol 12 have no such setting and stay closed) and 429 `watch-full` at
 30 viewers. `welcome.you` carries `seat: null`, `member: null` and
 `spectator: { id, name }`; the snapshot and events are the same public data every
 seat receives. Viewers may send `sync`, `ping`, `chat` and `cheer` only: `intent`
@@ -475,3 +475,7 @@ where a mismatch is caught, which is why `welcome` is never skipped. A deploy al
 removes the previous build's hashed chunks: an old client that later lazy-loads the
 3D scene gets a failed import. The client listens for Vite's `vite:preloadError` and
 reloads (after restoring the room code from the URL).
+
+## Extended rooms
+
+Version 11 adds optional capacity (4, 6 or 8) to room configuration and optional initial looks on creation. The character lobby operation takes a seat and a value from 0 to 47. A join with watch set to true issues read-only credentials. Viewer records use approved = 2, never appear in waiting lists and cannot be promoted. Seat indices run through 7 and tile indices through 47.

@@ -49,7 +49,7 @@ import CardArt from "./CardArt.js";
 import CityIllustration from "./CityIllustration.js";
 import { cardName } from "./chance-display.js";
 import Icon from "./Icon.js";
-import { BankOffer } from "./Market.js";
+import { BankOffer, WorldNotice } from "./Market.js";
 import RollButton from "./RollButton.js";
 import "./DecisionPanel.css";
 
@@ -138,7 +138,9 @@ function cardTargetCopy(
       return t(
         `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
         `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
-        `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
+        state.config.roundPowerCut
+          ? "Chọn thành phố đối thủ để cúp điện tối đa 3 vòng bàn."
+          : `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
       );
     case "Forced Sale":
       return t(
@@ -1317,6 +1319,7 @@ export default function DecisionPanel({
             </button>
           </header>
           <div className="market-body">
+            <WorldNotice state={state} />
             <div className="market-total">
               {t("Prix du terrain", "Land price", "Giá đất")}{" "}
               <b>{money(tilePrice(pending.tile, state) ?? 0)}</b>
@@ -1524,6 +1527,7 @@ export default function DecisionPanel({
           ease: "easeOut",
         }}
       >
+        <WorldNotice state={state} />
         <div className="decision-popup-topline">
           {kicker}
           <button

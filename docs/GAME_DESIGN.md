@@ -626,3 +626,7 @@ in a four-player run. See [BOT_DIFFICULTY.md](BOT_DIFFICULTY.md) and
 - **Quick match** (2p / 4p, matchmaking) - Phase 4.
 - **Ranked** (rating per mode) - Phase 7.
 - **2v2 teams** (shared win conditions, can't pay rent to teammates) - Phase 7.
+
+## Extended rooms
+
+The 40 and 48 tile routes add one or two cities per group, using the final city price in each group. Skills pay at Start when salary is enabled. Traveller earns 40 k, Cat 10 k per property, Rabbit 20 k per completed lap and Bear 15 k per developed city, capped at 80 k. In new rooms power returns after three rounds, three owner laps or an ownership change, whichever comes first.

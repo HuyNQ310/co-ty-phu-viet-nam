@@ -7,7 +7,16 @@ export const RoomCredentialsSchema = z.object({
   roomCode: RoomCodeSchema,
   // Null for someone placed in the waiting list rather than a seat.
   seat: z
-    .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
+    .union([
+      z.literal(0),
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+      z.literal(7),
+    ])
     .nullable(),
   token: z.string().min(1),
 });

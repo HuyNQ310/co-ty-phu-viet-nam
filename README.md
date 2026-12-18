@@ -1,14 +1,31 @@
 # Cờ Tỷ Phú Việt Nam
 
-Bản Việt hóa của [Polytour](https://github.com/Rusutsu-Studios/Polytour) do Rusutsu Studios phát triển. Mỗi ván có từ 2 đến 4 người. Bạn có thể mời bạn bè chơi trên trình duyệt hoặc thêm người chơi máy.
+Bản Việt hóa của [Polytour](https://github.com/Rusutsu-Studios/Polytour) do Rusutsu Studios phát triển. Mỗi ván có từ 2 đến 8 người. Bạn có thể mời bạn bè chơi trên trình duyệt hoặc thêm người chơi máy.
 
 ![Bàn cờ Việt Nam với các công trình và sân khấu Concert](docs/ban-co-viet-nam.png)
 
+## Chơi trên điện thoại
+
+Khi cầm dọc, danh sách người chơi nằm phía trên bàn. Xoay ngang để chuyển danh sách sang hai bên. Chụm hai ngón tay để thay đổi độ phóng đại. Giữ nút **Gieo** để tăng lực rồi thả tay. Chạm **Chat** để mở hoặc đóng trò chuyện.
+
+## Bốn mùa trên bàn cờ
+
+Xuân ở vòng 1–4, Hạ ở vòng 5–8, Thu ở vòng 9–12 và Đông ở vòng 13–16. Chu kỳ lặp lại từ vòng 17. Cây, sân cỏ và bầu trời chuyển màu theo mùa trên cả hai bản đồ. Mùa chỉ thay đổi hình ảnh, các sự kiện kinh tế vẫn theo luật của phòng.
+
 ## Chơi cùng bạn bè
 
-1. Nhập biệt danh và chọn **Chơi** để mở phòng.
+1. Chọn bản đồ **Việt Nam** hoặc **Thế giới**, rồi chọn bàn 4 ghế (32 ô, 3D), 6 ghế (40 ô, 3D) hoặc 8 ghế (48 ô, 3D). Nhập biệt danh và chọn **Chơi** để mở phòng.
 2. Bấm **Sao chép lời mời** và gửi liên kết cho bạn bè. Người nhận nhập tên rồi chọn **Tham gia**.
-3. Chủ phòng chọn **Bắt đầu**. Mọi người cần kết nối tới cùng một máy chủ.
+3. Chọn tên nhân vật có dấu bút chì dưới ảnh đại diện. Trong **Thẻ kỹ năng**, chọn một thẻ thưởng khi qua Xuất phát (tối đa 48.000). Nhân vật và thẻ có thể trùng, màu sở hữu phải khác nhau. Chủ phòng có thể chọn cho máy.
+4. Dùng **Link xem trận** để mời người xem. Khán giả có thể trò chuyện và cổ vũ, không chiếm ghế và không được điều khiển ván đấu. Chủ phòng có thể tắt xem trận. Mỗi phòng có tối đa 30 khán giả cùng lúc.
+5. Chủ phòng chọn **Bắt đầu**. Mọi người cần kết nối tới cùng một máy chủ.
+
+## Luật trong phòng mới
+
+- Thưởng khi qua Xuất phát nếu phòng có lương. Du khách nhận 40 nghìn, Mèo nhận 10 nghìn mỗi bất động sản, Thỏ nhận 20 nghìn mỗi vòng đã đi, Gấu nhận 15 nghìn mỗi thành phố có nhà. Thưởng tối đa 80 nghìn mỗi lần.
+- Cúp điện kết thúc khi hết 3 vòng bàn, khi chủ qua Xuất phát 3 lần hoặc khi đất đổi chủ, tùy điều kiện nào đến trước. Bấm vào thành phố để xem thời điểm có điện lại. Trong lúc mất điện, thành phố không thu tiền thuê và tắt đèn Concert.
+- Thời tiết thay đổi sau mỗi hai vòng. Hiệu ứng thời tiết chỉ minh họa, sự kiện bão vẫn giảm tiền thuê theo thông báo.
+- Phòng đã tạo trước bản cập nhật giữ luật cũ.
 
 ## Điểm mới của bản Việt Nam
 

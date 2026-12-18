@@ -22,6 +22,17 @@ export function RoomChat({
   onToggleAudience?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(
+    () => window.matchMedia("(max-width: 1050px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1050px)");
+    function resize() {
+      setCompact(media.matches);
+    }
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
   const [draft, setDraft] = useState("");
   const [seen, setSeen] = useState<string>();
   const log = useRef<HTMLDivElement>(null);
@@ -110,7 +121,7 @@ export function RoomChat({
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Escape") {
-              if (inGame) e.currentTarget.blur();
+              if (inGame && !compact) e.currentTarget.blur();
               else close();
             }
           }}
@@ -121,14 +132,14 @@ export function RoomChat({
       </form>
     </>
   );
-  if (inGame)
+  if (inGame && !compact)
     return (
       <aside className="room-chat" data-game="true" aria-label={title}>
         {composer}
       </aside>
     );
   return (
-    <aside className="room-chat" data-game={inGame} aria-label={title}>
+    <aside className="room-chat" data-compact-game={inGame} aria-label={title}>
       {open && (
         <section id="room-chat-panel">
           <header>

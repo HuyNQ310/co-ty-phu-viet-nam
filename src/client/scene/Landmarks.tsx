@@ -9,12 +9,19 @@ import {
   type Seat,
 } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
-import { nightAt, useSettings } from "../settings/store.js";
+import { useSettings } from "../settings/store.js";
 import { PLAYER_COLORS, tileName } from "../ui/board-display.js";
-import { LOT_TOP, tileCenter, tilePoint, type Vec3 } from "./board-layout.js";
+import {
+  LOT_TOP,
+  SIDE_STEPS,
+  tileCenter,
+  tilePoint,
+  type Vec3,
+} from "./board-layout.js";
 import { canvasTexture, labelTexture, mix } from "./board-textures.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
-import { litFacades } from "./night.js";
+import { Surface } from "./Surface.js";
+
 import { siteGeometry } from "./vietnam-sites.js";
 
 // Small original landmarks on the island, championship and world-tour corners;
@@ -87,7 +94,7 @@ function at(
   z: number,
   y = LOT_TOP,
 ): [number, number, number] {
-  const [worldX, worldZ] = tilePoint(corner, x, z);
+  const [worldX, worldZ] = tilePoint((corner / 8) * SIDE_STEPS, x, z);
   return [worldX, y, worldZ];
 }
 
@@ -315,7 +322,7 @@ const STADIUM = {
   flagPole: 0.075,
 } as const;
 
-const STADIUM_ANCHOR = at(STADIUM.corner, STADIUM.x, STADIUM.z);
+const stadiumAnchor = () => at(STADIUM.corner, STADIUM.x, STADIUM.z);
 
 /** Underside of the tilted canopy above a round-space point (before squash). */
 function roofUnderside(z: number) {
@@ -803,13 +810,9 @@ function Stadium({
   });
 
   return (
-    <group position={STADIUM_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+    <group position={stadiumAnchor()} rotation={[0, SCREEN_YAW, 0]}>
       <mesh geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial
-          vertexColors
-          roughness={0.7}
-          side={THREE.DoubleSide}
-        />
+        <Surface vertexColors roughness={0.7} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={accents}>
         <meshStandardMaterial
@@ -899,7 +902,7 @@ const AIRPORT = {
   windsock: { x: 0.66, z: -0.2, height: 0.22 },
 } as const;
 
-const AIRPORT_ANCHOR = at(AIRPORT.corner, 0, 0);
+const airportAnchor = () => at(AIRPORT.corner, 0, 0);
 
 function airportBody() {
   const { terminal, tower, windsock } = AIRPORT;
@@ -1282,9 +1285,9 @@ function Airport({
   });
 
   return (
-    <group position={AIRPORT_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+    <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
       <mesh geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.7} />
+        <Surface vertexColors roughness={0.7} />
       </mesh>
       <mesh geometry={glass} castShadow>
         <meshMatcapMaterial vertexColors matcap={glaze} />
@@ -1343,44 +1346,45 @@ function Airport({
  * World points the landmarks reach up to, so the camera framing keeps the
  * stadium's lamps and flags and the control tower inside the free band.
  */
-export const LANDMARK_PEAKS: readonly Vec3[] = [
-  landmarkPoint(
-    STADIUM_ANCHOR,
-    0,
-    STADIUM.trophy.y + STADIUM.trophy.height * STADIUM.trophy.scale,
-    0,
-  ),
-  ...floodlightHeads().map(({ position }) =>
-    landmarkPoint(STADIUM_ANCHOR, position.x, position.y + 0.05, position.z),
-  ),
-  ...flagTops().map((top) =>
-    landmarkPoint(STADIUM_ANCHOR, top.x, top.y, top.z),
-  ),
-  landmarkPoint(
-    STADIUM_ANCHOR,
-    0,
-    roofUnderside(-STADIUM.roof.outer) + STADIUM.roof.depth + 0.02,
-    -STADIUM.roof.outer * Math.cos(STADIUM.roof.tilt) * STADIUM.squash,
-  ),
-  landmarkPoint(
-    AIRPORT_ANCHOR,
-    AIRPORT.tower.x,
-    AIRPORT.tower.top + 0.02,
-    AIRPORT.tower.z,
-  ),
-];
+export function landmarkPeaks(): readonly Vec3[] {
+  return [
+    landmarkPoint(
+      stadiumAnchor(),
+      0,
+      STADIUM.trophy.y + STADIUM.trophy.height * STADIUM.trophy.scale,
+      0,
+    ),
+    ...floodlightHeads().map(({ position }) =>
+      landmarkPoint(stadiumAnchor(), position.x, position.y + 0.05, position.z),
+    ),
+    ...flagTops().map((top) =>
+      landmarkPoint(stadiumAnchor(), top.x, top.y, top.z),
+    ),
+    landmarkPoint(
+      stadiumAnchor(),
+      0,
+      roofUnderside(-STADIUM.roof.outer) + STADIUM.roof.depth + 0.02,
+      -STADIUM.roof.outer * Math.cos(STADIUM.roof.tilt) * STADIUM.squash,
+    ),
+    landmarkPoint(
+      airportAnchor(),
+      AIRPORT.tower.x,
+      AIRPORT.tower.top + 0.02,
+      AIRPORT.tower.z,
+    ),
+  ];
+}
+export const LANDMARK_PEAKS = landmarkPeaks();
 
 // Screen-down offset (toward the camera) of each corner's printed name.
 const LABEL_DROP: Record<number, number> = { 8: 0.42, 16: 0.28, 24: 0.42 };
 
 function VNLandmark({
-  night,
   animated = false,
   concert,
   hostSeat,
 }: {
   animated?: boolean;
-  night: boolean;
   concert: boolean;
   hostSeat: Seat | null;
 }) {
@@ -1391,17 +1395,12 @@ function VNLandmark({
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <group
-      position={concert ? STADIUM_ANCHOR : at(8, 0, 0)}
+      position={concert ? stadiumAnchor() : at(8, 0, 0)}
       rotation={[0, SCREEN_YAW, 0]}
       scale={concert ? 1.35 : 1.12}
     >
       <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial
-          {...(night ? { onBeforeCompile: litFacades } : {})}
-          key={String(night)}
-          vertexColors
-          roughness={0.75}
-        />
+        <Surface illuminated vertexColors roughness={0.75} />
       </mesh>
       {concert ? (
         <>
@@ -1454,7 +1453,7 @@ function CornerLabel({
   );
   const [x, z] = tileCenter(corner);
   // The diamond narrows towards its lower tip. Keep the longest line above it.
-  if (boardMap === "vietnam" && corner === 24) {
+  if (boardMap === "vietnam" && corner === SIDE_STEPS * 3) {
     const words = name.split(" ");
     return (
       <>
@@ -1475,13 +1474,13 @@ function CornerLabel({
       </>
     );
   }
-  const prison = boardMap === "vietnam" && corner === 8;
+  const prison = boardMap === "vietnam" && corner === SIDE_STEPS;
   return (
     <CornerLine
       text={name}
       x={x}
       z={z}
-      drop={prison ? 0.33 : (LABEL_DROP[corner] ?? 0)}
+      drop={prison ? 0.33 : (LABEL_DROP[(corner / SIDE_STEPS) * 8] ?? 0)}
       width={prison ? 1.12 : 1.55}
     />
   );
@@ -1530,8 +1529,7 @@ export function Landmarks({
   animated?: boolean;
   lowGraphics?: boolean;
 }) {
-  const { boardMap, lighting } = useSettings();
-  const night = nightAt(lighting, state?.round);
+  const { boardMap } = useSettings();
   const vietnam = boardMap === "vietnam";
   const glaze = useDisposable(glassMatcap);
   const host = state?.championshipHost ?? null;
@@ -1541,14 +1539,9 @@ export function Landmarks({
     <group>
       {vietnam ? (
         <>
-          <VNLandmark night={night} concert={false} hostSeat={null} />
-          <VNLandmark
-            night={night}
-            concert
-            animated={animated}
-            hostSeat={hostSeat}
-          />
-          <group position={AIRPORT_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+          <VNLandmark concert={false} hostSeat={null} />
+          <VNLandmark concert animated={animated} hostSeat={hostSeat} />
+          <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
             <mesh position={[0.09, 0.21, -0.44]}>
               <boxGeometry args={[0.52, 0.14, 0.04]} />
               <meshStandardMaterial color="#0a5973" />
@@ -1570,7 +1563,9 @@ export function Landmarks({
       )}
       <Airport animated={animated} glaze={glaze} />
       {getBoard(boardRule)
-        .filter((tile) => tile.index % 8 === 0 && tile.kind !== "start")
+        .filter(
+          (tile) => tile.index % SIDE_STEPS === 0 && tile.kind !== "start",
+        )
         .map((tile) => (
           <CornerLabel
             key={tile.index}

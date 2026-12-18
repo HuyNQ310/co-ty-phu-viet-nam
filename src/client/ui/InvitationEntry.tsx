@@ -5,12 +5,14 @@ import Icon from "./Icon.js";
 
 export default function InvitationEntry({
   name,
+  watch = false,
   onName,
   onJoin,
   loading,
   error,
   invalid,
 }: {
+  watch?: boolean;
   name: string;
   onName: (name: string) => void;
   onJoin: () => void;
@@ -29,7 +31,11 @@ export default function InvitationEntry({
         <Icon name="people" size={17} />
         {t("Invitation", "Invitation", "Lời mời")}
       </span>
-      <h1>{t("Rejoindre la salle", "Join room", "Vào phòng")}</h1>
+      <h1>
+        {watch
+          ? t("Regarder", "Watch match", "Xem trận")
+          : t("Rejoindre la salle", "Join room", "Vào phòng")}
+      </h1>
       {invalid ? (
         <p className="error-message" role="alert">
           {t(
@@ -41,11 +47,17 @@ export default function InvitationEntry({
       ) : (
         <>
           <p className="welcome-intro">
-            {t(
-              "Choisissez votre pseudo pour rejoindre vos amis.",
-              "Choose a nickname to join your friends.",
-              "Chọn biệt danh để vào phòng cùng bạn bè.",
-            )}
+            {watch
+              ? t(
+                  "Spectateur",
+                  "Spectator only",
+                  "Bạn chỉ xem, không chiếm ghế người chơi.",
+                )
+              : t(
+                  "Choisissez votre pseudo pour rejoindre vos amis.",
+                  "Choose a nickname to join your friends.",
+                  "Chọn biệt danh để vào phòng cùng bạn bè.",
+                )}
           </p>
           <form
             className="welcome-form invitation-form"
@@ -81,7 +93,9 @@ export default function InvitationEntry({
               {loading ? <span className="spinner" /> : <Icon name="people" />}
               {loading
                 ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
-                : t("Rejoindre", "Join", "Tham gia")}
+                : watch
+                  ? t("Regarder", "Watch", "Xem trận")
+                  : t("Rejoindre", "Join", "Tham gia")}
               <Icon name="arrow" />
             </ActionButton>
             {error && (

@@ -11,9 +11,11 @@ import {
 } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
 import { buildingColor, tileColor } from "../ui/board-display.js";
+import { foliage, seasonFor } from "../weather.js";
 import { LAWN_TOP, visibleFaces } from "./board-layout.js";
 import { mix } from "./board-textures.js";
-import { litFacades } from "./night.js";
+import { Surface } from "./Surface.js";
+
 import {
   CAROUSEL,
   FERRIS_WHEEL,
@@ -22,11 +24,11 @@ import {
   HELIPAD,
   PLOT_DEPTH,
   POND,
-  TOWN_TREES,
   type TownPlot,
   type TownTree,
   townCircuit,
   townPlots,
+  townTrees,
 } from "./town-layout.js";
 import { tiledRoof } from "./vietnam-houses.js";
 
@@ -63,7 +65,7 @@ const CABIN_COLORS = [
   "#9fe08a",
   "#f59fc1",
 ] as const;
-const TREE_GREENS = ["#5fa84b", "#73b84f", "#4f9a4d", "#86c45a"] as const;
+
 const WINDOW_COLOR = "#35546a";
 const WATER_COLOR = "#68cbe2";
 const GOLD = "#f4c24f";
@@ -160,15 +162,15 @@ const RESORT: readonly Part[] = [
 
 const SHAPES = ["plinth", "wall", "gable", "crown", "spire", "pole"] as const;
 const CAPACITY = {
-  plinth: 32,
-  wall: 64,
-  gable: 64,
-  crown: 32,
-  spire: 32,
-  pole: 32,
+  plinth: 48,
+  wall: 96,
+  gable: 96,
+  crown: 48,
+  spire: 48,
+  pole: 48,
 };
-const WINDOWS = 640;
-const TREES = 96;
+const WINDOWS = 1024;
+const TREES = 160;
 
 function owned(
   view: PublicState | null,
@@ -208,6 +210,8 @@ function TownBuildings({
   const maxLevel =
     boardConfig && economyRule(boardConfig) === "prototype" ? 5 : 4;
   const plots = townPlots(rule);
+  const palette = foliage[seasonFor(state?.round)];
+  const trees = useMemo(() => townTrees(), []);
   const board = getBoard(rule);
   const meshes = useRef<Record<string, THREE.InstancedMesh | null>>({});
   const windows = useRef<THREE.InstancedMesh>(null);
@@ -272,13 +276,10 @@ function TownBuildings({
         dummy.scale.set(radius, radius * 1.15, radius);
         dummy.updateMatrix();
         crown.setMatrixAt(treeCount, dummy.matrix);
-        crown.setColorAt(
-          treeCount,
-          color.set(TREE_GREENS[index % TREE_GREENS.length]),
-        );
+        crown.setColorAt(treeCount, color.set(palette[index % palette.length]));
         treeCount += 1;
       };
-      for (const [index, tree] of TOWN_TREES.entries()) plantTree(tree, index);
+      for (const [index, tree] of trees.entries()) plantTree(tree, index);
       let craneAt: TownPlot | null = null;
       for (const plot of plots) {
         // An unsold plot stays an empty outline; only purchases build here.
@@ -415,7 +416,19 @@ function TownBuildings({
         }
       }
     },
-    [preview, dummy, color, facades, plots, board, rule, maxLevel, vietnam],
+    [
+      preview,
+      dummy,
+      color,
+      facades,
+      plots,
+      trees,
+      palette,
+      board,
+      rule,
+      maxLevel,
+      vietnam,
+    ],
   );
   useEffect(() => {
     handle.current = { draw };
@@ -453,9 +466,8 @@ function TownBuildings({
           receiveShadow
         >
           {shape === "gable" || shape === "spire" ? null : <boxGeometry />}
-          <meshStandardMaterial
-            key={String(night)}
-            {...(night ? { onBeforeCompile: litFacades } : {})}
+          <Surface
+            illuminated
             roughness={shape === "spire" ? 0.35 : 0.85}
             metalness={shape === "spire" ? 0.25 : 0}
           />

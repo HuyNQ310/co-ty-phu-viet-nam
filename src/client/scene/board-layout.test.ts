@@ -7,6 +7,7 @@ import {
   buildingBandZ,
   faceRotation,
   INNER_HALF,
+  isCorner,
   LOT_DEPTH,
   LOT_TOP,
   PRICE_BAND,
@@ -17,6 +18,7 @@ import {
   reserveAnchor,
   screenPoint,
   screenTop,
+  setBoardLength,
   tileCenter,
   tilePoint,
   tileRotation,
@@ -261,3 +263,31 @@ describe("board layout", () => {
     }
   });
 });
+
+it.each([40, 48])(
+  "places all %i stops and reserves without duplicate positions",
+  (length) => {
+    try {
+      setBoardLength(length);
+      const ids = Array.from({ length }, (_, i) => i);
+      const seats = ids.slice(0, length / 4 - 4) as Seat[];
+      expect(ids.filter(isCorner)).toEqual([
+        0,
+        length / 4,
+        length / 2,
+        (length * 3) / 4,
+      ]);
+      expect(new Set(ids.map((i) => tileCenter(i).join())).size).toBe(length);
+      expect(
+        new Set(seats.map((s) => reserveAnchor(s).position.join())).size,
+      ).toBe(seats.length);
+      for (const id of ids) {
+        const spots = seats.map((s) => pawnSpot(s, id));
+        expect(spots.flat().every(Number.isFinite)).toBe(true);
+        expect(new Set(spots.map((s) => s.join())).size).toBe(seats.length);
+      }
+    } finally {
+      setBoardLength(32);
+    }
+  },
+);

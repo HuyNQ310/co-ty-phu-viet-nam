@@ -16,6 +16,7 @@ import {
   economyRule,
   getProperty,
   type PublicState,
+  powerCutActive,
   previewPropertyRent,
   propertyRent,
   propertyRentAt,
@@ -137,9 +138,9 @@ export default function CityCard({
                 {TILE_ICONS[tile.kind]}
               </span>
               {t(
-                `Case ${index + 1} / 32`,
-                `Space ${index + 1} / 32`,
-                `Ô ${index + 1} / 32`,
+                `Case ${index + 1} / ${getBoard(state.config).length}`,
+                `Space ${index + 1} / ${getBoard(state.config).length}`,
+                `Ô ${index + 1} / ${getBoard(state.config).length}`,
               )}
             </span>
             <span className="city-card-kind-name">{kind}</span>
@@ -359,6 +360,18 @@ function CityDeed({
         ];
   return (
     <div className="city-card-deed">
+      {property && powerCutActive(state, property) && (
+        <strong>
+          ⚡ {t("Coupure", "Power cut", "Cúp điện")} ·{" "}
+          {property.powerCutUntilRound !== undefined
+            ? t("Retour manche", "Restored in round", "Có điện lại ở vòng") +
+              " " +
+              property.powerCutUntilRound
+            : t("Tour", "Lap", "Lượt qua Xuất phát thứ") +
+              " " +
+              property.powerCutUntilLap}
+        </strong>
+      )}
       <Ledger items={items} />
       <table
         className="city-card-table"

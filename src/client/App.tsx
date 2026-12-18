@@ -23,6 +23,7 @@ import {
   getProperty,
   legalActions,
   netWorth,
+  powerCutActive,
   propertyRefund,
   propertyRent,
   resortFestivals,
@@ -37,7 +38,7 @@ import {
   RoomCodeSchema,
   RoomConfigSchema,
 } from "../shared/protocol/index.js";
-import { BOARD_ZOOM } from "./board-view.js";
+import { BOARD_ZOOM, clampBoardZoom } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
 import {
@@ -72,16 +73,17 @@ import {
 import { botDifficultyName } from "./ui/bot-display.js";
 import CardMoment from "./ui/CardMoment.js";
 import Changelog from "./ui/Changelog.js";
-import CityCard from "./ui/CityCard.js";
+import { initialLooks } from "./ui/Characters.js";
+
 import { cardName } from "./ui/chance-display.js";
-import DecisionPanel from "./ui/DecisionPanel.js";
+
 import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
 import HeldCardHand from "./ui/HeldCardHand.js";
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
 import LuckCardHelp from "./ui/LuckCardHelp.js";
-import { eventCopy, WorldNotice } from "./ui/Market.js";
+import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
 import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
 import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
 import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
@@ -105,7 +107,10 @@ import {
   WatchGate,
 } from "./ui/WatchBanner.js";
 import "./App.css";
+import "./phone.css";
 
+const CityCard = lazy(() => import("./ui/CityCard.js"));
+const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
 // Viewer cheers load only when a cheer arrives or a viewer opens a room.
 const CheerBurst = lazy(() =>
@@ -348,9 +353,13 @@ function BoardFallback({
   const choices = targets ?? saleTargets;
   const chosen = targets != null ? picked : saleSelected;
   const boardConfig = state?.config ?? config;
+  const side = getBoard(boardConfig).length / 4;
+  const large = side > 8;
   return (
     <section
       className="flat-board"
+      data-route={large ? side : undefined}
+      style={{ "--cells": side + 1 } as CSSProperties}
       data-sale-active={saleTargets !== undefined}
       data-pick-active={targets != null}
       aria-label={t(
@@ -360,23 +369,104 @@ function BoardFallback({
       )}
     >
       {state?.status === "active" && <FlatDice />}
-      <p className="flat-board-note">
-        {t("Vue légère du plateau", "Simple board view", "Bàn cờ đơn giản")}
-      </p>
+      {large ? (
+        <>
+          <svg
+            className="route-art"
+            viewBox="0 0 800 500"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              fill="#497e8e"
+              d="M0 350L90 196L150 295L272 178L398 360L530 239L580 302L686 164L800 309V500H0Z"
+            />
+            <path
+              fill="#36766c"
+              d="M0 260L142 373L260 293L416 430L566 340L650 375L800 234V500H0Z"
+            />
+            <path fill="#deefc7" d="M0 355Q185 420 360 390T800 365V500H0Z" />
+            <path
+              fill="#267493"
+              d="M370 399Q720 362 680 407T800 460V500H180Q72 470 393 437T370 399Z"
+            />
+            <g stroke="white" strokeWidth="3" fill="none">
+              <path strokeDasharray="7 9" d="M44 389Q68 90 285 159T730 69" />
+              <circle cx="44" cy="389" r="9" />
+              <circle cx="730" cy="69" r="9" />
+            </g>
+            <path
+              fill="white"
+              d="M533 155l21 -15 -24 -14 7 -4 32 9 20 -10q16 -6 9 4l-21 15 -6 29 -7 3 -3 -25 -22 13Z"
+            />
+          </svg>
+          <div className="route-center">
+            <strong>
+              {isVietnamBoard()
+                ? side === 10
+                  ? "Dọc miền Việt Nam"
+                  : "Xuyên Việt"
+                : side === 10
+                  ? "Hành trình sáu người"
+                  : "Vòng quanh thế giới"}
+            </strong>
+            <small>
+              {side * 4} {t("cases", "tiles", "ô")} ·{" "}
+              {state
+                ? `${t("Manche", "Round", "Vòng")} ${state.round}`
+                : `${side - 4} ${t("places", "seats", "ghế")}`}
+            </small>
+            {state && (
+              <span>
+                {state.players.find((p) => p.seat === state.activeSeat)?.name} ·{" "}
+                {tileName(
+                  state.players.find((p) => p.seat === state.activeSeat)
+                    ?.position ?? 0,
+                  state.config,
+                )}
+              </span>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="flat-board-note">
+          {t("Vue légère du plateau", "Simple board view", "Bàn cờ đơn giản")}
+        </p>
+      )}
       {getBoard(boardConfig).map((tile) => {
         const property = state ? getProperty(state, tile.index) : null;
         const owner = property?.owner;
+        const i = tile.index,
+          edge = Math.floor(i / side),
+          offset = i % side;
+        const cut = state && property && powerCutActive(state, property);
+        const concert =
+          state?.championshipHost?.tile === i ||
+          (state?.worldEvent?.kind === "concert" &&
+            state.worldEvent.tiles.includes(i));
         return (
           <ActionButton
             type="button"
             key={tile.index}
             style={
               {
+                ...(large
+                  ? {
+                      gridColumn: [1 + offset, side + 1, side + 1 - offset, 1][
+                        edge
+                      ],
+                      gridRow: [side + 1, side + 1 - offset, 1, 1 + offset][
+                        edge
+                      ],
+                    }
+                  : {}),
                 "--tile-color": tileColor(tile.index, boardConfig),
                 "--owner-color":
                   owner != null ? PLAYER_COLORS[owner] : undefined,
               } as CSSProperties
             }
+            data-edge={edge}
+            data-corner={offset === 0}
             data-sale={saleTargets?.includes(tile.index) || undefined}
             data-pick={targets?.includes(tile.index) || undefined}
             aria-pressed={
@@ -424,7 +514,31 @@ function BoardFallback({
                 />
               </svg>
             )}
-            <span>{tileName(tile.index, boardConfig)}</span>
+            <span>
+              {cut
+                ? "⚡"
+                : concert
+                  ? "🎤"
+                  : state?.festivalTiles.includes(i)
+                    ? "★"
+                    : ""}
+              {tileName(tile.index, boardConfig)}
+            </span>
+            {state && (
+              <div className="route-pawns">
+                {state.players
+                  .filter((p) => p.position === i && !p.bankrupt)
+                  .map((p) => (
+                    <i
+                      key={p.seat}
+                      title={p.name}
+                      style={{ background: PLAYER_COLORS[p.seat] }}
+                    >
+                      {p.seat + 1}
+                    </i>
+                  ))}
+              </div>
+            )}
             <b
               style={
                 owner != null ? { color: PLAYER_COLORS[owner] } : undefined
@@ -433,7 +547,10 @@ function BoardFallback({
               {state && saleTargets?.includes(tile.index)
                 ? `+${money(propertyRefund(state, tile.index))}`
                 : state && owner != null
-                  ? money(propertyRent(state, tile.index))
+                  ? money(propertyRent(state, tile.index)) +
+                    (large && property?.level
+                      ? ` · ${property.level === 4 ? "H" : property.level}`
+                      : "")
                   : tilePrice(
                         tile.index,
                         state ?? (config ? { config } : null),
@@ -576,6 +693,9 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
             `receives ${money(event.amount)} at Start`,
             `nhận ${money(event.amount)} ở ô Xuất phát`,
           )}
+          {event.bonus
+            ? ` · ${t("Talent", "Skill", "Kỹ năng")} +${money(event.bonus)}`
+            : null}
         </>,
       );
     case "CardDrawn":
@@ -1003,9 +1123,9 @@ function Help({
       </div>
       <p>
         {t(
-          "Une partie de 2 à 4 joueurs, avec des amis ou des bots.",
+          "Une partie de 2 à 8 joueurs, avec des amis ou des bots.",
           "Two to four players, with friends or bots.",
-          "2 đến 4 người, chơi với bạn bè hoặc máy.",
+          "2 đến 8 người, chơi với bạn bè hoặc máy.",
         )}
       </p>
       <button
@@ -1569,6 +1689,7 @@ function MatchView({
             }
           >
             <BoardScene
+              key={game.config.boardRule}
               state={game}
               selected={decisionSelected}
               onSelect={selectOnBoard}
@@ -1591,6 +1712,44 @@ function MatchView({
         </SceneBoundary>
       </div>
 
+      {game.status === "active" && (
+        <div className="phone-turn">
+          {boardZoomAvailable && !viewLocked && (
+            <button
+              type="button"
+              aria-label={t("Réduire", "Zoom out", "Thu nhỏ")}
+              disabled={zoom <= BOARD_ZOOM.min}
+              onClick={() =>
+                updateSettings({ boardZoom: clampBoardZoom(zoom - 0.2) })
+              }
+            >
+              −
+            </button>
+          )}
+          <div>
+            <small>
+              {t("Manche", "Round", "Vòng")} {game.round} ·{" "}
+              {t("Tour de", "Turn", "Lượt của")}
+            </small>
+            <strong>
+              {game.players.find((p) => p.seat === decidingSeat)?.name}
+            </strong>
+          </div>
+          {boardZoomAvailable && !viewLocked && (
+            <button
+              type="button"
+              aria-label={t("Agrandir", "Zoom in", "Phóng to")}
+              disabled={zoom >= BOARD_ZOOM.max}
+              onClick={() =>
+                updateSettings({ boardZoom: clampBoardZoom(zoom + 0.2) })
+              }
+            >
+              +
+            </button>
+          )}
+        </div>
+      )}
+      <Weather state={game} />
       <WorldNotice state={game} />
       <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
 
@@ -1807,13 +1966,14 @@ function MatchView({
               own !== player.seat &&
               game.status === "active" ? (
                 <ReactionPicker
+                  look={player.character}
                   seat={player.seat}
                   name={player.name}
                   disabled={room.chatLimited || room.connection !== "online"}
                   send={room.reactTo}
                 />
               ) : (
-                <PlayerAvatar seat={player.seat} />
+                <PlayerAvatar seat={player.seat} look={player.character} />
               )}
               <div className="player-card-body">
                 <div className="player-name-row">
@@ -1935,44 +2095,48 @@ function MatchView({
                 )}
               </div>
             )}
-            <DecisionPanel
-              state={serverState ?? game}
-              seat={controlSeat}
-              playerName={
-                sharedScreen && controlSeat !== null
-                  ? authoritative.players.find(
-                      (player) => player.seat === controlSeat,
-                    )?.name
-                  : undefined
-              }
-              act={(action, power) =>
-                room.act(
-                  action,
-                  controlSeat !== null && controlSeat !== own
-                    ? controlSeat
-                    : undefined,
-                  power,
-                )
-              }
-              blocked={saleBlocked}
-              randomness={room.randomness}
-              obscured={pauseOpen || pausedAt !== null}
-              selected={decisionSelected}
-              onSelect={salePending ? inspectTile : onSelect}
-              picked={picked}
-              onPick={choosePick}
-            />
+            <Suspense fallback={null}>
+              <DecisionPanel
+                state={serverState ?? game}
+                seat={controlSeat}
+                playerName={
+                  sharedScreen && controlSeat !== null
+                    ? authoritative.players.find(
+                        (player) => player.seat === controlSeat,
+                      )?.name
+                    : undefined
+                }
+                act={(action, power) =>
+                  room.act(
+                    action,
+                    controlSeat !== null && controlSeat !== own
+                      ? controlSeat
+                      : undefined,
+                    power,
+                  )
+                }
+                blocked={saleBlocked}
+                randomness={room.randomness}
+                obscured={pauseOpen || pausedAt !== null}
+                selected={decisionSelected}
+                onSelect={salePending ? inspectTile : onSelect}
+                picked={picked}
+                onPick={choosePick}
+              />
+            </Suspense>
           </motion.div>
         )}
       </AnimatePresence>
 
       {inspectorOpen && (
-        <CityCard
-          state={game}
-          seat={controlSeat}
-          selected={selected}
-          onClose={closeTools}
-        />
+        <Suspense fallback={null}>
+          <CityCard
+            state={game}
+            seat={controlSeat}
+            selected={selected}
+            onClose={closeTools}
+          />
+        </Suspense>
       )}
       <AnimatePresence>
         {tool && (
@@ -2205,7 +2369,7 @@ function MatchView({
           }}
         />
       )}
-      {debug && (
+      {debug && getBoard(game.config).length === 32 && (
         <div id="frame-monitor" className="frame-monitor">
           {t(
             "Scène au repos · rendu à la demande",
@@ -2219,6 +2383,7 @@ function MatchView({
 }
 
 function App() {
+  const watch = new URLSearchParams(window.location.search).has("watch");
   useLocale();
   const [invitationCode, setInvitationCode] = useState<string | null>(
     () =>
@@ -2232,8 +2397,10 @@ function App() {
     !RoomCodeSchema.safeParse(invitationCode).success;
   const [watchCode, setWatchCode] = useState<string | null>(
     () =>
-      new URLSearchParams(window.location.search)
-        .get("watch")
+      (new URLSearchParams(window.location.search).get("watch") === "1"
+        ? invitationCode
+        : new URLSearchParams(window.location.search).get("watch")
+      )
         ?.trim()
         .toUpperCase() ?? null,
   );
@@ -2430,7 +2597,9 @@ function App() {
         cleanName,
         join ? config : { ...config, randomnessMode: "secure" },
         join ? code : undefined,
-        join ? 0 : 3,
+        join ? 0 : (config.capacity ?? 4) - 1,
+        join && watch,
+        join ? undefined : initialLooks(),
       );
       try {
         localStorage.setItem("polytour-name", cleanName);
@@ -2442,9 +2611,11 @@ function App() {
       window.history.replaceState(
         null,
         "",
-        streamerRef.current
-          ? window.location.pathname
-          : `${window.location.pathname}?room=${entered.roomCode}`,
+        watch
+          ? window.location.href
+          : streamerRef.current
+            ? window.location.pathname
+            : `${window.location.pathname}?room=${entered.roomCode}`,
       );
     } catch (error) {
       setFormError(
@@ -2514,7 +2685,13 @@ function App() {
   const previewConfig: GameConfig = {
     ...config,
     gameId: "preview",
-    boardRule: room.lobby?.boardRule ?? "country",
+    boardRule:
+      room.lobby?.boardRule ??
+      (config.capacity === 6
+        ? "six"
+        : config.capacity === 8
+          ? "eight"
+          : "country"),
     economyRule: room.lobby?.economyRule ?? "reference",
     hotelPurchaseRule: room.lobby?.hotelPurchaseRule ?? "staged-hotels",
     sellBackPercent: room.lobby?.sellBackPercent ?? 100,
@@ -2540,6 +2717,11 @@ function App() {
     <main
       onPointerDownCapture={unlockSound}
       onKeyDownCapture={unlockSound}
+      data-route={
+        isGame && getBoard(game.config).length > 32
+          ? getBoard(game.config).length
+          : undefined
+      }
       className={isGame ? "game-shell" : "lobby-shell"}
       data-reduced-motion={reducedMotion}
     >
@@ -2566,6 +2748,7 @@ function App() {
             <button
               type="button"
               className="text-button help-button"
+              aria-label={t("Comment jouer", "How to play", "Cách chơi")}
               onClick={() => setHelpOpen(true)}
             >
               <Icon name="book" size={18} />
@@ -2594,6 +2777,7 @@ function App() {
         >
           {invitationCode !== null ? (
             <InvitationEntry
+              watch={watch}
               name={name}
               onName={setName}
               onJoin={() => void enter(true)}
@@ -2606,9 +2790,9 @@ function App() {
               <span className="travel-stamp">
                 <Icon name="people" size={17} />
                 {t(
-                  "4 places · amis ou bots",
-                  "4 seats · friends or bots",
-                  "4 ghế · bạn bè hoặc máy",
+                  "4 / 6 / 8 places · amis ou bots",
+                  "4 / 6 / 8 seats · friends or bots",
+                  "4 / 6 / 8 ghế · bạn bè hoặc máy",
                 )}
               </span>
               <h1>{t("Nouvelle partie", "New game", "Ván mới")}</h1>
@@ -2619,6 +2803,37 @@ function App() {
                   "Mua đất. Xây nhà. Nâng cấp. Thu tiền.",
                 )}
               </p>
+              <div className="map-choice">
+                {(["vietnam", "world"] as const).map((map) => (
+                  <button
+                    key={map}
+                    type="button"
+                    aria-pressed={isVietnamBoard() === (map === "vietnam")}
+                    onClick={() => updateSettings({ boardMap: map })}
+                  >
+                    {map === "vietnam"
+                      ? "🇻🇳 Việt Nam"
+                      : t("Monde", "World", "🌐 Thế giới")}
+                  </button>
+                ))}
+              </div>
+              <fieldset
+                className="map-choice"
+                aria-label={t("Plateau", "Board", "Bản đồ")}
+              >
+                {([4, 6, 8] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={(config.capacity ?? 4) === n}
+                    onClick={() => setConfig({ ...config, capacity: n })}
+                  >
+                    {n} {t("places", "seats", "ghế")} · {16 + 4 * n}{" "}
+                    {t("cases", "tiles", "ô")}
+                  </button>
+                ))}
+              </fieldset>
               <div className="welcome-form">
                 <label htmlFor="player-name">
                   {t("Votre nom de joueur", "Player name", "Tên người chơi")}
@@ -2728,6 +2943,7 @@ function App() {
                   }
                 >
                   <BoardScene
+                    key={previewConfig.boardRule}
                     state={null}
                     config={previewConfig}
                     selected={null}
@@ -2762,9 +2978,9 @@ function App() {
             <h1>{t("Joueurs", "Players", "Người chơi")}</h1>
             <p className="welcome-intro">
               {t(
-                "De 2 à 4 joueurs. Vos amis prennent la place d’un bot en entrant ce code ; un joueur assis à côté de vous peut jouer sur ce PC.",
-                "2 to 4 players. Friends take a bot’s seat by entering this code; someone next to you can play on this PC.",
-                "2 đến 4 người. Bạn bè nhập mã này để thay máy. Người ngồi cạnh có thể chơi chung máy tính.",
+                "De 2 à 8 joueurs. Vos amis prennent la place d’un bot en entrant ce code ; un joueur assis à côté de vous peut jouer sur ce PC.",
+                "2 to 8 players. Friends take a bot’s seat by entering this code; someone next to you can play on this PC.",
+                "2 đến 8 người. Bạn bè nhập mã này để thay máy. Người ngồi cạnh có thể chơi chung máy tính.",
               )}
             </p>
             <div className="room-code-block">
@@ -2796,6 +3012,7 @@ function App() {
               onCopy={() => void copyWatch()}
             />
             <LobbySeats
+              onCharacter={room.character}
               lobby={room.lobby}
               you={you}
               leader={leader}
@@ -2833,16 +3050,16 @@ function App() {
                         "At least 2 players are needed: add a bot or invite a friend.",
                         "Cần ít nhất 2 người. Hãy thêm máy hoặc mời bạn bè.",
                       )
-                    : seated < ECONOMY.maximumPlayers
+                    : seated < (config.capacity ?? 4)
                       ? t(
                           `Partie à ${seated} joueurs. Les places libres resteront vides.`,
                           `${seated}-player game. Open seats will stay empty.`,
                           `Ván ${seated} người. Ghế trống sẽ được giữ nguyên.`,
                         )
                       : t(
-                          "Partie à 4 joueurs.",
-                          "4-player game.",
-                          "Ván 4 người.",
+                          `Partie à ${seated} joueurs.`,
+                          `${seated}-player game.`,
+                          `Ván ${seated} người.`,
                         )}
                 </p>
                 <ActionButton
@@ -2947,6 +3164,7 @@ function App() {
                 }
               >
                 <BoardScene
+                  key={previewConfig.boardRule}
                   state={null}
                   config={previewConfig}
                   selected={null}

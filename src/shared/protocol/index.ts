@@ -15,16 +15,18 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 11 adds read-only spectators, their chat lines and cheers; version 10
-// added the public PurchaseUnaffordable notice; version 9 added per-bot lobby
-// choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 11;
+// Version 12 adds read-only spectators, chat and cheers to version 11 rooms.
+// Version 11 extends seats and tiles and adds synchronized character choices.
+// Version 10 adds the public PurchaseUnaffordable notice; version 9 added
+// per-bot lobby choices and frozen player difficulty. Stale clients reload.
+export const PROTOCOL_VERSION = 12;
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 export const NameSchema = z.string().trim().min(1).max(24);
 export const RoomConfigSchema = z
   .object({
+    capacity: z.union([z.literal(4), z.literal(6), z.literal(8)]).optional(),
     startingCash: z.number().int().min(0).max(10_000_000).default(2_000_000),
     startSalary: z.number().int().min(0).max(1_000_000).default(400_000),
     roundLimit: z.number().int().min(1).max(10_000).default(10_000),
@@ -48,16 +50,29 @@ export const CreateRoomSchema = z
   .object({
     name: NameSchema,
     config: RoomConfigSchema.optional(),
+    looks: z.array(z.number().int().min(0).max(47)).length(4).optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
-    bots: z.number().int().min(0).max(3).default(0),
+    bots: z.number().int().min(0).max(7).default(0),
   })
+  .strict()
+  .refine((data) => data.bots < (data.config?.capacity ?? 4));
+export const JoinRoomSchema = z
+  .object({ name: NameSchema, watch: z.boolean().optional() })
   .strict();
-export const JoinRoomSchema = z.object({ name: NameSchema }).strict();
 
-const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+const seat = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(7),
+]);
 /** A waiting member's public id: random, and never a capability. */
 export const MemberIdSchema = z.string().regex(/^[a-f0-9]{16}$/);
-const tile = z.number().int().min(0).max(31);
+const tile = z.number().int().min(0).max(47);
 const level = z.number().int().min(0).max(5);
 export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("RequestPause") }).strict(),
@@ -154,6 +169,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         z
           .object({ type: z.literal("settings"), config: RoomConfigSchema })
           .strict(),
+        z
+          .object({
+            type: z.literal("character"),
+            skill: z.number().int().min(0).max(3).optional(),
+            color: z.number().int().min(0).max(11).optional(),
+            seat,
+            value: z.number().int().min(0).max(47),
+          })
+          .strict(),
         z.object({ type: z.literal("add-bot"), seat }).strict(),
         z.object({ type: z.literal("remove-bot"), seat }).strict(),
         z
@@ -202,6 +226,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
  * `replace-bot` needs a match in progress and `return-to-lobby` a match.
  */
 export type LobbyOp =
+  | {
+      type: "character";
+      skill?: number;
+      color?: number;
+      seat: Seat;
+      value: number;
+    }
   | { type: "start"; fillBots: boolean }
   | { type: "settings"; config: RoomConfig }
   | { type: "add-bot"; seat: Seat }
@@ -241,6 +272,9 @@ export type RoomCredentials = {
   token: string;
 };
 export type LobbySeat = {
+  color?: number;
+  skill?: number;
+  character?: number;
   seat: Seat;
   name: string;
   control: "human" | "bot" | null;

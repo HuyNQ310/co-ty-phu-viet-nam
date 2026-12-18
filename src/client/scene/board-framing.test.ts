@@ -19,6 +19,10 @@ import {
 } from "./board-layout.js";
 
 const SIZES = [
+  // Canvas sizes after reserving phone player cards and decision controls.
+  [320, 220],
+  [390, 442],
+  [415, 254],
   [1280, 720],
   [1440, 900],
   [1920, 1080],
@@ -190,7 +194,13 @@ describe("player board framing", () => {
           expect(camera.right - camera.left).toBeCloseTo(baselineWidth, 12);
           expect(camera.top - camera.bottom).toBeCloseTo(baselineHeight, 12);
           expect(camera.zoom).toBe(zoom);
-          if (orientation.pitch > 0) expect(frame.limits.y).toBeGreaterThan(0);
+          // On a tall phone, the whole tilted board can still fit vertically.
+          const projectedHeight =
+            (frame.bounds.max.y - frame.bounds.min.y) / frame.unitsPerPixel;
+          const usableHeight = height - frame.insets.top - frame.insets.bottom;
+          expect(frame.limits.y > 1e-8).toBe(
+            projectedHeight > usableHeight + 1e-6,
+          );
           for (let tile = 0; tile < 32; tile++) {
             const [x, z] = tilePoint(tile, 0, 0.3);
             const cameraPoint = new THREE.Vector3(x, LOT_TOP + 0.08, z)
