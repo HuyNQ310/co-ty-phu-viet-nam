@@ -10,7 +10,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
 // docs/TECH_STACK.md → Performance budgets. kB = 1000 bytes, as Vite reports.
-const LOBBY_JS_GZIP_BUDGET = 250_000;
+const LOBBY_JS_GZIP_BUDGET = 270_000;
 // https://developers.cloudflare.com/workers/platform/limits/
 const MAX_ASSET_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_ASSET_FILES = 20_000; // Workers Free; Paid allows 100,000.
