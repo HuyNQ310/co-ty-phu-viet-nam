@@ -879,6 +879,12 @@ export function decisionWindow(
   config: GameConfig,
   kind: PendingDecision["kind"],
 ): number {
+  const choice =
+    config.decisionSeconds !== undefined
+      ? config.decisionSeconds * 1_000
+      : null;
+  if (kind === "auction" && config.auctionRule === "quick")
+    return Math.min(choice ?? DECISION_TIMING.choice, 10_000);
   return config.decisionSeconds !== undefined
     ? config.decisionSeconds * 1_000
     : kind === "sell"
@@ -1355,7 +1361,8 @@ function resolver(
         !getPlayer(state, seat).bankrupt &&
         getPlayer(state, seat).cash >= asking,
     );
-    if (eligible.length && eligible[0] !== leader && asking <= base * 1.5) {
+    const ceiling = state.config.auctionRule === "quick" ? 1.1 : 1.5;
+    if (eligible.length && eligible[0] !== leader && asking <= base * ceiling) {
       open({
         kind: "auction",
         seat: eligible[0],
@@ -1377,12 +1384,19 @@ function resolver(
       prepend({ kind: "wins" });
     }
   };
-  const startAuction = (tile: number, seat: Seat, opening: number) => {
+  const startAuction = (
+    tile: number,
+    seat: Seat,
+    opening: number,
+    declined?: Seat,
+  ) => {
     const order = state.turnOrder,
       index = order.indexOf(seat);
     auction(
       tile,
-      [...order.slice(index), ...order.slice(0, index)],
+      [...order.slice(index), ...order.slice(0, index)].filter(
+        (s) => s !== declined,
+      ),
       null,
       0,
       Math.round((landPrice(state, tile) * opening) / 100),
@@ -2143,12 +2157,17 @@ function resolver(
         }
         break;
       case "Decline":
-        if (pending.kind === "buy" && state.config.marketEvents) {
+        if (
+          pending.kind === "buy" &&
+          state.config.marketEvents &&
+          state.config.auctions !== false
+        ) {
           const index = state.turnOrder.indexOf(seat);
           startAuction(
             pending.tile,
             state.turnOrder[(index + 1) % state.turnOrder.length],
             80,
+            state.config.auctionRule === "quick" ? seat : undefined,
           );
         }
         if (pending.kind === "auction")

@@ -1568,15 +1568,17 @@ export default function DecisionPanel({
           </p>
         )}
 
-        {pending?.kind === "buy" && state.config.marketEvents && (
-          <small className="auction-hint">
-            {t(
-              "Passez pour ouvrir les enchères à 80 % du prix du terrain.",
-              "Pass to start an auction at 80% of land price.",
-              "Bỏ qua để mở đấu giá từ 80% giá đất.",
-            )}
-          </small>
-        )}
+        {pending?.kind === "buy" &&
+          state.config.marketEvents &&
+          state.config.auctions !== false && (
+            <small className="auction-hint">
+              {t(
+                "Passez pour ouvrir les enchères à 80 % du prix du terrain.",
+                "Pass to start an auction at 80% of land price.",
+                "Bỏ qua để mở đấu giá từ 80% giá đất.",
+              )}
+            </small>
+          )}
         <div className="decision-popup-story">
           <div className="decision-illustration">
             {pending?.kind === "island" ? (

@@ -63,6 +63,12 @@ const TOGGLES = [
     "Gifts can cause bankruptcy",
     "Tặng quà có thể gây phá sản",
   ],
+  [
+    "auctions",
+    "Vente aux enchères des terrains refusés",
+    "Auction land that is declined",
+    "Đấu giá đất bị bỏ qua",
+  ],
 ] as const;
 
 function NumberSetting({
