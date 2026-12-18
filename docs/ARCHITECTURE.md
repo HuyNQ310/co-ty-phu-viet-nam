@@ -429,6 +429,16 @@ always answers with `welcome` first (protocol version, seat, current `seq`), the
 - Otherwise → `welcome` carries a full snapshot; the client snaps `viewState` to it
   (no animation).
 
+### Spectators
+
+Read-only viewers are a third kind of socket beside seats and waiting members:
+`Attachment.spectator` is set, `seat` and `member` are null. They are limited to 30
+per room, are never counted by `seatedSockets()` (so they cannot keep an empty
+match running) and receive the same public snapshot and events as every seat. The
+room's `spectators` meta key is written `true` by `init()`; rooms saved before it
+existed have no key, so viewing stays off for them until the leader enables it.
+See [PROTOCOL.md → Spectators](PROTOCOL.md#spectators).
+
 ### Deploys and games in progress
 
 Every deploy restarts every Durable Object and drops all WebSockets; no Cloudflare

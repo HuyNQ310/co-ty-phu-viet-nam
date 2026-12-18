@@ -8,6 +8,8 @@ import {
 import type { Action, BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type {
   ChatLine,
+  Cheer,
+  CheerEvent,
   ClientMessage,
   LobbyOp,
   LobbyState,
@@ -18,7 +20,10 @@ import type {
   RoomCredentials,
   ServerMessage,
 } from "../../shared/protocol/index.js";
-import { PROTOCOL_VERSION } from "../../shared/protocol/index.js";
+import {
+  PROTOCOL_VERSION,
+  SPECTATOR_PROTOCOL,
+} from "../../shared/protocol/index.js";
 import { DEBUG_PING_RESPONSE } from "../../shared/protocol/room-diagnostics.js";
 import { director } from "../director/director.js";
 import { translate } from "../i18n.js";
@@ -81,7 +86,16 @@ export async function enterRoom(
 }
 
 /** Who this browser is in the room, as the server last welcomed it. */
-export type RoomIdentity = { seat: Seat | null; member: string | null };
+export type RoomIdentity = {
+  seat: Seat | null;
+  member: string | null;
+  /** Set for a read-only viewer, who holds neither a seat nor a waiting place. */
+  spectator?: { id: string; name: string };
+};
+/** Credentials with no token join the room as a read-only spectator. */
+export function spectatorCredentials(roomCode: string): RoomCredentials {
+  return { roomCode, seat: null, token: "" };
+}
 
 export function useRoom(credentials: RoomCredentials | null) {
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
@@ -89,11 +103,15 @@ export function useRoom(credentials: RoomCredentials | null) {
     (id: string) => setReactions((events) => events.filter((e) => e.id !== id)),
     [],
   );
+  const [cheers, setCheers] = useState<(CheerEvent & { received: number })[]>(
+    [],
+  );
   const [chat, setChat] = useState<(ChatLine & { received: number })[]>([]);
   const [chatLimited, setChatLimited] = useState(false);
   useEffect(() => {
     if (!credentials) {
       setReactions([]);
+      setCheers([]);
       setChat([]);
       setChatLimited(false);
     }
@@ -182,7 +200,9 @@ export function useRoom(credentials: RoomCredentials | null) {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(
         `${scheme}://${window.location.host}/ws/room/${credentials.roomCode}`,
-        ["polytour", `seat.${credentials.token}`],
+        credentials.token === ""
+          ? ["polytour", SPECTATOR_PROTOCOL]
+          : ["polytour", `seat.${credentials.token}`],
       );
       socket.current = ws;
       debugController.setSocket(ws);
@@ -427,6 +447,12 @@ export function useRoom(credentials: RoomCredentials | null) {
               { ...message, received: Date.now() },
             ]);
             break;
+          case "cheer":
+            setCheers((list) => [
+              ...list.slice(-39),
+              { ...message, received: Date.now() },
+            ]);
+            break;
           case "chat-limited":
             setChatLimited(true);
             break;
@@ -468,35 +494,42 @@ export function useRoom(credentials: RoomCredentials | null) {
         if (
           event.code === 1008 ||
           event.code === 4003 ||
+          event.reason === "Watching closed" ||
           event.reason === "Room expired"
         ) {
           updateConnection("offline");
           // The leave response may arrive after the server closes our socket.
           if (event.reason === "Left room" && leavingRequest.current) return;
           setError(
-            event.reason === "Left room"
+            event.reason === "Watching closed"
               ? translate(
-                  "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
-                  "You left this room from another tab. Return to the home screen to join a room.",
-                  "Bạn đã rời phòng từ thẻ trình duyệt khác.",
+                  "Le chef de salle a fermé l’accès spectateur.",
+                  "The room leader closed spectating.",
+                  "Chủ phòng đã tắt chế độ xem trận.",
                 )
-              : event.reason === "Room expired"
+              : event.reason === "Left room"
                 ? translate(
-                    "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
-                    "This room has expired. Return to the home screen to create a game.",
-                    "Phòng đã hết hạn. Hãy về trang chủ.",
+                    "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
+                    "You left this room from another tab. Return to the home screen to join a room.",
+                    "Bạn đã rời phòng từ thẻ trình duyệt khác.",
                   )
-                : event.code === 4003
+                : event.reason === "Room expired"
                   ? translate(
-                      "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
-                      "The room leader did not let you in. Return to the home screen to join another game.",
-                      "Chủ phòng đã từ chối yêu cầu tham gia.",
+                      "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
+                      "This room has expired. Return to the home screen to create a game.",
+                      "Phòng đã hết hạn. Hãy về trang chủ.",
                     )
-                  : translate(
-                      "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
-                      "The room refused the connection. Refresh the page or return to the home screen.",
-                      "Phòng từ chối kết nối. Hãy tải lại trang.",
-                    ),
+                  : event.code === 4003
+                    ? translate(
+                        "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
+                        "The room leader did not let you in. Return to the home screen to join another game.",
+                        "Chủ phòng đã từ chối yêu cầu tham gia.",
+                      )
+                    : translate(
+                        "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
+                        "The room refused the connection. Refresh the page or return to the home screen.",
+                        "Phòng từ chối kết nối. Hãy tải lại trang.",
+                      ),
           );
           return;
         }
@@ -542,6 +575,13 @@ export function useRoom(credentials: RoomCredentials | null) {
   async function leave(): Promise<boolean> {
     if (leavingRequest.current) return false;
     if (!credentials) return true;
+    if (credentials.token === "") {
+      // A viewer holds no place to give back.
+      disconnect.current?.();
+      setConnection("offline");
+      debugController.setConnection("offline");
+      return true;
+    }
     leavingRequest.current = true;
     setLeaving(true);
     setError(null);
@@ -646,6 +686,8 @@ export function useRoom(credentials: RoomCredentials | null) {
     chat,
     chatLimited,
     sendChat: (text: string) => send({ type: "chat", text }),
+    cheers,
+    cheer: (kind: Cheer) => send({ type: "cheer", kind }),
     setDebugActive,
     clearError: () => setError(null),
     reconnect: () => {
@@ -679,5 +721,7 @@ export function useRoom(credentials: RoomCredentials | null) {
     replaceBot: (member: string, seat: Seat) =>
       lobbyOp({ type: "replace-bot", member, seat }),
     returnToLobby: () => lobbyOp({ type: "return-to-lobby" }),
+    allowSpectators: (enabled: boolean) =>
+      lobbyOp({ type: "spectators", enabled }),
   };
 }

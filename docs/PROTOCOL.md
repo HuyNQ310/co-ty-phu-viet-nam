@@ -239,8 +239,28 @@ debug socket has been removed; `/api/health` remains.
   retries. Expired/refused sockets stop immediately; recovery requests coalesce
   until the snapshot arrives and pending command timers clear on disconnect.
 
+### Spectators
+
+A device joins as a read-only viewer by offering the WebSocket subprotocol
+`spectator` (instead of `seat.<token>`); the room code is the capability. The room
+answers 403 `watch-closed` when the leader has not enabled viewing (rooms created
+before protocol 12 have no such setting and stay closed) and 429 `watch-full` at
+30 viewers. `welcome.you` carries `seat: null`, `member: null` and
+`spectator: { id, name }`; the snapshot and events are the same public data every
+seat receives. Viewers may send `sync`, `ping`, `chat` and `cheer` only: `intent`
+and `lobby` are rejected with `not-seated`, and `reaction` is ignored. Their chat
+reaches players and viewers as `chat` with `seat: null` and `spectator: true`.
+`cheer` (`applause`, `cheer`, `confetti`, `spotlight`, `gasp`, `boo`) is limited to
+one per viewer every 3 s and broadcast as `{ type: "cheer", id, kind, name, mine }`;
+players' own `cheer` messages are ignored. The leader switches viewing with the
+lobby operation `{ type: "spectators", enabled }`; turning it off closes viewers
+with `1000 "Watching closed"`. `LobbyState.spectators` reports `{ enabled, count }`.
+Viewers never count as seated sockets, so they do not keep an unattended match
+running.
+
 The prototype client requests a fresh snapshot on reconnect rather than buffering
-offline actions. Live chat and reactions go only to synchronized, seated sockets.
+offline actions. Live chat and reactions go only to synchronized, seated sockets
+and spectators.
 The server derives the author from the connection and validates the reaction target.
 The five-message sliding limit per seat over five seconds covers both kinds.
 Excess sends receive `chat-limited`. The client keeps up to 50 lines in memory
@@ -285,6 +305,7 @@ type ClientMessage =
   | { type: "emote"; emote: EmoteId }
   | { type: "reaction"; target: Seat; kind: Reaction }
   | { type: "chat"; text: string }                    // ≤ 240 chars, private rooms only
+  | { type: "cheer"; kind: Cheer }                    // viewers only, 1 per 3 s
   | { type: "ping"; t: number };
 
 type Action =
@@ -314,7 +335,8 @@ type ServerMessage =
   | { type: "lobby"; lobby: LobbyState }
   | { type: "presence"; seat: Seat; status: "online" | "away" | "bot" }
   | { type: "emote"; seat: Seat; emote: EmoteId }
-  | { type: "chat"; id: string; seat: Seat; name: string; text: string; mine: boolean }
+  | { type: "chat"; id: string; seat: Seat | null; name: string; text: string; mine: boolean; spectator?: true }
+  | { type: "cheer"; id: string; kind: Cheer; name: string; mine: boolean }
   | { type: "reaction"; id: string; seat: Seat; target: Seat; kind: Reaction }
   | { type: "chat-limited" }
   | { type: "pong"; t: number; serverNow: number };   // clock offset for countdown rings
@@ -438,6 +460,7 @@ type QueueServerMessage =
 | Max frame size | 4 KB inbound |
 | Rate | 20 msgs/s per socket, burst 40 → close with 1008 on abuse |
 | Chat and reactions | 240 chars, 5 messages per seat per 5 s |
+| Spectators | 30 per room; 5 chat lines per 5 s and 1 cheer per 3 s each |
 | Replay window | last 500 events; older gaps get a snapshot |
 
 ## Versioning

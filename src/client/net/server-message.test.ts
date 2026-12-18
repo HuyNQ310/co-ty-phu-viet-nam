@@ -529,3 +529,69 @@ describe("room people at the client boundary", () => {
     expect(message.lobby.seats[0].controller).toBeNull();
   });
 });
+
+describe("Spectator messages", () => {
+  it("keeps a viewer's identity and the lobby's viewer count", () => {
+    const parsed = parseServerMessage(
+      JSON.stringify({
+        ...welcome,
+        you: {
+          seat: null,
+          member: null,
+          spectator: { id: "viewer-1", name: "Khán giả 1" },
+        },
+        lobby: {
+          ...welcome.lobby,
+          spectators: { enabled: true, count: 3 },
+        },
+      }),
+    );
+    if (parsed.type !== "welcome") throw new Error("welcome expected");
+    expect(parsed.you.spectator).toEqual({
+      id: "viewer-1",
+      name: "Khán giả 1",
+    });
+    expect(parsed.lobby.spectators).toEqual({ enabled: true, count: 3 });
+  });
+
+  it("accepts a viewer's chat line without a seat and a cheer", () => {
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: "chat",
+          id: "c1",
+          seat: null,
+          spectator: true,
+          name: "Khán giả 1",
+          text: "Cố lên!",
+          mine: false,
+        }),
+      ),
+    ).toMatchObject({ seat: null, spectator: true });
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: "cheer",
+          id: "k1",
+          kind: "applause",
+          name: "Khán giả 1",
+          mine: false,
+        }),
+      ),
+    ).toMatchObject({ type: "cheer", kind: "applause" });
+  });
+
+  it("still rejects an unknown cheer kind", () => {
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          type: "cheer",
+          id: "k2",
+          kind: "bomb",
+          name: "x",
+          mine: false,
+        }),
+      ),
+    ).toThrow();
+  });
+});

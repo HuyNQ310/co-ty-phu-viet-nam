@@ -17,7 +17,7 @@ Xuân ở vòng 1–4, Hạ ở vòng 5–8, Thu ở vòng 9–12 và Đông ở
 1. Chọn bản đồ **Việt Nam** hoặc **Thế giới**, rồi chọn bàn 4 ghế (32 ô, 3D), 6 ghế (40 ô, 3D) hoặc 8 ghế (48 ô, 3D). Nhập biệt danh và chọn **Chơi** để mở phòng.
 2. Bấm **Sao chép lời mời** và gửi liên kết cho bạn bè. Người nhận nhập tên rồi chọn **Tham gia**.
 3. Chọn tên nhân vật có dấu bút chì dưới ảnh đại diện. Trong **Thẻ kỹ năng**, chọn một thẻ thưởng khi qua Xuất phát (tối đa 48.000). Nhân vật và thẻ có thể trùng, màu sở hữu phải khác nhau. Chủ phòng có thể chọn cho máy.
-4. Dùng **Link xem trận** để mời người xem. Họ nhập tên và bấm **Xem trận**. Người xem không chiếm ghế, không thể chơi hay trò chuyện. Mỗi phòng có tối đa 24 người xem cùng lúc.
+4. Dùng **Link xem trận** để mời người xem. Khán giả có thể trò chuyện và cổ vũ, không chiếm ghế và không được điều khiển ván đấu. Chủ phòng có thể tắt xem trận. Mỗi phòng có tối đa 30 khán giả cùng lúc.
 5. Chủ phòng chọn **Bắt đầu**. Mọi người cần kết nối tới cùng một máy chủ.
 
 ## Luật trong phòng mới

@@ -27,9 +27,12 @@ import type {
   ServerMessage,
 } from "../shared/protocol/index.js";
 import {
+  CHEER_INTERVAL_MS,
   ClientMessageSchema,
+  MAX_SPECTATORS,
   PROTOCOL_VERSION,
   RoomConfigSchema,
+  SPECTATOR_PROTOCOL,
 } from "../shared/protocol/index.js";
 import {
   DEBUG_PING_REQUEST,
@@ -68,6 +71,8 @@ type Attachment = {
   seat: Seat | null;
   /** The waiting member id, until that person takes a place. */
   member?: string | null;
+  /** A read-only viewer: no seat, no waiting place, never acts. */
+  spectator?: { id: string; name: string };
   synced: boolean;
   departing?: boolean;
   invalid: number;
@@ -185,7 +190,9 @@ async function hashToken(token: string): Promise<string> {
 }
 
 export class GameRoom extends DurableObject<Env> {
-  private readonly chatTimes = new Map<Seat, number[]>();
+  /** Keys are `seat:<n>` or `spectator:<id>`. */
+  private readonly chatTimes = new Map<string, number[]>();
+  private readonly cheerAt = new Map<string, number>();
   private deletingRoom = false;
   private schemaReady = false;
 
@@ -264,6 +271,23 @@ export class GameRoom extends DurableObject<Env> {
   private seatSockets(seat: Seat): WebSocket[] {
     const controller = this.controllerOf(seat);
     return this.socketsWhere((attachment) => attachment.seat === controller);
+  }
+  private spectatorSockets(): WebSocket[] {
+    return this.socketsWhere(
+      (attachment) => attachment.spectator !== undefined,
+    );
+  }
+  private spectatorsEnabled(): boolean {
+    return this.readMeta<boolean>("spectators") === true;
+  }
+  /** Players and viewers see room chat, cheers and thrown items. */
+  private audience(): WebSocket[] {
+    return this.socketsWhere(
+      (attachment) =>
+        attachment.synced &&
+        !attachment.departing &&
+        (attachment.seat !== null || attachment.spectator !== undefined),
+    );
   }
   private memberSockets(id: string): WebSocket[] {
     return this.socketsWhere((attachment) => attachment.member === id);
@@ -579,6 +603,8 @@ export class GameRoom extends DurableObject<Env> {
         } satisfies RoomMeta);
         this.writeMeta("stateVersion", CURRENT_STATE_VERSION);
         this.writeMeta("rulesVersion", RULES_VERSION);
+        // Rooms created before spectators existed have no key and stay closed.
+        this.writeMeta("spectators", true);
         if (looks) this.writeMeta("characters", looks);
         this.ctx.storage.sql.exec(
           "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
@@ -622,6 +648,7 @@ export class GameRoom extends DurableObject<Env> {
     const tokenHash = await hashToken(token);
     const room = this.readMeta<RoomMeta>("room");
     if (!room) return { error: "room-not-found" };
+    if (watch && !this.spectatorsEnabled()) return { error: "watch-closed" };
     const playing = this.readState() !== null;
     const locked = this.readMeta<boolean>("locked") === true;
     // Four people already hold the places, so none could ever open up.
@@ -789,6 +816,10 @@ export class GameRoom extends DurableObject<Env> {
         this.readMeta<number>("rulesVersion"),
         room.config.capacity,
       ),
+      spectators: {
+        enabled: this.spectatorsEnabled(),
+        count: this.spectatorSockets().length,
+      },
       seats: SEATS.slice(0, room.config.capacity ?? 4).map((seat) => {
         const entry = seats.find((candidate) => candidate.seat === seat);
         const controller =
@@ -878,6 +909,10 @@ export class GameRoom extends DurableObject<Env> {
       return Response.json({ lobby: this.lobby() });
     if (request.headers.get("Origin") !== url.origin)
       return Response.json({ error: "origin-rejected" }, { status: 403 });
+    const offered = (request.headers.get("Sec-WebSocket-Protocol") ?? "")
+      .split(",")
+      .map((part) => part.trim());
+    if (offered.includes(SPECTATOR_PROTOCOL)) return this.watchRoom(request);
     const token = request.headers
       .get("Sec-WebSocket-Protocol")
       ?.split(",")
@@ -929,6 +964,33 @@ export class GameRoom extends DurableObject<Env> {
       }
       await this.updateTimers();
     }
+    return new Response(null, {
+      status: 101,
+      webSocket: pair[0],
+      headers: { "Sec-WebSocket-Protocol": "polytour" },
+    });
+  }
+
+  /** Read-only viewers need no token: the room code is the capability. */
+  private watchRoom(request: Request): Response {
+    if (!this.spectatorsEnabled())
+      return Response.json({ error: "watch-closed" }, { status: 403 });
+    if (this.spectatorSockets().length >= MAX_SPECTATORS)
+      return Response.json({ error: "watch-full" }, { status: 429 });
+    const number = (this.readMeta<number>("viewerSeq") ?? 0) + 1;
+    this.writeMeta("viewerSeq", number);
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ["spectator"]);
+    pair[1].serializeAttachment({
+      seat: null,
+      member: null,
+      spectator: { id: crypto.randomUUID(), name: `Khán giả ${number}` },
+      synced: false,
+      invalid: 0,
+      tokens: 40,
+      rateAt: Date.now(),
+      workerDiagnostics: workerDiagnostics(request),
+    } satisfies Attachment);
     return new Response(null, {
       status: 101,
       webSocket: pair[0],
@@ -1045,32 +1107,55 @@ export class GameRoom extends DurableObject<Env> {
         this.send(socket, { type: "pong", t: message.t, serverNow: now });
       return;
     }
+    if (message.type === "cheer") {
+      const viewer = attachment.spectator;
+      if (!attachment.synced || !viewer) return;
+      const last = this.cheerAt.get(viewer.id);
+      if (last !== undefined && now - last < CHEER_INTERVAL_MS) return;
+      this.cheerAt.set(viewer.id, now);
+      const id = crypto.randomUUID();
+      for (const peer of this.audience()) {
+        const recipient = peer.deserializeAttachment() as Attachment;
+        this.send(peer, {
+          type: "cheer",
+          id,
+          kind: message.kind,
+          name: viewer.name,
+          mine: recipient.spectator?.id === viewer.id,
+        });
+      }
+      return;
+    }
     if (message.type === "chat" || message.type === "reaction") {
       const seat = attachment.seat;
-      if (!attachment.synced || seat === null) return;
-      const recent = (this.chatTimes.get(seat) ?? []).filter(
+      const viewer = attachment.spectator;
+      if (!attachment.synced || (seat === null && !viewer)) return;
+      // Thrown items are for players; viewers cheer instead.
+      if (message.type === "reaction" && (viewer || seat === null)) return;
+      const key = viewer ? `spectator:${viewer.id}` : `seat:${seat}`;
+      const recent = (this.chatTimes.get(key) ?? []).filter(
         (t) => now - t < 5000,
       );
       if (recent.length >= 5)
         return this.send(socket, { type: "chat-limited" });
       const seats = this.seats();
-      const player = seats.find(
-        (p) => p.seat === seat && p.control === "human",
-      );
+      const player =
+        seat === null
+          ? undefined
+          : seats.find((p) => p.seat === seat && p.control === "human");
       if (
         message.type === "reaction" &&
+        seat !== null &&
         (message.target === seat ||
           !seats.some((s) => s.seat === message.target) ||
           this.readState()?.state.status !== "active")
       )
         return;
-      if (!player) return;
-      this.chatTimes.set(seat, [...recent, now]);
+      if (!viewer && !player) return;
+      this.chatTimes.set(key, [...recent, now]);
       const id = crypto.randomUUID();
-      for (const peer of this.socketsWhere(
-        (a) => a.synced && !a.departing && a.seat !== null,
-      )) {
-        if (message.type === "reaction") {
+      for (const peer of this.audience()) {
+        if (message.type === "reaction" && seat !== null) {
           this.send(peer, {
             type: "reaction",
             id,
@@ -1080,15 +1165,29 @@ export class GameRoom extends DurableObject<Env> {
           });
           continue;
         }
+        if (message.type !== "chat") continue;
         const recipient = peer.deserializeAttachment() as Attachment;
-        this.send(peer, {
-          type: "chat",
-          id,
-          seat,
-          name: player.name,
-          text: message.text,
-          mine: recipient.seat === seat,
-        });
+        this.send(
+          peer,
+          viewer
+            ? {
+                type: "chat",
+                id,
+                seat: null,
+                name: viewer.name,
+                text: message.text,
+                mine: recipient.spectator?.id === viewer.id,
+                spectator: true,
+              }
+            : {
+                type: "chat",
+                id,
+                seat,
+                name: player?.name ?? "",
+                text: message.text,
+                mine: recipient.seat === seat,
+              },
+        );
       }
       return;
     }
@@ -1242,7 +1341,11 @@ export class GameRoom extends DurableObject<Env> {
       type: "welcome",
       protocolVersion: PROTOCOL_VERSION,
       roomDebugVersion: ROOM_DEBUG_VERSION,
-      you: { seat: attachment.seat, member: attachment.member ?? null },
+      you: {
+        seat: attachment.seat,
+        member: attachment.member ?? null,
+        ...(attachment.spectator ? { spectator: attachment.spectator } : {}),
+      },
       seq,
       snapshot: saved && !replay ? toPublic(saved.state) : null,
       lobby: this.lobby(),
@@ -1454,6 +1557,12 @@ export class GameRoom extends DurableObject<Env> {
           turnedAway.close(4003, "Not admitted");
         return finish();
       }
+      case "spectators":
+        done(() => this.writeMeta("spectators", op.enabled));
+        if (!op.enabled)
+          for (const viewer of this.spectatorSockets())
+            viewer.close(1000, "Watching closed");
+        return finish();
       case "replace-bot":
         return this.replaceBot(socket, seat, message.id, op);
       case "return-to-lobby":

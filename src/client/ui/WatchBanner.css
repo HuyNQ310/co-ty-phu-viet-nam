@@ -1,0 +1,58 @@
+.watch-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  justify-content: center;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(20 24 38 / 0.82);
+  color: #fff;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.spectator-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+}
+
+.watch-gate {
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+
+.audience-chat {
+  position: fixed;
+  left: 1rem;
+  bottom: 5.5rem;
+  display: grid;
+  gap: 0.25rem;
+  max-width: min(22rem, 40vw);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.audience-chat p {
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.8rem;
+  background: rgb(20 24 38 / 0.78);
+  color: #fff;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-badge {
+  margin-left: 0.4rem;
+  font-size: 0.7rem;
+  font-style: normal;
+  opacity: 0.7;
+}
