@@ -402,12 +402,13 @@ function BoardFallback({
               <span
                 className="flat-power-cut"
                 title={t(
-                  `Coupure de courant : ${powerCutLaps} tours restants`,
-                  `Power Cut: ${powerCutLaps} passes remaining`,
+                  `Coupure de courant : ${powerCutLaps} ${powerCutLaps === 1 ? "tour restant" : "tours restants"}`,
+                  `Power Cut: ${powerCutLaps} ${powerCutLaps === 1 ? "pass" : "passes"} remaining`,
                   `Cúp điện: còn ${powerCutLaps} vòng`,
                 )}
               >
-                {`⚡${powerCutLaps}`}
+                <span aria-hidden="true">⚡</span>
+                {powerCutLaps}
               </span>
             )}
             <span className="flat-tile-name">
@@ -1722,22 +1723,22 @@ function MatchView({
                       role="img"
                       title={t(
                         prisonBoard
-                          ? `En prison : encore ${prisonTurnsLeft}/${maxPrisonTurns} tours`
-                          : `Sur l’île : encore ${prisonTurnsLeft}/${maxPrisonTurns} tours`,
+                          ? `En prison : encore ${prisonTurnsLeft}/${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "tour" : "tours"}`
+                          : `Sur l’île : encore ${prisonTurnsLeft}/${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "tour" : "tours"}`,
                         prisonBoard
-                          ? `In prison: ${prisonTurnsLeft}/${maxPrisonTurns} turns left`
-                          : `On the island: ${prisonTurnsLeft}/${maxPrisonTurns} turns left`,
+                          ? `In prison: ${prisonTurnsLeft}/${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "turn" : "turns"} left`
+                          : `On the island: ${prisonTurnsLeft}/${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "turn" : "turns"} left`,
                         prisonBoard
                           ? `Đang ở tù: còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt`
                           : `Ngoài đảo: còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt`,
                       )}
                       aria-label={t(
                         prisonBoard
-                          ? `En prison : ${prisonTurnsLeft} sur ${maxPrisonTurns} tours restants`
-                          : `Sur l’île : ${prisonTurnsLeft} sur ${maxPrisonTurns} tours restants`,
+                          ? `En prison : ${prisonTurnsLeft} sur ${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "tour restant" : "tours restants"}`
+                          : `Sur l’île : ${prisonTurnsLeft} sur ${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "tour restant" : "tours restants"}`,
                         prisonBoard
-                          ? `In prison: ${prisonTurnsLeft} of ${maxPrisonTurns} turns left`
-                          : `On the island: ${prisonTurnsLeft} of ${maxPrisonTurns} turns left`,
+                          ? `In prison: ${prisonTurnsLeft} of ${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "turn" : "turns"} left`
+                          : `On the island: ${prisonTurnsLeft} of ${maxPrisonTurns} ${prisonTurnsLeft === 1 ? "turn" : "turns"} left`,
                         prisonBoard
                           ? `Còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt ở tù`
                           : `Còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt ngoài đảo`,
@@ -2196,6 +2197,9 @@ function App() {
     setCredentials(null);
     setInvitationCode(null);
     setJoinCode("");
+    setHomeSettingsTab(null);
+    setHelpOpen(false);
+    setConfig((current) => ({ ...current, randomnessMode: "secure" }));
     director.reset(null);
     setSelected(null);
     window.history.replaceState(null, "", window.location.pathname);

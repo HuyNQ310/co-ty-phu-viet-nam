@@ -34,9 +34,14 @@ export default function HelpDialog({
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     if (!el.open) el.showModal();
     return () => {
       if (el.open) el.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, []);
 
@@ -139,9 +144,9 @@ export default function HelpDialog({
           <b>{t("Enchères", "Auctions", "Đấu giá")}</b>
           <span>
             {t(
-              "Refuser un terrain libre lance une enchère à 80 % du prix initial (si les événements sont actifs) ; la liquidation forcée et la carte Enchère partent à 60 %, par paliers de +10 % jusqu’à 150 % max.",
-              "Declining unowned land opens an auction at 80% of base price (with market events enabled); forced liquidation and Auction cards start at 60%, rising by +10% steps up to 150%. Highest bid wins.",
-              "Từ chối mua đất trống sẽ mở đấu giá từ 80% giá gốc (khi bật sự kiện thị trường); thanh lý nợ hoặc thẻ Đấu giá bắt đầu từ 60%, bước giá +10%, trần 150%, trả cao nhất thắng.",
+              "Refuser un terrain libre lance une enchère à 80 % du prix initial (si les événements sont actifs) ; les cartes Enchère ville et Enchère plage partent à 60 %, par paliers de +10 % jusqu’à 150 % max.",
+              "Declining unowned land opens an auction at 80% of base price (with market events enabled); City Auction and Beach Auction cards start at 60%, rising by +10% steps up to 150%. Highest bid wins.",
+              "Từ chối mua đất trống sẽ mở đấu giá từ 80% giá gốc (khi bật sự kiện thị trường); thẻ Đấu giá thành phố hoặc Bãi biển bắt đầu từ 60%, bước giá +10%, trần 150%, trả cao nhất thắng.",
             )}
           </span>
         </li>

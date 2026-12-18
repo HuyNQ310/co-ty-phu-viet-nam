@@ -1632,6 +1632,7 @@ input::placeholder {
 .welcome-board-preview > .canvas-layer,
 .welcome-board-preview > .scene-loading {
   height: 100%;
+  min-height: 0;
 }
 .welcome-quick-settings {
   min-width: 0;
@@ -3164,8 +3165,12 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
     display: none;
   }
   .welcome-board-preview .scene-loading {
-    min-height: 0;
     font-size: 12px;
+  }
+  .welcome-quick-settings .room-setting-pill > span {
+    min-height: 30px;
+    padding: 4px 3px;
+    font-size: 11px;
   }
   .lobby-debug-bar {
     padding: 4px max(16px, var(--safe-right)) max(6px, var(--safe-bottom))
@@ -3306,6 +3311,12 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
     padding: 1px 4px;
     font-size: 9px;
   }
+  .player-name-row > span:not(.player-prison-badge) {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .player-name-row > .player-prison-badge {
     padding: 1px 4px;
     font-size: 9px;
@@ -3353,7 +3364,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
       calc(
         100vw -
         2 *
-        clamp(148px, 21vw, 192px) -
+        clamp(166px, 23.5vw, 216px) -
         var(--safe-left) -
         var(--safe-right)
       )
@@ -3419,7 +3430,11 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   .contextual-action:has(
     .decision-compact[data-kind="roll"][data-own="true"][data-busy="false"]
   ) {
-    top: clamp(70px, var(--roll-y, 52%), calc(100% - 62px));
+    top: clamp(
+      70px,
+      var(--roll-y, 52%),
+      calc(100% - 62px - var(--safe-bottom))
+    );
     left: clamp(180px, var(--roll-x, 50%), calc(100% - 180px));
     width: auto;
     max-height: none;
@@ -3436,7 +3451,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
       calc(
         100vw -
         2 *
-        clamp(148px, 21vw, 192px) -
+        clamp(166px, 23.5vw, 216px) -
         var(--safe-left) -
         var(--safe-right)
       )
@@ -3473,7 +3488,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
       calc(
         100vw -
         2 *
-        clamp(148px, 21vw, 192px) -
+        clamp(166px, 23.5vw, 216px) -
         var(--safe-left) -
         var(--safe-right)
       )

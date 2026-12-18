@@ -1503,9 +1503,11 @@ export class GameRoom extends DurableObject<Env> {
           return finish();
         }
         const kickedSeats = this.controlledSeats(op.seat);
-        const kickedSockets = this.socketsWhere(
-          (candidate) => candidate.seat === op.seat,
-        );
+        const kickedSockets = this.ctx.getWebSockets().filter((socket) => {
+          const attachment =
+            socket.deserializeAttachment() as Attachment | null;
+          return attachment !== null && attachment.seat === op.seat;
+        });
         done(() => {
           for (const s of kickedSeats) {
             this.ctx.storage.sql.exec("DELETE FROM seats WHERE seat=?", s);

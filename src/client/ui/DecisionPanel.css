@@ -567,6 +567,12 @@
   color: #173b45;
   filter: none;
 }
+.game-shell
+  .flat-board[data-sale-active="true"]
+  button[data-sale="true"][aria-pressed="true"] {
+  background: #f8db9b;
+  outline-color: #c29336;
+}
 
 @media (max-height: 780px) and (min-width: 900px) {
   .decision-popup-inner {

@@ -316,9 +316,17 @@ export function LobbySeats({
         const controllerName = lobby?.seats.find(
           (entry) => entry.seat === player.controller,
         )?.name;
+        const canKick =
+          Boolean(onKick) &&
+          leader &&
+          lobby?.status === "lobby" &&
+          player.control === "human" &&
+          seat !== you &&
+          !(local && player.controller === you);
         const removable =
-          (leader && player.control === "bot") ||
-          (local && (leader || player.controller === you));
+          ((leader && player.control === "bot") ||
+            (local && (leader || player.controller === you))) &&
+          !canKick;
         const difficulty =
           player.botDifficulty ?? lobby?.config.botDifficulty ?? "medium";
         const nextDifficulty = nextBotDifficulty(difficulty);
@@ -434,27 +442,22 @@ export function LobbySeats({
                 {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
               </ActionButton>
             )}
-            {leader &&
-              lobby?.status === "lobby" &&
-              player.control === "human" &&
-              seat !== you &&
-              !(local && player.controller === you) &&
-              onKick && (
-                <ActionButton
-                  type="button"
-                  className="seat-kick"
-                  disabled={disabled || pending}
-                  aria-label={t(
-                    `Exclure ${player.name}`,
-                    `Kick ${player.name}`,
-                    `Kích ${player.name}`,
-                  )}
-                  onClick={() => onKick(seat)}
-                >
-                  <Icon name="close" size={13} />
-                  {t("Exclure", "Kick", "Kích")}
-                </ActionButton>
-              )}
+            {canKick && onKick && (
+              <ActionButton
+                type="button"
+                className="seat-kick"
+                disabled={disabled || pending}
+                aria-label={t(
+                  `Exclure ${player.name}`,
+                  `Kick ${player.name}`,
+                  `Kích ${player.name}`,
+                )}
+                onClick={() => onKick(seat)}
+              >
+                <Icon name="close" size={13} />
+                {t("Exclure", "Kick", "Kích")}
+              </ActionButton>
+            )}
           </li>
         );
       })}

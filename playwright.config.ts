@@ -21,7 +21,8 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: "retain-on-failure",
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
-    ...(!existsSync(chromium.executablePath()) &&
+    ...(!isCI &&
+    !existsSync(chromium.executablePath()) &&
     existsSync("/usr/bin/google-chrome")
       ? { channel: "chrome" as const }
       : {}),
