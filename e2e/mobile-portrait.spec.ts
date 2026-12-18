@@ -772,13 +772,14 @@ test("match HUD, 3D board framing, decisions, chat, and CityCard fit all mobile 
     });
 
     expect(hudCheck.cashClips).toBe(0);
+    expect(hudCheck.reactionAvatarBoxes).toHaveLength(3);
     for (const ra of hudCheck.reactionAvatarBoxes) {
       expect(ra.width).toBeGreaterThanOrEqual(28);
       expect(ra.height).toBeGreaterThanOrEqual(28);
     }
 
-    // Open reaction menu for top opponent (seat 1) and bottom opponent (seat 3)
-    for (const targetSeat of [1, 3] as const) {
+    // Open reaction menu for all opponent seats (1 top-left, 2 top-right, 3 bottom-right)
+    for (const targetSeat of [1, 2, 3] as const) {
       const trigger = page.locator(
         `.player-card[data-seat="${targetSeat}"] .reaction-avatar`,
       );
@@ -795,6 +796,13 @@ test("match HUD, 3D board framing, decisions, chat, and CityCard fit all mobile 
           vp.height,
           `reaction-menu-${targetSeat}`,
         );
+        const cardBox = hudCheck.cards[targetSeat]?.box;
+        if (cardBox) {
+          expect(
+            overlaps(menuBox, cardBox, 0),
+            `reaction-menu-${targetSeat} must not overlap player-${targetSeat}`,
+          ).toBe(false);
+        }
       }
       if (vp.name === "360x740" && targetSeat === 1) {
         await page.screenshot({

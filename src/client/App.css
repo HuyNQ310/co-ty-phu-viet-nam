@@ -2806,7 +2806,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
     font-size: 24px;
   }
   .contextual-action {
-    width: min(580px, calc(100vw - 410px));
+    width: min(560px, calc(100vw - 468px));
   }
   .match-connection {
     display: none;
@@ -3115,7 +3115,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   .contextual-action:has(.decision-pick),
   .contextual-action:has(.decision-resume) {
     width: min(440px, calc(100vw - 24px));
-    bottom: max(92px, calc(var(--safe-bottom) + 84px));
+    bottom: max(124px, calc(var(--safe-bottom) + 116px));
     max-height: calc(100svh - 270px);
   }
   .contextual-action:has(
@@ -3401,7 +3401,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   .contextual-action:has(.decision-resume) {
     width: min(440px, calc(100vw - 24px));
     bottom: max(134px, calc(var(--safe-bottom) + 126px));
-    max-height: calc(100svh - 290px);
+    max-height: calc(100svh - 344px);
   }
   .contextual-action:has(
     .decision-compact[data-kind="roll"][data-own="true"][data-busy="false"]
@@ -3436,7 +3436,7 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   .topbar-right {
     gap: 2px;
   }
-  .streamer-toggle > span,
+  .topbar .streamer-toggle > span,
   .personal-settings-trigger > span,
   .help-button > span {
     display: none;

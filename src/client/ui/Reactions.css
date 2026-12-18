@@ -195,7 +195,7 @@
     padding: 10px;
   }
   .reaction-menu:is([data-target="1"], [data-target="2"]) {
-    top: 150px;
+    top: calc(max(8px, var(--safe-top)) + 142px);
     bottom: auto;
   }
   .reaction-menu:is([data-target="2"], [data-target="3"]) {

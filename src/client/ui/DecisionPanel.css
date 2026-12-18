@@ -665,20 +665,7 @@
   }
 }
 
-@media (max-width: 850px) and (orientation: portrait) {
-  .contextual-action:has(.decision-pick),
-  .contextual-action:has(.decision-resume) {
-    width: min(440px, calc(100vw - 24px));
-    bottom: max(92px, calc(var(--safe-bottom) + 84px));
-  }
-}
-
-@media (max-width: 540px) and (orientation: portrait) {
-  .contextual-action:has(.decision-pick),
-  .contextual-action:has(.decision-resume) {
-    width: min(440px, calc(100vw - 24px));
-    bottom: max(134px, calc(var(--safe-bottom) + 126px));
-  }
+@media (max-width: 520px) and (orientation: portrait) {
   .decision-popup-ribbon {
     min-width: 0;
     max-width: calc(100% - 104px);
