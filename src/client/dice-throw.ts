@@ -12,8 +12,8 @@ export function diceThrow(power = 55) {
     stagger,
     reveal,
     duration: reveal + 0.38,
-    reach: 1.45 + force * 2.1,
-    height: 0.76 + force * 1.65,
-    turns: 1 + Math.round(force * 2),
+    reach: 0.94 + force * 3.45,
+    height: 0.56 + force * 2.2,
+    turns: 1 + Math.round(force * 3),
   };
 }

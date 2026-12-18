@@ -130,8 +130,8 @@ export default function PurchaseNotice({
         <NoticeArt
           scene={
             buyout && owner !== null
-              ? `buyout-${event.seat}-${owner}`
-              : `buy-${event.seat}`
+              ? `buyout-${event.seat % 4}-${owner % 4 === event.seat % 4 ? (owner + 1) % 4 : owner % 4}`
+              : `buy-${event.seat % 4}`
           }
           price={money(event.price)}
         />

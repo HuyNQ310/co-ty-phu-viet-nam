@@ -23,8 +23,8 @@ const players = option("--players", 4);
 const roundLimit = option("--rounds", 20);
 if (!Number.isInteger(roundLimit) || roundLimit < 1 || roundLimit > 200)
   throw new RangeError("--rounds must be an integer from 1 to 200");
-if (!Number.isInteger(players) || players < 2 || players > 4)
-  throw new RangeError("--players must be an integer from 2 to 4");
+if (!Number.isInteger(players) || players < 2 || players > 8)
+  throw new RangeError("--players must be an integer from 2 to 8");
 const rulesIndex = process.argv.indexOf("--rules");
 const rules = (
   rulesIndex < 0 ? "reference" : process.argv[rulesIndex + 1]
@@ -34,7 +34,15 @@ if (rules !== "reference" && rules !== "prototype")
 const config = {
   ...SIM_CONFIG,
   economyRule: rules,
-  boardRule: rules === "reference" ? ("country" as const) : ("legacy" as const),
+  ...(players > 4 ? { marketEvents: true, roundPowerCut: true } : {}),
+  boardRule:
+    players > 6
+      ? ("eight" as const)
+      : players > 4
+        ? ("six" as const)
+        : rules === "reference"
+          ? ("country" as const)
+          : ("legacy" as const),
   sellBackPercent: rules === "reference" ? (100 as const) : (50 as const),
   roundLimit,
 };
@@ -72,8 +80,8 @@ const results = Array.from({ length: games }, (_, index) =>
 );
 const rounds = results.map((result) => result.rounds).sort((a, b) => a - b);
 const count: Record<string, number> = {};
-const seatWins = [0, 0, 0, 0];
-const turnPositionWins = [0, 0, 0, 0];
+const seatWins = Array<number>(players).fill(0);
+const turnPositionWins = Array<number>(players).fill(0);
 const difficultyWins: Record<BotDifficulty, number> = {
   easy: 0,
   medium: 0,

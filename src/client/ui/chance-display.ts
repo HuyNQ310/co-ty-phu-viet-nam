@@ -435,6 +435,16 @@ export function describeChanceCardDetails(
         ),
       ];
     case "Power Cut":
+      if (config.roundPowerCut)
+        return [
+          t(
+            "Coupure de 3 manches au maximum. La vente rétablit le courant.",
+            "No rent for up to 3 rounds. Changing owners restores power.",
+            "Cúp điện một thành phố đối thủ tối đa 3 vòng bàn. Đổi chủ có điện lại ngay.",
+          ),
+          shielded,
+          noTarget,
+        ];
       return [
         t(
           `Choisissez une ville adverse, hôtels compris. Elle ne rapporte aucun loyer tant que son propriétaire n’a pas franchi le départ ${CHANCE_AMOUNTS.powerCutLaps} fois. Un nouveau propriétaire rétablit le courant ; les plages sont exclues.`,
@@ -1113,6 +1123,14 @@ export function describeChanceCard(
         ),
       };
     case "Power Cut":
+      if (config.roundPowerCut)
+        return {
+          ...base,
+          tone: "cost",
+          badge: t("3 manches", "3 rounds", "3 vòng bàn"),
+          short: t("Coupure", "Power cut", "Cúp điện"),
+          text: describeChanceCardDetails(card, config)[0],
+        };
       return {
         ...base,
         tone: "cost",

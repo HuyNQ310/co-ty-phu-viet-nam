@@ -13,13 +13,13 @@ export type Vec3 = readonly [number, number, number];
 
 export const LOT_WIDTH = 1;
 export const LOT_DEPTH = 1.55;
-export const LOTS_PER_SIDE = 7;
+export let LOTS_PER_SIDE = 7;
 /** Half the side of the whole board square. */
-export const BOARD_HALF = LOT_DEPTH + (LOTS_PER_SIDE / 2) * LOT_WIDTH;
+export let BOARD_HALF = LOT_DEPTH + (LOTS_PER_SIDE / 2) * LOT_WIDTH;
 /** Half the side of the square enclosed by the lots. */
-export const INNER_HALF = BOARD_HALF - LOT_DEPTH;
+export let INNER_HALF = BOARD_HALF - LOT_DEPTH;
 export const ROAD_WIDTH = 0.62;
-export const LAWN_HALF = INNER_HALF - ROAD_WIDTH;
+export let LAWN_HALF = INNER_HALF - ROAD_WIDTH;
 // A lot is printed in two parts, like the reference boards: the city ground
 // at the screen-top end, with its buildings and name, and the price strip at
 // the screen-bottom end.
@@ -60,8 +60,22 @@ const SIDES: readonly SideFrame[] = [
   { along: [0, 1], inward: [-1, 0], rotation: -Math.PI / 2, front: true },
 ];
 
+// The app mounts one keyed board canvas at a time. Configure it before framing.
+export let SIDE_STEPS = 8;
+// The center grows more slowly than the lawn to leave room for longer streets.
+export let TOWN_SCALE = 1;
+export let TOWN_HALF = LAWN_HALF;
+export function setBoardLength(length: number) {
+  SIDE_STEPS = length / 4;
+  LOTS_PER_SIDE = SIDE_STEPS - 1;
+  INNER_HALF = (LOTS_PER_SIDE * LOT_WIDTH) / 2;
+  BOARD_HALF = INNER_HALF + LOT_DEPTH;
+  LAWN_HALF = INNER_HALF - ROAD_WIDTH;
+  TOWN_SCALE = length === 48 ? 1.31 : length === 40 ? 1.14 : 1;
+  TOWN_HALF = LAWN_HALF / TOWN_SCALE;
+}
 export function tileSide(index: number): 0 | 1 | 2 | 3 {
-  return (Math.floor(index / 8) % 4) as 0 | 1 | 2 | 3;
+  return (Math.floor(index / SIDE_STEPS) % 4) as 0 | 1 | 2 | 3;
 }
 
 export function sideFrame(side: number): SideFrame {
@@ -69,7 +83,7 @@ export function sideFrame(side: number): SideFrame {
 }
 
 export function isCorner(index: number) {
-  return index % 8 === 0;
+  return index % SIDE_STEPS === 0;
 }
 
 /** [extent along play, extent toward the center] of a tile. */
@@ -85,11 +99,11 @@ function fromSide(side: number, u: number, v: number): Vec2 {
 }
 
 export function tileCenter(index: number): Vec2 {
-  const step = index % 8;
+  const step = index % SIDE_STEPS;
   const outward = BOARD_HALF - LOT_DEPTH / 2;
   return fromSide(
     tileSide(index),
-    step === 0 ? -outward : (step - 4) * LOT_WIDTH,
+    step === 0 ? -outward : (step - SIDE_STEPS / 2) * LOT_WIDTH,
     outward,
   );
 }
@@ -175,8 +189,11 @@ const PAWN_SLOTS: readonly Vec2[] = [
  */
 export function pawnSpot(seat: Seat, index: number): Vec2 {
   const side = tileSide(index);
-  const step = index % 8;
-  const [slotAlong, slotAcross] = PAWN_SLOTS[seat];
+  const step = index % SIDE_STEPS;
+  const [slotAlong, slotAcross] =
+    SIDE_STEPS === 8
+      ? PAWN_SLOTS[seat]
+      : [((seat % 4) - 1.5) * 1.22, seat < 4 ? -0.9 : 0.9];
   if (isCorner(index)) {
     // The inner quarter of a corner square stays free of its landmark.
     const reach = INNER_HALF + LOT_DEPTH / 4;
@@ -185,11 +202,11 @@ export function pawnSpot(seat: Seat, index: number): Vec2 {
   // The lots beside a corner share the road's corner square. Their pawns step
   // away from it, and slots mirror around each corner, so the only slots that
   // come close there always belong to the same seat.
-  const towardCorner = step < 4 ? -1 : 1;
-  const clearance = step === 1 || step === 7 ? 0.22 : 0;
+  const towardCorner = step < SIDE_STEPS / 2 ? -1 : 1;
+  const clearance = step === 1 || step === SIDE_STEPS - 1 ? 0.22 : 0;
   return fromSide(
     side,
-    (step - 4) * LOT_WIDTH -
+    (step - SIDE_STEPS / 2) * LOT_WIDTH -
       towardCorner * clearance +
       towardCorner * slotAlong * 0.17,
     INNER_HALF - ROAD_WIDTH / 2 + slotAcross * 0.155,
@@ -201,7 +218,6 @@ export function pawnSpot(seat: Seat, index: number): Vec2 {
  * pawn turns a corner: on the road's corner square, a pawn's width inside its
  * outer edge, clear of the pawns standing on the lots beside it.
  */
-const CORNER_TURN = INNER_HALF - 0.2;
 
 /**
  * Where a walking pawn touches down on a tile it only passes. A corner is
@@ -210,7 +226,7 @@ const CORNER_TURN = INNER_HALF - 0.2;
  */
 export function passingSpot(seat: Seat, index: number): Vec2 {
   if (!isCorner(index)) return pawnSpot(seat, index);
-  return fromSide(tileSide(index), -CORNER_TURN, CORNER_TURN);
+  return fromSide(tileSide(index), -(INNER_HALF - 0.2), INNER_HALF - 0.2);
 }
 
 /** Each seat keeps its reserve beside the board edge nearest its corner HUD. */
@@ -219,8 +235,12 @@ export function reserveAnchor(seat: Seat): {
   rotation: number;
 } {
   return {
-    position: fromSide(seat, 0, BOARD_HALF + 1.2),
-    rotation: SIDES[seat].rotation,
+    position: fromSide(
+      seat % 4,
+      SIDE_STEPS === 8 ? 0 : seat < 4 ? -1.12 : 1.12,
+      BOARD_HALF + 1.2,
+    ),
+    rotation: SIDES[seat % 4].rotation,
   };
 }
 

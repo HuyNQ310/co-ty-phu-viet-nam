@@ -22,16 +22,21 @@ import { PROTOCOL_VERSION } from "../../shared/protocol/index.js";
 import { DEBUG_PING_RESPONSE } from "../../shared/protocol/room-diagnostics.js";
 import { director } from "../director/director.js";
 import { translate } from "../i18n.js";
+import { syncColors } from "../ui/board-display.js";
 import { RoomDebugController } from "./room-debug.js";
 import { parseRoomResponse, RoomCredentialsSchema } from "./room-response.js";
 import { parseServerMessage } from "./server-message.js";
 
-const STORAGE_KEY = "polytour-room-v1";
+function storageKey() {
+  return new URLSearchParams(location.search).has("watch")
+    ? "polytour-viewer-v1"
+    : "polytour-room-v1";
+}
 export type Connection = "connecting" | "online" | "reconnecting" | "offline";
 
 export function readCredentials(): RoomCredentials | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey());
     if (!raw) return null;
     const value = RoomCredentialsSchema.safeParse(JSON.parse(raw) as unknown);
     return value.success ? value.data : null;
@@ -40,20 +45,26 @@ export function readCredentials(): RoomCredentials | null {
   }
 }
 export function forgetCredentials() {
-  sessionStorage.removeItem(STORAGE_KEY);
+  sessionStorage.removeItem(storageKey());
 }
 export async function enterRoom(
   name: string,
   config?: RoomConfig,
   code?: string,
   bots = 0,
+  watch = false,
+  looks?: number[],
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
     response = await fetch(code ? `/api/rooms/${code}/join` : "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(code ? { name } : { name, config, bots }),
+      body: JSON.stringify(
+        code
+          ? { name, ...(watch ? { watch } : {}) }
+          : { name, config, bots, looks },
+      ),
     });
   } catch {
     throw new Error(
@@ -65,7 +76,7 @@ export async function enterRoom(
     );
   }
   const body = await parseRoomResponse(response);
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(body));
+  sessionStorage.setItem(storageKey(), JSON.stringify(body));
   return body;
 }
 
@@ -150,6 +161,7 @@ export function useRoom(credentials: RoomCredentials | null) {
       debugController.setConnection(value);
     }
     if (!credentials) {
+      syncColors([]);
       setLobby(null);
       setYou(null);
       debugController.setSocket(null);
@@ -245,6 +257,7 @@ export function useRoom(credentials: RoomCredentials | null) {
             updateConnection("online");
             setError(null);
             sequence.current = message.seq;
+            syncColors(message.lobby.seats);
             setLobby(message.lobby);
             // A waiting member can be welcomed again into a seat, and the
             // leader's return to the lobby welcomes everyone without a game.
@@ -280,6 +293,7 @@ export function useRoom(credentials: RoomCredentials | null) {
               setRandomness(null);
             break;
           case "lobby":
+            syncColors(message.lobby.seats);
             setLobby(message.lobby);
             break;
           case "randomness":
@@ -647,6 +661,8 @@ export function useRoom(credentials: RoomCredentials | null) {
         action,
         ...(seat === undefined ? {} : { seat }),
       }),
+    character: (seat: Seat, value: number, color: number, skill: number) =>
+      lobbyOp({ type: "character", seat, value, color, skill }),
     start: (fillBots = true) => lobbyOp({ type: "start", fillBots }),
     settings: (config: RoomConfig) => lobbyOp({ type: "settings", config }),
     addBot: (seat: Seat) => lobbyOp({ type: "add-bot", seat }),

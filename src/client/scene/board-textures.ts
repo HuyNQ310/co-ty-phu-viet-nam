@@ -3,16 +3,17 @@ import { type BoardRule, ECONOMY, getBoard } from "../../shared/board/index.js";
 import type { KeepCard, Seat } from "../../shared/engine/index.js";
 import type { Locale } from "../i18n.js";
 import { PLAYER_COLORS, tileColor, tileName } from "../ui/board-display.js";
+import type { Season, Sky } from "../weather.js";
 import {
   BUILDING_BAND,
   INNER_HALF,
-  LAWN_HALF,
   LOT_DEPTH,
   LOT_WIDTH,
   PRICE_BAND,
   ROAD_WIDTH,
   START_BANK_PRINT,
   screenTop,
+  TOWN_HALF,
 } from "./board-layout.js";
 import {
   AVENUE_HALF_WIDTH,
@@ -25,9 +26,9 @@ import {
   lawnPoint,
   PLAZA_RADIUS,
   PLOT_DEPTH,
-  PLOT_INSET,
   PLOT_WIDTH,
   POND,
+  plotInset,
   RING_HALF_WIDTH,
   RING_RADIUS,
   TURNING_CIRCLE,
@@ -1042,17 +1043,52 @@ export function cornerTexture(
  * mown park, a paved plaza for the dice, the roundabout and its avenues, and
  * one street of plots per side, each edged in its city's country color.
  */
-export function lawnTexture(boardRule: BoardRule = "country", vietnam = false) {
+export function lawnTexture(
+  boardRule: BoardRule = "country",
+  vietnam = false,
+  season: Season = "spring",
+) {
   const plots = townPlots(boardRule);
-  const size = 1536;
-  const unit = size / (LAWN_HALF * 2);
+  const size = 1024;
+  const unit = size / (TOWN_HALF * 2);
   return canvasTexture(size, size, (context) => {
-    context.fillStyle = "#9fcb59";
+    const grass = {
+      spring: ["#a4d880", "#afe188"],
+      summer: ["#75c967", "#82d471"],
+      autumn: ["#e7ad59", "#f4bd69"],
+      winter: ["#d8eef9", "#edf9ff"],
+    }[season];
+    context.fillStyle = grass[0];
     context.fillRect(0, 0, size, size);
     const stripes = 12;
     for (let stripe = 0; stripe < stripes; stripe += 2) {
-      context.fillStyle = "#a9d264";
+      context.fillStyle = grass[1];
       context.fillRect((stripe * size) / stripes, 0, size / stripes, size);
+    }
+    // Scatter blossoms, fallen leaves and snow beneath the streets.
+    if (season !== "summer") {
+      const colors =
+        season === "spring"
+          ? ["#ffe5ef", "#ff9abb"]
+          : season === "autumn"
+            ? ["#b94b1e", "#fff095"]
+            : ["#ffffff", "#abcfe4"];
+      for (let i = 0; i < 340; i++) {
+        const x = ((i * 0.75487766) % 1) * size,
+          y = ((i * 0.56984029) % 1) * size;
+        context.fillStyle = colors[i % 2];
+        context.beginPath();
+        context.ellipse(
+          x,
+          y,
+          3 + (i % 5),
+          2 + (i % 3),
+          i * 2.31,
+          0,
+          Math.PI * 2,
+        );
+        context.fill();
+      }
     }
     // Canvas x is world x and canvas y is world z, both in board units.
     context.setTransform(unit, 0, 0, unit, size / 2, size / 2);
@@ -1088,13 +1124,25 @@ export function lawnTexture(boardRule: BoardRule = "country", vietnam = false) {
       // A seven-property street has a middle plot instead of a footpath gap.
       if (plots.filter((plot) => plot.side === side).length % 2 !== 0) continue;
       const [ax, az] = lawnPoint(side, 0, 0);
-      const [bx, bz] = lawnPoint(side, 0, LAWN_HALF - RING_RADIUS);
+      const [bx, bz] = lawnPoint(side, 0, TOWN_HALF - RING_RADIUS);
       context.strokeStyle = "#eee6d4";
       context.lineWidth = 0.09;
       context.beginPath();
       context.moveTo(ax, az);
       context.lineTo(bx, bz);
       context.stroke();
+    }
+    if (TOWN_HALF > 3) {
+      // Connect each boulevard to the park at the corner of the lawn.
+      for (let corner = 0; corner < 4; corner++) {
+        avenue(
+          corner,
+          TURNING_CIRCLE,
+          TOWN_HALF * Math.SQRT2,
+          0.065,
+          "#eee6d4",
+        );
+      }
     }
     // Avenues with pale sidewalks and a dashed center line.
     for (let corner = 0; corner < 4; corner++) {
@@ -1166,9 +1214,14 @@ export function lawnTexture(boardRule: BoardRule = "country", vietnam = false) {
       context.roundRect(x - halfX, z - halfZ, halfX * 2, halfZ * 2, radius);
     };
     for (let side = 0; side < 4; side++) {
-      const [x, z] = lawnPoint(side, 0, PLOT_INSET);
+      const [x, z] = lawnPoint(side, 0, plotInset());
       const alongX = side % 2 === 0;
-      const halfAlong = 1.38;
+      const halfAlong = Math.max(
+        1.38,
+        ...plots
+          .filter((p) => p.side === side)
+          .map((p) => Math.abs(p.position[alongX ? 0 : 1]) + 0.24),
+      );
       const halfDepth = PLOT_DEPTH / 2 + 0.07;
       rounded(
         x,
@@ -1243,13 +1296,133 @@ export function lawnTexture(boardRule: BoardRule = "country", vietnam = false) {
 }
 
 /** Asphalt ring with curbs and a dashed center line; the lawn covers its middle. */
-export function roadTexture() {
+// Keep all deposits on the margins of the printed lot, away from names and rents.
+export function weatherEdges(
+  texture: THREE.CanvasTexture,
+  season: Season,
+  sky: Sky,
+  seed: number,
+) {
+  const canvas = texture.image as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return texture;
+  const wet = sky === "rain" || sky === "storm";
+  const snow = season === "winter";
+  const width = canvas.width,
+    height = canvas.height;
+  ctx.save();
+  ctx.resetTransform();
+  if ((wet && !snow) || sky === "cloudy") {
+    ctx.fillStyle = wet ? "#336ea421" : "#7194b214";
+    ctx.fillRect(0, 0, width, height);
+  }
+  for (let edge = 0; edge < 4; edge++) {
+    const len = edge % 2 ? height : width;
+    if (snow) {
+      ctx.fillStyle = "#eefaffec";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let j = 0; j <= 36; j++) {
+        const depth =
+          0.035 +
+          0.014 * Math.sin(seed + edge * 5 + j * 0.7) +
+          0.007 * Math.sin(j * 2.6);
+        ctx.lineTo((j * len) / 36, width * depth);
+      }
+      ctx.lineTo(len, 0);
+      ctx.fill();
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const a = i + seed * 7 + edge * 11;
+        const x = ((a * 0.618034) % 1) * len,
+          y = width * (0.018 + ((a * 0.37) % 1) * 0.035);
+        ctx.fillStyle = wet
+          ? "#e4f8ffcd"
+          : season === "spring"
+            ? "#f572a478"
+            : season === "autumn"
+              ? "#da671a95"
+              : "#fff2aeab";
+        ctx.beginPath();
+        ctx.ellipse(
+          x,
+          y,
+          width * (wet ? 0.029 : 0.016),
+          width * 0.007,
+          wet ? 0 : a,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+    ctx.translate(len, 0);
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.restore();
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function roadTexture(season: Season = "spring", sky: Sky = "clear") {
   const size = 1024;
   const unit = size / (INNER_HALF * 2);
   const road = ROAD_WIDTH * unit;
   return canvasTexture(size, size, (context) => {
-    context.fillStyle = ASPHALT;
+    const snowy = season === "winter";
+    const wet = !snowy && (sky === "rain" || sky === "storm");
+    context.fillStyle = snowy ? "#8eaabc" : wet ? "#48647a" : ASPHALT;
     context.fillRect(0, 0, size, size);
+    for (let side = 0; side < 4; side++) {
+      if (snowy) {
+        for (const y of [0, road]) {
+          context.fillStyle = "#eefaff";
+          context.fillRect(0, y - road * 0.13, size, road * 0.26);
+          for (let i = 0; i < 100; i++) {
+            context.beginPath();
+            context.ellipse(
+              (i * size) / 98,
+              y,
+              16,
+              road * (0.13 + 0.08 * Math.sin(i * 1.7 + side)),
+              0,
+              0,
+              Math.PI * 2,
+            );
+            context.fill();
+          }
+        }
+        context.fillStyle = "#ecfaff77";
+        for (const offset of [0.26, 0.72])
+          context.fillRect(0, road * offset, size, road * 0.04);
+      } else {
+        for (let i = 0; i < 65; i++) {
+          const a = i + side * 31;
+          const x = ((a * 0.618034) % 1) * size,
+            y = road * (0.1 + 0.8 * ((a * 0.347) % 1));
+          context.fillStyle = wet
+            ? "#b6e6ff78"
+            : season === "spring"
+              ? "#ffc9dc"
+              : season === "autumn"
+                ? "#ffaf41"
+                : "#fff6c437";
+          context.beginPath();
+          context.ellipse(
+            x,
+            y,
+            wet ? 14 : 4,
+            wet ? 2.2 : 2,
+            wet ? 0 : a,
+            0,
+            Math.PI * 2,
+          );
+          context.fill();
+        }
+      }
+      context.translate(size, 0);
+      context.rotate(Math.PI / 2);
+    }
     context.strokeStyle = ROAD_PAINT;
     context.lineWidth = 4;
     context.setLineDash([22, 18]);

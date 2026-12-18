@@ -1,6 +1,24 @@
 import type { BuildLevel, BuildLevelConfig, EconomyRule } from "./types.js";
 
 /** Values shared by every frozen rule set. */
+export const CARD_BONUS = {
+  fixed: 40000,
+  landBase: 28000,
+  land: 3000,
+  lapBase: 30000,
+  lap: 4000,
+  cityBase: 30000,
+  city: 4000,
+  cap: 48000,
+};
+// Legacy matches used character-based bonuses.
+export const SKILL_BONUS = {
+  traveller: 40000,
+  cat: 10000,
+  rabbit: 20000,
+  bear: 15000,
+  cap: 80000,
+};
 export const ECONOMY = {
   startingCash: 2_000_000,
   startSalary: 400_000,

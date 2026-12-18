@@ -8,6 +8,7 @@ export {
   isCityTile,
   isResortTile,
   LEGACY_BOARD,
+  originalTile,
 } from "./board.js";
 export {
   CITY_ECONOMY,

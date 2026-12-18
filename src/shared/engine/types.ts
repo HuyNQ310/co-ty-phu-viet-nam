@@ -6,8 +6,10 @@ import type {
   WorldTourRule,
 } from "../board/types.js";
 
-export type Seat = 0 | 1 | 2 | 3;
+export type Seat = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type SeatInfo = {
+  readonly skill?: number;
+  readonly character?: number;
   readonly playerId: string;
   readonly name: string;
   readonly control: "human" | "bot";
@@ -20,6 +22,7 @@ export type SeatInfo = {
   readonly seat?: Seat;
 };
 export type GameConfig = {
+  readonly roundPowerCut?: boolean;
   readonly marketEvents?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
@@ -159,6 +162,8 @@ export type TargetCard =
   | "Gift";
 export type PlayerState = {
   readonly account?: BankAccount | null;
+  readonly skill?: number;
+  readonly character?: number;
   readonly playerId: string;
   readonly name: string;
   readonly control: "human" | "bot";
@@ -180,6 +185,7 @@ export type PropertyState = {
   readonly owner: Seat | null;
   readonly level: BuildLevel;
   /** Power Cut: no rent until the owner's lap count reaches this value. */
+  readonly powerCutUntilRound?: number;
   readonly powerCutUntilLap?: number;
   /** Shield: absorbs the next attack card aimed at this property. */
   readonly shielded?: true;
@@ -366,6 +372,7 @@ export type PlayerMovedEvent = {
 };
 export type SalaryPaidEvent = {
   readonly type: "SalaryPaid";
+  readonly bonus?: number;
   readonly seat: Seat;
   readonly amount: number;
   /** Legacy absolute balance retained for wire compatibility; the reducer credits amount. */
@@ -525,6 +532,7 @@ export type GameEvent =
       readonly type: "PowerCut";
       readonly seat: Seat;
       readonly tile: number;
+      readonly untilRound?: number;
       readonly untilLap: number;
     }
   | {

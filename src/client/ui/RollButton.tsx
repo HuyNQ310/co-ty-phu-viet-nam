@@ -57,7 +57,16 @@ export default function RollButton({
     "Giữ để tăng lực",
   );
   return (
-    <div className="roll-control">
+    <div
+      className="roll-control"
+      data-charged={power === 100}
+      style={
+        {
+          "--roll-scale":
+            power === null ? undefined : `scale(${1 + power / 1000})`,
+        } as React.CSSProperties
+      }
+    >
       <ActionButton
         type="button"
         className="button primary roll-button"

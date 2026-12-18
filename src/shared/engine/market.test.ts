@@ -17,6 +17,7 @@ import {
   MARKET_CARDS,
   netWorth,
   propertyRent,
+  skillBonus,
   toPublic,
   WORLD_EVENTS,
 } from "./index.js";
@@ -67,6 +68,81 @@ function position(state: GameState, value: number): GameState {
 const roll = { type: "Roll" } as const;
 const pass = { type: "Decline" } as const;
 describe("market rules", () => {
+  it("pays independent skill cards with capped growth", () => {
+    const state = game();
+    const player = state.players[0];
+    for (const character of [0, 1, 2, 3]) {
+      expect(
+        [0, 1, 2, 3].map((skill) =>
+          skillBonus(state, { ...player, character, skill }),
+        ),
+      ).toEqual([40000, 28000, 34000, 30000]);
+    }
+    const properties = state.properties.map((p) => ({
+      ...p,
+      level: 1 as const,
+    }));
+    for (const skill of [1, 2, 3])
+      expect(
+        skillBonus(
+          { ...state, properties },
+          {
+            ...player,
+            skill,
+            laps: 10,
+            properties: properties.map((p) => p.tile),
+          },
+        ),
+      ).toBe(48000);
+  });
+  it.each(["six", "eight"] as const)(
+    "handles extended movement, rent and duplicate skills on %s",
+    (boardRule) => {
+      const capacity = boardRule === "six" ? 6 : 8;
+      const start = createGame(
+        { ...DEFAULT_GAME_CONFIG, boardRule, roundPowerCut: true },
+        Array.from({ length: capacity }, (_, i) => ({
+          name: `P${i}`,
+          playerId: `p${i}`,
+          control: "human" as const,
+          character: 4,
+        })),
+        7,
+        { now: 0 },
+      ).state;
+      const size = 16 + capacity * 4;
+      const board = getBoard(start.config);
+      expect(board.length).toBe(size);
+      expect(board[size / 4].kind).toBe("island");
+      expect(board[size / 2].kind).toBe("championship");
+      expect(board[(3 * size) / 4].kind).toBe("world-tour");
+      for (const p of start.properties)
+        expect(propertyRent(start, p.tile)).toBeGreaterThanOrEqual(0);
+      const next = act(position(start, size - 2), roll);
+      expect(getPlayer(next, start.activeSeat)).toMatchObject({
+        position: 1,
+        laps: 1,
+        cash: start.config.startingCash + start.config.startSalary + 40000,
+      });
+      const cut = {
+        ...start,
+        championshipHost: { tile: 1, multiplier: 2 },
+        properties: start.properties.map((p) =>
+          p.tile === 1
+            ? {
+                ...p,
+                owner: start.activeSeat,
+                powerCutUntilRound: 4,
+                powerCutUntilLap: 3,
+              }
+            : p,
+        ),
+      };
+      expect(propertyRent({ ...cut, round: 3 }, 1)).toBe(0);
+      expect(propertyRent({ ...cut, round: 4 }, 1)).toBeGreaterThan(0);
+    },
+  );
+
   it("keeps the old deck and normal turn for older rooms", () => {
     const old = game(false);
     expect(old.deck).toHaveLength(36);

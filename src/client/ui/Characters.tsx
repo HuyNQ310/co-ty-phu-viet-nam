@@ -20,6 +20,9 @@ try {
       styles = parsed;
   } else if (old && /^[0-3]{4}$/.test(old)) styles = old.split("").map(Number);
 } catch {}
+export function initialLooks() {
+  return styles.slice();
+}
 const listeners = new Set<() => void>();
 function subscribe(fn: () => void) {
   listeners.add(fn);
@@ -27,12 +30,13 @@ function subscribe(fn: () => void) {
     listeners.delete(fn);
   };
 }
-export function useCharacter(seat: Seat) {
-  const value = useSyncExternalStore(
+export function useCharacter(seat: Seat, synced?: number) {
+  const local = useSyncExternalStore(
     subscribe,
-    () => styles[seat],
+    () => styles[seat] ?? seat,
     () => 0,
   );
+  const value = synced ?? local;
   return {
     kind: value % 4,
     hat: Math.floor(value / 4) % 4,
@@ -43,6 +47,7 @@ export function useCharacter(seat: Seat) {
 export const skin = ["#ffd199", "#ffa649", "#fffbf0", "#ba7546"];
 export function Portrait({
   seat,
+  previewColor,
   kind,
   hat,
   mood,
@@ -51,8 +56,9 @@ export function Portrait({
   kind: number;
   hat: number;
   mood: number;
+  previewColor?: string;
 }) {
-  const c = PLAYER_COLORS[seat],
+  const c = previewColor ?? PLAYER_COLORS[seat],
     fur = skin[kind];
   return (
     <svg aria-hidden="true" viewBox="0 0 100 104" width="100%" height="100%">

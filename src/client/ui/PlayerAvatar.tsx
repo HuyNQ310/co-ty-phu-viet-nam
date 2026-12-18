@@ -13,13 +13,17 @@ export type AvatarAppearance =
 export default function PlayerAvatar({
   seat,
   appearance,
+  look,
+  previewColor,
 }: {
+  previewColor?: string;
   seat: Seat;
+  look?: number;
   /** Future avatar selections can supply a portrait to this shared renderer. */
   appearance?: AvatarAppearance;
 }) {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
-  const character = useCharacter(seat);
+  const character = useCharacter(seat, look);
   const portrait = appearance?.kind === "portrait" ? appearance.src : null;
   const showPortrait = Boolean(portrait && portrait !== failedPortrait);
   return (
@@ -27,7 +31,11 @@ export default function PlayerAvatar({
       className="player-avatar"
       data-avatar-kind={showPortrait ? "portrait" : "pawn"}
       aria-hidden="true"
-      style={{ "--player-color": PLAYER_COLORS[seat] } as CSSProperties}
+      style={
+        {
+          "--player-color": previewColor ?? PLAYER_COLORS[seat],
+        } as CSSProperties
+      }
     >
       {showPortrait && portrait ? (
         <img
@@ -37,7 +45,7 @@ export default function PlayerAvatar({
           onError={() => setFailedPortrait(portrait)}
         />
       ) : (
-        <Portrait seat={seat} {...character} />
+        <Portrait previewColor={previewColor} seat={seat} {...character} />
       )}
     </div>
   );

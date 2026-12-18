@@ -578,3 +578,7 @@ is billed for active wall-clock time handling messages and alarms, not the whole
 minutes. Static assets are free. Check current pricing at
 https://developers.cloudflare.com/durable-objects/platform/pricing/ before launch and
 run a load test (`tools/sim` can drive fake clients) to measure real cost per match.
+
+## Extended rooms
+
+Rules version 16 freezes capacity at creation. Four, six and eight seats select the country, six and eight layouts. Character selections are copied from lobby metadata to players at start. Older saves keep lap-only outages and no character bonus.

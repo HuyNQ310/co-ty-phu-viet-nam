@@ -103,13 +103,18 @@ export default function StartOrderMoment() {
   const starter = state.players.find(
     (player) => player.seat === state.activeSeat,
   );
-  const angle = POINTER_ANGLES[state.activeSeat];
+  const large = state.players.some((p) => p.seat > 3);
+  const wheel = large ? state.players.map((p) => p.seat) : [2, 3, 0, 1];
+  const step = 360 / wheel.length;
+  const angle = large
+    ? (wheel.indexOf(state.activeSeat) + 0.5) * step
+    : POINTER_ANGLES[state.activeSeat % 4];
   const order = state.startingTurnOrder
     .map((seat) => state.players.find((player) => player.seat === seat))
     .filter((player) => player !== undefined);
-  const sectors = [2, 3, 0, 1].map(
+  const sectors = wheel.map(
     (seat, index) =>
-      `${state.players.some((player) => player.seat === seat) ? PLAYER_COLORS[seat] : "#dce3df"} ${index * 90}deg ${(index + 1) * 90}deg`,
+      `${state.players.some((player) => player.seat === seat) ? PLAYER_COLORS[seat] : "#dce3df"} ${index * step}deg ${(index + 1) * step}deg`,
   );
 
   return createPortal(
@@ -150,26 +155,27 @@ export default function StartOrderMoment() {
             />
             <span className="start-order-hub" />
           </div>
-          {CORNERS.map((seat) => {
-            const player = state.players.find((entry) => entry.seat === seat);
-            if (!player) return null;
-            return (
-              <div
-                key={seat}
-                className="start-order-player"
-                data-seat={seat}
-                data-first={settled && seat === state.activeSeat}
-                style={
-                  { "--starter-color": PLAYER_COLORS[seat] } as CSSProperties
-                }
-              >
-                <span className="start-order-number" aria-hidden="true">
-                  {settled ? state.startingTurnOrder.indexOf(seat) + 1 : null}
-                </span>
-                <strong title={player.name}>{player.name}</strong>
-              </div>
-            );
-          })}
+          {!large &&
+            CORNERS.map((seat) => {
+              const player = state.players.find((entry) => entry.seat === seat);
+              if (!player) return null;
+              return (
+                <div
+                  key={seat}
+                  className="start-order-player"
+                  data-seat={seat}
+                  data-first={settled && seat === state.activeSeat}
+                  style={
+                    { "--starter-color": PLAYER_COLORS[seat] } as CSSProperties
+                  }
+                >
+                  <span className="start-order-number" aria-hidden="true">
+                    {settled ? state.startingTurnOrder.indexOf(seat) + 1 : null}
+                  </span>
+                  <strong title={player.name}>{player.name}</strong>
+                </div>
+              );
+            })}
         </div>
         <p className="start-order-result" role="status" aria-live="polite">
           {settled

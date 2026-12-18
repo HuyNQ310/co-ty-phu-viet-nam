@@ -12,12 +12,12 @@ support is optional. It runs entirely on Cloudflare: a Worker serves the SPA and
 one Durable Object per match runs the authoritative game. The visual bar is high:
 a stylized 3D board with juicy, choreographed animations.
 
-> **Status: first playable prototype.** Shared rules, 2–4 player private rooms
+> **Status: first playable prototype.** Shared rules, 2-8 player private rooms
 > with a transferable leader, a waiting room and players sharing one screen,
 > server bots, persistence/reconnection, a Three.js board, and immediate server
 > Web Crypto dice exist. Drand remains for saved-room compatibility only in the UI.
 > The default is 2 M cash, 400 k salary, 3 festivals, line/triple wins (four-beach win optional, off) and
-> 120 minutes. New rooms (rules version 15) use the reference economy: its rent
+> 120 minutes. New rooms (rules version 16) use the reference economy: its rent
 > grid laid side by side on the board, additive rent modifiers up to ×10, a paid
 > championship, a retained island Escape card, a reworked 36-card Chance deck (half bad
 > cards), Hotels that cannot be bought out and no Landmark. Festivals are
@@ -34,7 +34,8 @@ a stylized 3D board with juicy, choreographed animations.
 > the fixed clockwise seat order; rooms through version 10 keep their shuffled
 > order. From version 13, landing exactly on Start pays 150% of the salary;
 > rooms through version 12 keep their flat salary.
-> Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
+> Version 16 adds 40/48-tile boards for 6/8 seats, shared character bonuses and a three-round limit on outages. Existing matches retain their board and rules.
+Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
 > a board event every 3 to 5 completed rounds. Earlier rooms omit these features.
 > From version 14 a forced sale stays open once the debt is settled, so the seller
 > may keep selling and ends the phase by declining; rooms through version 13
@@ -122,7 +123,7 @@ pnpm test:version  # focused changelog/release-tooling tests
 pnpm check:fragments # normal PRs: validate changelog.d/; --base <git-ref> checks committed PR notes
 pnpm release:prepare # release only: fold changelog.d/ fragments into CHANGELOG.md and bump the version
 pnpm version:bump patch # release only: low-level manual bump; normally use release:prepare
-pnpm sim -- --games 1000 # deterministic bot simulations (--players 2|3|4, default 4;
+pnpm sim -- --games 1000 # deterministic bot simulations (--players 2-8, default 4;
                     # --rules reference|prototype, default reference; --rounds N, default 20)
 pnpm check:drand    # live future-round verification; local proof evidence
 pnpm verify:dice path/to/proof.json # independent beacon/dice verification
@@ -272,7 +273,7 @@ every branch, PR head, commit message, PR body, and review or issue comment.
   `switch` with a `never` check.
 - Money is integer units (no floats). Economy coefficients are integer percentages
   evaluated with integer math (`1.4 * 90` is `125.99999999999999` in JS); fractions
-  of money round up for charges and down for payouts. Tile indices are `0..31`.
+  of money round up for charges and down for payouts. Tile indices run from zero to board length minus one.
 - Use ASCII hyphen-minus (`-`) for minus signs, ranges and dashes in UI text and
   formatting, including SVG text and code comments: write `- 100 k`, `1-6` and
   `2-4 players`. Never use Unicode minus (U+2212), en dash (U+2013) or em dash

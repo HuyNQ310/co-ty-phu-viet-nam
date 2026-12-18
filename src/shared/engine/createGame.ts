@@ -1,4 +1,5 @@
 import { BOT_POLICY } from "../board/bot-policy.js";
+import { CARD_BONUS, SKILL_BONUS } from "../board/economy.js";
 import type {
   BoardRule,
   BuildLevel,
@@ -9,7 +10,6 @@ import type {
   WorldTourRule,
 } from "../board/index.js";
 import {
-  BOARD_SIZE,
   BOT_TIMING,
   CHANCE_AMOUNTS,
   CHANCE_DECK_COPIES,
@@ -165,12 +165,59 @@ export function getProperty(
 ): PropertyState | undefined {
   return state.properties.find((property) => property.tile === tile);
 }
-/** A Power Cut lasts until the owner has passed Start enough times. */
+
+export function skillBonus(state: PublicState, player: PlayerState) {
+  if (!state.config.startSalary) return 0;
+  if (player.skill !== undefined) {
+    const b = CARD_BONUS;
+    switch (player.skill) {
+      case 0:
+        return b.fixed;
+      case 1:
+        return Math.min(b.cap, b.landBase + b.land * player.properties.length);
+      case 2:
+        return Math.min(b.cap, b.lapBase + b.lap * (player.laps + 1));
+      case 3:
+        return Math.min(
+          b.cap,
+          b.cityBase +
+            b.city *
+              player.properties.filter(
+                (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
+              ).length,
+        );
+      default:
+        return 0;
+    }
+  }
+  // Preserve the original payout for games saved before skill cards.
+  if (player.character === undefined) return 0;
+  const { traveller, cat, rabbit, bear, cap } = SKILL_BONUS;
+  switch (player.character % 4) {
+    case 0:
+      return traveller;
+    case 1:
+      return Math.min(cap, cat * player.properties.length);
+    case 2:
+      return Math.min(cap, rabbit * (player.laps + 1));
+    default:
+      return Math.min(
+        cap,
+        bear *
+          player.properties.filter(
+            (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
+          ).length,
+      );
+  }
+}
+
 export function powerCutActive(
   state: PublicState,
   property: PropertyState,
 ): boolean {
   return (
+    (property.powerCutUntilRound === undefined ||
+      state.round < property.powerCutUntilRound) &&
     property.powerCutUntilLap !== undefined &&
     property.owner !== null &&
     getPlayer(state, property.owner).laps < property.powerCutUntilLap
@@ -541,8 +588,9 @@ export function worldTourTargets(state: PublicState, seat: Seat): number[] {
   return free.length > 0 ? free : owned(seat);
 }
 /** Tiles from one space to another going clockwise; the same space is a lap. */
-function clockwiseSteps(from: number, to: number): number {
-  return (to - from + BOARD_SIZE) % BOARD_SIZE || BOARD_SIZE;
+function clockwiseSteps(state: PublicState, from: number, to: number): number {
+  const size = getBoard(state.config).length;
+  return (to - from + size) % size || size;
 }
 /** The Start salary a flight to this tile collects on its clockwise route. */
 export function travelSalary(
@@ -551,8 +599,9 @@ export function travelSalary(
   tile: number,
 ): number {
   const position = getPlayer(state, seat).position;
-  return position + clockwiseSteps(position, tile) >= BOARD_SIZE
-    ? state.config.startSalary
+  return position + clockwiseSteps(state, position, tile) >=
+    getBoard(state.config).length
+    ? state.config.startSalary + skillBonus(state, getPlayer(state, seat))
     : 0;
 }
 export function actionCost(state: PublicState, action: Action): number {
@@ -1073,19 +1122,19 @@ function resolver(
         break;
       }
       case "concert": {
-        const owned = cities.filter(
-          (city) =>
-            propertyOwner(state, city.index) !== null &&
-            state.championshipHost?.tile !== city.index,
+        const available = cities.filter((city) => {
+          const lot = getProperty(state, city.index);
+          return (
+            state.championshipHost?.tile !== city.index &&
+            (!state.config.roundPowerCut || !lot || !powerCutActive(state, lot))
+          );
+        });
+        const owned = available.filter(
+          (city) => propertyOwner(state, city.index) !== null,
         );
         tiles = [
-          pick(
-            owned.length
-              ? owned
-              : cities.filter(
-                  (city) => city.index !== state.championshipHost?.tile,
-                ),
-          ).index,
+          pick(owned.length ? owned : available.length ? available : cities)
+            .index,
         ];
         break;
       }
@@ -1173,8 +1222,9 @@ function resolver(
   const move = (seat: Seat, steps: number) => {
     const player = getPlayer(state, seat);
     const absolute = player.position + steps;
-    const crossings = steps > 0 ? Math.floor(absolute / BOARD_SIZE) : 0;
-    const position = ((absolute % BOARD_SIZE) + BOARD_SIZE) % BOARD_SIZE;
+    const size = getBoard(state.config).length;
+    const crossings = steps > 0 ? Math.floor(absolute / size) : 0;
+    const position = ((absolute % size) + size) % size;
     emit({
       type: "PlayerMoved",
       seat,
@@ -1188,11 +1238,14 @@ function resolver(
       // rate; any earlier crossing on the same move stays at the flat salary.
       const landed =
         position === 0 && (state.config.startLandingBonus ?? false);
+      const bonus = skillBonus(state, player);
       const amount =
+        bonus +
         state.config.startSalary * (crossings - (landed ? 1 : 0)) +
         (landed ? startLandingSalary(state.config.startSalary) : 0);
       emit({
         type: "SalaryPaid",
+        ...(bonus ? { bonus } : {}),
         seat,
         amount,
         cash: player.cash + amount,
@@ -1218,7 +1271,7 @@ function resolver(
     }
   };
   const moveTo = (seat: Seat, target: number) => {
-    move(seat, clockwiseSteps(getPlayer(state, seat).position, target));
+    move(seat, clockwiseSteps(state, getPlayer(state, seat).position, target));
   };
   const roll = (seat: Seat) => {
     const player = getPlayer(state, seat);
@@ -1401,8 +1454,8 @@ function resolver(
         )
         .sort(
           (a, b) =>
-            clockwiseSteps(drawer.position, a.tile) -
-            clockwiseSteps(drawer.position, b.tile),
+            clockwiseSteps(state, drawer.position, a.tile) -
+            clockwiseSteps(state, drawer.position, b.tile),
         )[0];
     switch (card) {
       case "City Auction":
@@ -1477,10 +1530,10 @@ function resolver(
         secrets({ turnEnded: true, extraRoll: false });
         break;
       case "Jet Set":
-        relocate(24);
+        relocate((getBoard(state.config).length * 3) / 4);
         break;
       case "Stadium Call":
-        relocate(16);
+        relocate(getBoard(state.config).length / 2);
         break;
       case "Windfall":
         emit({
@@ -1733,6 +1786,15 @@ function resolver(
         break;
       case "championship": {
         const targets = eligibleOwnCities(seat)
+          .filter(
+            (property) =>
+              !state.config.roundPowerCut ||
+              (!powerCutActive(state, property) &&
+                !(
+                  state.worldEvent?.kind === "concert" &&
+                  state.worldEvent.tiles.includes(property.tile)
+                )),
+          )
           .map((property) => property.tile)
           .filter((tile) => championshipCost(state, tile) <= player.cash);
         if (targets.length) open({ kind: "host", seat, targets });
@@ -1969,6 +2031,9 @@ function resolver(
               type: "PowerCut",
               seat,
               tile: action.tile,
+              ...(state.config.roundPowerCut
+                ? { untilRound: state.round + CHANCE_AMOUNTS.powerCutLaps }
+                : {}),
               untilLap:
                 getPlayer(state, property.owner).laps +
                 CHANCE_AMOUNTS.powerCutLaps,
@@ -2705,7 +2770,7 @@ function botReserve(state: PublicState, seat: Seat): number {
   let exposure = 0;
   for (let first = 1; first <= 6; first++) {
     for (let second = 1; second <= 6; second++) {
-      const tile = (position + first + second) % BOARD_SIZE;
+      const tile = (position + first + second) % getBoard(state.config).length;
       const owner = propertyOwner(state, tile);
       if (owner !== null && owner !== seat)
         exposure += propertyRent(state, tile);
@@ -2959,7 +3024,7 @@ export function createGame(
     throw new RangeError("Unsupported economy rule");
   if (
     config.boardRule !== undefined &&
-    !["country", "legacy"].includes(config.boardRule)
+    !["country", "legacy", "six", "eight"].includes(config.boardRule)
   )
     throw new RangeError("Unsupported board rule");
   if (
@@ -3008,14 +3073,17 @@ export function createGame(
     throw new RangeError("Sell-back percentage must be 50 or 100");
   const economy = ruleEconomy(config.economyRule ?? "reference");
   const board = getBoard(config.boardRule ?? "country");
+  const capacity =
+    config.boardRule === "six"
+      ? 6
+      : config.boardRule === "eight"
+        ? 8
+        : ECONOMY.maximumPlayers;
   if (!Number.isFinite(context.now))
     throw new RangeError("Game time must be finite");
-  if (
-    seats.length < ECONOMY.minimumPlayers ||
-    seats.length > ECONOMY.maximumPlayers
-  )
+  if (seats.length < ECONOMY.minimumPlayers || seats.length > capacity)
     throw new RangeError(
-      `A game requires ${ECONOMY.minimumPlayers} to ${ECONOMY.maximumPlayers} seats`,
+      `A game requires ${ECONOMY.minimumPlayers} to ${capacity} seats`,
     );
   if (new Set(seats.map((seat) => seat.playerId)).size !== seats.length)
     throw new RangeError("Every seat must have a unique player ID");
@@ -3034,15 +3102,18 @@ export function createGame(
   const tableSeats = seats.map((seat, index) => seat.seat ?? index);
   if (
     tableSeats.some(
-      (seat) =>
-        !Number.isInteger(seat) || seat < 0 || seat >= ECONOMY.maximumPlayers,
+      (seat) => !Number.isInteger(seat) || seat < 0 || seat >= capacity,
     ) ||
     new Set(tableSeats).size !== tableSeats.length
   )
-    throw new RangeError("Every player needs a unique table seat from 0 to 3");
+    throw new RangeError(
+      "Every player needs a unique table seat within board capacity",
+    );
   const players: PlayerState[] = seats
     .map((seat, index) => ({
       playerId: seat.playerId,
+      ...(seat.skill === undefined ? {} : { skill: seat.skill }),
+      ...(seat.character === undefined ? {} : { character: seat.character }),
       name: seat.name,
       control: seat.control,
       ...(seat.control === "bot"

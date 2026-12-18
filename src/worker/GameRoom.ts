@@ -84,8 +84,17 @@ type PendingDice = {
   atSeq: number;
 };
 type EventRow = { seq: number; json: string; proof: string | null };
-const BOT_NAMES = ["Iris", "Milo", "Nova", "Atlas"] as const;
-const SEATS = [0, 1, 2, 3] as const;
+const BOT_NAMES = [
+  "Iris",
+  "Milo",
+  "Nova",
+  "Atlas",
+  "An",
+  "Minh",
+  "Lan",
+  "Huy",
+] as const;
+const SEATS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 /** People who can wait at once for a place, an approval or the next game. */
 const MAX_WAITING = 6;
 /** A lobby, or a lobby the leader brought back, expires after two hours. */
@@ -102,9 +111,10 @@ const LOBBY_LIFETIME = 7_200_000;
  * 13 pays 1.5x salary for a clockwise landing exactly on Start;
  * 14 lets a seller who has settled their debt keep selling.
  * 15 adds bank contracts, auctions and an expanded chance deck.
+ * 16 adds extended boards, character bonuses and a round cap on power cuts.
  */
-const RULES_VERSION = 15;
-function frozenRules(version: number | null) {
+const RULES_VERSION = 16;
+function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
     version !== 3 &&
@@ -119,11 +129,20 @@ function frozenRules(version: number | null) {
     version !== 12 &&
     version !== 13 &&
     version !== 14 &&
-    version !== 15
+    version !== 15 &&
+    version !== 16
   )
     throw new Error("Unsupported saved rules version");
   return {
-    boardRule: version >= 5 ? ("country" as const) : ("legacy" as const),
+    ...(version >= 16 ? { roundPowerCut: true } : {}),
+    boardRule:
+      capacity === 8
+        ? ("eight" as const)
+        : capacity === 6
+          ? ("six" as const)
+          : version >= 5
+            ? ("country" as const)
+            : ("legacy" as const),
     economyRule: version >= 4 ? ("reference" as const) : ("prototype" as const),
     hotelPurchaseRule:
       version === 2 ? ("legacy-lap" as const) : ("staged-hotels" as const),
@@ -286,7 +305,10 @@ export class GameRoom extends DurableObject<Env> {
       .toArray()[0];
     if (!row && this.readMeta("room") === null) return null;
     const rulesVersion = this.readMeta<number>("rulesVersion");
-    const frozen = frozenRules(rulesVersion);
+    const frozen = frozenRules(
+      rulesVersion,
+      this.readMeta<RoomMeta>("room")?.config.capacity,
+    );
     // A deploy restarts every room mid-game, so this build has to read what the
     // previous one wrote: climb the saved shape to CURRENT_STATE_VERSION, and
     // refuse a shape no ladder reaches rather than hand the engine something it
@@ -452,8 +474,15 @@ export class GameRoom extends DurableObject<Env> {
       seats.map((entry, index) => [entry.seat, SEATS[index]]),
     );
     const locals = this.localSeats();
+    const palette = this.colors();
+    const colors = seats.map((s) => palette[s.seat]);
+    const skills = seats.map((s) => this.skill(s.seat));
+    const looks = seats.map((s) => this.character(s.seat));
     const host = moved.get(this.hostSeat()) ?? 0;
     this.ctx.storage.transactionSync(() => {
+      this.writeMeta("colors", colors);
+      this.writeMeta("skills", skills);
+      this.writeMeta("characters", looks);
       // Moving left in seat order never overwrites a remaining occupant.
       for (const entry of seats) {
         const target = moved.get(entry.seat);
@@ -498,10 +527,32 @@ export class GameRoom extends DurableObject<Env> {
       if (attachment.synced) this.welcome(socket, attachment, null);
   }
   /** A person arriving takes an open place first, then a bot's place. */
+  // Keep a unique color reserved for every open slot as well.
+  private colors(): number[] {
+    const saved = this.readMeta<number[]>("colors") ?? [];
+    const available = Array.from({ length: 12 }, (_, i) => i).filter(
+      (i) => !saved.includes(i),
+    );
+    return [...saved, ...available].slice(0, SEATS.length);
+  }
+
+  private skill(seat: Seat) {
+    return this.readMeta<number[]>("skills")?.[seat] ?? 0;
+  }
+
+  private character(seat: Seat) {
+    return (
+      this.readMeta<number[]>("characters")?.[seat] ??
+      [4, 1, 10, 15, 5, 6, 7, 8][seat]
+    );
+  }
   private freeSeat(): Seat | undefined {
     const seats = this.seats();
     return (
-      SEATS.find((seat) => !seats.some((entry) => entry.seat === seat)) ??
+      SEATS.slice(
+        0,
+        this.readMeta<RoomMeta>("room")?.config.capacity ?? 4,
+      ).find((seat) => !seats.some((entry) => entry.seat === seat)) ??
       seats.find((entry) => entry.control === "bot")?.seat
     );
   }
@@ -511,6 +562,7 @@ export class GameRoom extends DurableObject<Env> {
     name: string,
     config: RoomConfig,
     bots = 0,
+    looks?: number[],
   ): Promise<RoomCredentials | null> {
     if (this.deletingRoom) return null;
     const token = newToken();
@@ -527,12 +579,16 @@ export class GameRoom extends DurableObject<Env> {
         } satisfies RoomMeta);
         this.writeMeta("stateVersion", CURRENT_STATE_VERSION);
         this.writeMeta("rulesVersion", RULES_VERSION);
+        if (looks) this.writeMeta("characters", looks);
         this.ctx.storage.sql.exec(
           "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
           name,
           tokenHash,
         );
-        for (const seat of SEATS.slice(1, 1 + Math.max(0, Math.min(3, bots))))
+        for (const seat of SEATS.slice(
+          1,
+          1 + Math.max(0, Math.min((config.capacity ?? 4) - 1, bots)),
+        ))
           this.ctx.storage.sql.exec(
             "INSERT INTO seats(seat,name,control,token_hash) VALUES(?,?,'bot',NULL)",
             seat,
@@ -557,7 +613,10 @@ export class GameRoom extends DurableObject<Env> {
    * locked rooms until the leader admits them, matches until the next lobby
    * or until the leader hands them a bot's place.
    */
-  async join(name: string): Promise<RoomCredentials | { error: string }> {
+  async join(
+    name: string,
+    watch = false,
+  ): Promise<RoomCredentials | { error: string }> {
     if (this.deletingRoom) return { error: "room-not-found" };
     const token = newToken();
     const tokenHash = await hashToken(token);
@@ -567,8 +626,8 @@ export class GameRoom extends DurableObject<Env> {
     const locked = this.readMeta<boolean>("locked") === true;
     // Four people already hold the places, so none could ever open up.
     const seat = this.freeSeat();
-    if (seat === undefined) return { error: "room-full" };
-    if (!playing && !locked) {
+    if (!watch && seat === undefined) return { error: "room-full" };
+    if (!watch && !playing && !locked && seat !== undefined) {
       const needsLeader = !this.seats().some(
         (entry) => entry.control === "human" && entry.token_hash !== null,
       );
@@ -584,13 +643,20 @@ export class GameRoom extends DurableObject<Env> {
       this.broadcast({ type: "lobby", lobby: this.lobby() });
       return { roomCode: room.roomCode, seat, token };
     }
-    if (this.members().length >= MAX_WAITING) return { error: "room-full" };
+    // Viewers never enter the approval queue. Recycle disconnected tokens first.
+    const members = this.members().filter((m) => (m.approved === 2) === watch);
+    if (watch && members.length >= 24) {
+      const idle = members.find((m) => !this.memberSockets(m.id).length);
+      if (!idle) return { error: "room-full" };
+      this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", idle.id);
+    }
+    if (!watch && members.length >= MAX_WAITING) return { error: "room-full" };
     this.ctx.storage.sql.exec(
       "INSERT INTO members(id,name,token_hash,approved,joined_at) VALUES(?,?,?,?,?)",
       newMemberId(),
       name,
       tokenHash,
-      locked ? 0 : 1,
+      watch ? 2 : locked ? 0 : 1,
       Date.now(),
     );
     this.broadcast({ type: "lobby", lobby: this.lobby() });
@@ -702,12 +768,14 @@ export class GameRoom extends DurableObject<Env> {
       roomCode: room.roomCode,
       hostSeat: this.hostSeat(),
       locked: this.readMeta<boolean>("locked") === true,
-      waiting: this.members().map((member) => ({
-        id: member.id,
-        name: member.name,
-        approved: member.approved === 1,
-        online: this.memberSockets(member.id).length > 0,
-      })),
+      waiting: this.members()
+        .filter((m) => m.approved !== 2)
+        .map((member) => ({
+          id: member.id,
+          name: member.name,
+          approved: member.approved === 1,
+          online: this.memberSockets(member.id).length > 0,
+        })),
       status: !saved
         ? "lobby"
         : saved.state.status === "finished"
@@ -717,14 +785,24 @@ export class GameRoom extends DurableObject<Env> {
         ...room.config,
         botDifficulty: room.config.botDifficulty ?? "medium",
       },
-      ...frozenRules(this.readMeta<number>("rulesVersion")),
-      seats: SEATS.map((seat) => {
+      ...frozenRules(
+        this.readMeta<number>("rulesVersion"),
+        room.config.capacity,
+      ),
+      seats: SEATS.slice(0, room.config.capacity ?? 4).map((seat) => {
         const entry = seats.find((candidate) => candidate.seat === seat);
         const controller =
           locals.find((local) => local.seat === seat)?.controller ?? null;
         return {
           seat,
           name: entry?.name ?? "Place libre",
+          ...(this.readMeta<number>("rulesVersion") === 16
+            ? {
+                skill: this.skill(seat),
+                character: this.character(seat),
+                color: this.colors()[seat],
+              }
+            : {}),
           control: entry?.control ?? null,
           ...(entry?.control === "bot"
             ? {
@@ -1248,6 +1326,42 @@ export class GameRoom extends DurableObject<Env> {
       this.broadcast({ type: "lobby", lobby: this.lobby() });
       this.send(socket, { type: "ack", id: message.id });
     };
+    if (op.type === "character") {
+      if (saved || this.readMeta<number>("rulesVersion") !== 16)
+        return this.reject(socket, message.id, "game-already-started");
+      if (
+        !this.controlledSeats(seat).includes(op.seat) &&
+        !(
+          leader &&
+          this.seats().some((s) => s.seat === op.seat && s.control === "bot")
+        )
+      )
+        return this.reject(socket, message.id, "not-authorized");
+      const colors = this.colors();
+      if (op.color !== undefined) {
+        const previous = colors.indexOf(op.color);
+        if (
+          previous !== op.seat &&
+          this.seats().some((s) => s.seat === previous)
+        )
+          return this.reject(socket, message.id, "seat-taken");
+        if (previous >= 0) colors[previous] = colors[op.seat];
+        colors[op.seat] = op.color;
+      }
+      done(() => {
+        this.writeMeta("colors", colors);
+        if (op.skill !== undefined)
+          this.writeMeta(
+            "skills",
+            SEATS.map((s) => (s === op.seat ? op.skill : this.skill(s))),
+          );
+        this.writeMeta(
+          "characters",
+          SEATS.map((s) => (s === op.seat ? op.value : this.character(s))),
+        );
+      });
+      return finish();
+    }
     if (op.type === "add-local" || op.type === "remove-local") {
       if (saved) return this.reject(socket, message.id, "game-already-started");
       const entry = this.seats().find(
@@ -1308,14 +1422,17 @@ export class GameRoom extends DurableObject<Env> {
           this.writeMeta("locked", op.locked);
           // Opening the door admits everyone who was waiting at it.
           if (!op.locked)
-            this.ctx.storage.sql.exec("UPDATE members SET approved=1");
+            this.ctx.storage.sql.exec(
+              "UPDATE members SET approved=1 WHERE approved=0",
+            );
         });
         this.seatWaitingMembers();
         return finish();
       case "admit":
       case "deny": {
         const member = this.members().find((entry) => entry.id === op.member);
-        if (!member) return this.reject(socket, message.id, "member-not-found");
+        if (!member || member.approved === 2)
+          return this.reject(socket, message.id, "member-not-found");
         if (op.type === "admit") {
           done(() =>
             this.ctx.storage.sql.exec(
@@ -1355,7 +1472,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (saved) return this.reject(socket, message.id, "game-already-started");
     if (op.type === "settings") {
-      const config = op.config;
+      const config = { ...op.config, capacity: room.config.capacity };
       done(() => this.writeMeta("room", { ...room, config }));
       return finish();
     }
@@ -1419,13 +1536,19 @@ export class GameRoom extends DurableObject<Env> {
       );
     // Seats keep their lobby number (colour and corner) in the match, so a
     // three-player room can leave any one of the four places empty.
-    const allSeats: SeatInfo[] = SEATS.flatMap((index) => {
+    const allSeats: SeatInfo[] = SEATS.slice(
+      0,
+      room.config.capacity ?? 4,
+    ).flatMap((index) => {
       const entry = seats.find((candidate) => candidate.seat === index);
       if (!entry && !fillBots) return [];
       return [
         {
           playerId: `seat-${index}`,
           name: entry?.name ?? BOT_NAMES[index],
+          ...(this.readMeta<number>("rulesVersion") === 16
+            ? { character: this.character(index), skill: this.skill(index) }
+            : {}),
           control: entry?.control ?? "bot",
           seat: index,
           ...(entry?.control !== "human"
@@ -1444,7 +1567,7 @@ export class GameRoom extends DurableObject<Env> {
       {
         ...room.config,
         gameId: room.roomCode,
-        ...frozenRules(rulesVersion),
+        ...frozenRules(rulesVersion, room.config.capacity),
       },
       allSeats,
       seed,

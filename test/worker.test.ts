@@ -1599,7 +1599,7 @@ describe("Authoritative private rooms", () => {
     const op = { type: "bot-difficulty", seat: 2, difficulty: "easy" };
     for (const invalid of [
       { ...op, difficulty: "expert" },
-      { ...op, seat: 4 },
+      { ...op, seat: 8 },
       { ...op, extra: true },
     ])
       expect(
@@ -2523,6 +2523,7 @@ describe("Authoritative private rooms", () => {
       seat: host.seat,
       tile: 13,
       untilLap: 3,
+      untilRound: 4,
     });
     await evictDurableObject(stub);
     const persisted = await runInDurableObject(
@@ -3205,7 +3206,71 @@ describe("Authoritative private rooms", () => {
     },
   );
 
-  it("freezes new rooms on rules version 15 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it.each([6, 8])(
+    "keeps spectators read-only on the %i-seat board",
+    async (capacity) => {
+      const response = await createRoom({
+        name: "Host",
+        config: { capacity },
+        bots: capacity - 1,
+      });
+      const host = await response.json<RoomCredentials>();
+      const a = await connect(host);
+      expect((await a.next("welcome")).lobby.seats).toHaveLength(capacity);
+      const stub = env.GAME_ROOM.getByName(host.roomCode);
+      expect(
+        await roomOp(a, "pickColor", {
+          type: "character",
+          seat: 0,
+          value: 2,
+          color: 10,
+        }),
+      ).toBe("ack");
+      expect(
+        await roomOp(a, "duplicate", {
+          type: "character",
+          seat: 1,
+          value: 2,
+          color: 10,
+        }),
+      ).toBe("seat-taken");
+      const viewer = await stub.join("Guest", true);
+      if ("error" in viewer) throw new Error(viewer.error);
+      const b = await connect(viewer);
+      const welcome = await b.next("welcome");
+      expect(welcome.you.seat).toBeNull();
+      expect(welcome.lobby.seats[0].color).toBe(10);
+      expect(new Set(welcome.lobby.seats.map((s) => s.color)).size).toBe(
+        capacity,
+      );
+      expect(await roomOp(b, "try", { type: "start", fillBots: false })).toBe(
+        "not-seated",
+      );
+      for (const seat of [0, capacity - 1])
+        expect(
+          await roomOp(a, `look${seat}`, {
+            type: "character",
+            seat,
+            value: 13,
+            skill: 2,
+          }),
+        ).toBe("ack");
+      expect(await roomOp(a, "play", { type: "start", fillBots: false })).toBe(
+        "ack",
+      );
+      const batch = await b.next("events");
+      const created = batch.events.find((ev) => ev.type === "GameCreated");
+      if (created?.type !== "GameCreated") throw new Error("No start");
+      expect(created.state.players[capacity - 1].character).toBe(13);
+      expect(created.state.players[0].character).toBe(13);
+      expect(created.state.players[0].skill).toBe(2);
+      expect(created.state.players[capacity - 1].skill).toBe(2);
+      expect(getBoard(created.state.config)).toHaveLength(16 + 4 * capacity);
+      const reconnect = await connect(viewer, batch.toSeq);
+      expect((await reconnect.next("welcome")).you.seat).toBeNull();
+    },
+  );
+  it("freezes new rooms on rules version 16 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3240,7 +3305,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("15");
+    expect(rules).toBe("16");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
@@ -4949,6 +5014,9 @@ describe("Room leader, waiting room and shared screens", () => {
     ).toBe("ack");
     expect((await lobbyOf(host.roomCode)).seats[1]).toEqual({
       seat: 1,
+      character: 1,
+      skill: 0,
+      color: 1,
       name: "Sam",
       control: "human",
       online: true,

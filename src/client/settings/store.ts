@@ -38,7 +38,7 @@ function defaults(): ClientSettings {
     reducedMotion: "system",
     locale:
       import.meta.env.VITE_VIETNAM_EDITION === "1" ? "vi" : browserLocale(),
-    ...(import.meta.env.VITE_VIETNAM_EDITION === "1"
+    ...(import.meta.env.VITE_VIETNAM_EDITION === "1" || browserLocale() === "vi"
       ? { boardMap: "vietnam" as const }
       : {}),
   };

@@ -4,13 +4,283 @@ import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbyState } from "../../shared/protocol/index.js";
 import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
 
-const SEATS = [0, 1, 2, 3] as const;
+function ChooseLook({
+  seat,
+  value,
+  disabled,
+  save,
+  seats,
+}: {
+  seats: LobbyState["seats"];
+  seat: Seat;
+  value: number;
+  disabled: boolean;
+  save: (seat: Seat, value: number, color: number, skill: number) => void;
+}) {
+  const { t } = useLocale();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState(value);
+  const current = seats.find((s) => s.seat === seat)?.color ?? seat;
+  const [color, setColor] = useState<number>(current);
+  const owner = (i: number) =>
+    seats.find(
+      (s) => s.control && s.seat !== seat && (s.color ?? s.seat) === i,
+    );
+  const labels = [
+    t("Rouge", "Red", "Đỏ"),
+    t("Bleu", "Blue", "Xanh dương"),
+    t("Violet", "Purple", "Tím"),
+    t("Vert", "Green", "Xanh lá"),
+    t("Orange", "Orange", "Cam"),
+    t("Rose", "Pink", "Hồng"),
+    t("Sarcelle", "Teal", "Xanh cổ vịt"),
+    t("Taupe", "Taupe", "Nâu xám"),
+    t("Or", "Gold", "Vàng"),
+    t("Indigo", "Indigo", "Chàm"),
+    t("Olive", "Olive", "Xanh ô liu"),
+    t("Brique", "Brick", "Đỏ gạch"),
+  ];
+  const names = [
+    t("Voyageur", "Traveller", "Du khách"),
+    t("Chat", "Cat", "Mèo"),
+    t("Lapin", "Rabbit", "Thỏ"),
+    t("Ours", "Bear", "Gấu"),
+  ];
+  const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
+  const [skill, setSkill] = useState(selected);
+  const [cards, setCards] = useState(false);
+  const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
+  const skills = [
+    [
+      t("Stabilité", "Steady income", "Thu nhập ổn định"),
+      t("40 k garantis", "Guaranteed 40 k", "Nhận cố định 40.000"),
+    ],
+    [
+      t("Investisseur", "Investor", "Đầu tư"),
+      t(
+        "28 k + 3 k par propriété",
+        "28 k + 3 k per property",
+        "28.000 + 3.000 mỗi bất động sản",
+      ),
+    ],
+    [
+      t("Endurance", "Endurance", "Bền bỉ"),
+      t(
+        "30 k + 4 k par tour terminé",
+        "30 k + 4 k per completed lap",
+        "30.000 + 4.000 mỗi vòng đã đi, kể cả vòng này",
+      ),
+    ],
+    [
+      t("Bâtisseur", "Builder", "Xây dựng"),
+      t(
+        "30 k + 4 k par ville bâtie",
+        "30 k + 4 k per developed city",
+        "30.000 + 4.000 mỗi thành phố có nhà",
+      ),
+    ],
+  ];
+  return (
+    <>
+      <button
+        className="seat-choice"
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          setDraft(value);
+          setSkill(selected);
+          setCards(false);
+          setColor(current);
+          ref.current?.showModal();
+        }}
+      >
+        {names[value % 4]} · {t("Couleur", "Color", "Màu")} ✎
+      </button>
+      <dialog
+        className="look-dialog"
+        ref={ref}
+        aria-label={t("Personnage", "Character", "Nhân vật")}
+      >
+        <div className="customize-tabs">
+          <button
+            type="button"
+            aria-pressed={!cards}
+            onClick={() => setCards(false)}
+          >
+            {t("Personnage", "Character", "Nhân vật & màu")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={cards}
+            onClick={() => setCards(true)}
+          >
+            {title}
+          </button>
+        </div>
+        {cards ? (
+          <section className="skill-cards">
+            <h3>
+              {t(
+                "Bonus au départ",
+                "Bonus when passing Start",
+                "Thưởng khi qua Xuất phát",
+              )}
+            </h3>
+            <p>
+              {t(
+                "Un choix par joueur, doublons permis.",
+                "Pick one card. Duplicates allowed.",
+                "Chọn 1 thẻ. Có thể chọn trùng với người khác.",
+              )}
+            </p>
+            {skills.map(([name, detail], i) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={skill === i}
+                onClick={() => setSkill(i)}
+              >
+                <b>
+                  {skill === i ? "✓ " : ""}
+                  {name}
+                </b>
+                <span>{detail}</span>
+              </button>
+            ))}
+            <p>
+              {t(
+                "Maximum 48 k par passage.",
+                "Up to 48 k per crossing.",
+                "Tối đa 48.000 mỗi lần qua Xuất phát.",
+              )}
+            </p>
+          </section>
+        ) : (
+          <>
+            <PlayerAvatar
+              seat={seat}
+              look={draft}
+              previewColor={PALETTE[color]}
+            />
+            <h3>
+              {t(
+                "Choix libre",
+                "Duplicates allowed",
+                "Được chọn trùng nhân vật",
+              )}
+            </h3>
+            <div>
+              {names.map((name, i) => (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={draft % 4 === i}
+                  onClick={() => setDraft(draft - (draft % 4) + i)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <label>
+              {t("Chapeau", "Hat", "Mũ")}{" "}
+              <select
+                value={Math.floor(draft / 4) % 4}
+                onChange={(e) =>
+                  setDraft(
+                    draft +
+                      (Number(e.target.value) - (Math.floor(draft / 4) % 4)) *
+                        4,
+                  )
+                }
+              >
+                {[
+                  t("Aucun", "None", "Không mũ"),
+                  "Nón lá",
+                  t("Couronne", "Crown", "Vương miện"),
+                  t("Bonnet", "Beanie", "Mũ len"),
+                ].map((v, i) => (
+                  <option key={v} value={i}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Expression", "Expression", "Biểu cảm")}{" "}
+              <select
+                value={Math.floor(draft / 16)}
+                onChange={(e) =>
+                  setDraft((draft % 16) + Number(e.target.value) * 16)
+                }
+              >
+                {[
+                  t("Sourire", "Smile", "Mỉm cười"),
+                  t("Clin d’œil", "Wink", "Nháy mắt"),
+                  t("Rire", "Laugh", "Cười tít mắt"),
+                ].map((v, i) => (
+                  <option key={v} value={i}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset className="ownership-colors">
+              <legend>
+                {t("Couleur", "Property color", "Màu sở hữu")} · {labels[color]}
+              </legend>
+              {PALETTE.map((hex, i) => {
+                const taken = owner(i);
+                const label = labels[i] + (taken ? ` · ${taken.name}` : "");
+                return (
+                  <button
+                    key={hex}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={color === i}
+                    disabled={!!taken}
+                    style={{ backgroundColor: hex }}
+                    onClick={() => setColor(i)}
+                  >
+                    {taken ? "×" : color === i ? "✓" : ""}
+                  </button>
+                );
+              })}
+            </fieldset>
+          </>
+        )}
+        {owner(color) && (
+          <p role="alert">
+            {t("Couleur prise", "Color taken", "Màu đã có người chọn")} ·{" "}
+            {owner(color)?.name}
+          </p>
+        )}
+        <footer>
+          <button type="button" onClick={() => ref.current?.close()}>
+            {t("Annuler", "Cancel", "Hủy")}
+          </button>
+          <button
+            className="button primary"
+            type="button"
+            disabled={disabled || !!owner(color)}
+            onClick={() => {
+              save(seat, draft, color, skill);
+              ref.current?.close();
+            }}
+          >
+            {t("Choisir", "Select", "Chọn")}
+          </button>
+        </footer>
+      </dialog>
+    </>
+  );
+}
 
 export { PlayerAvatar };
 
@@ -136,6 +406,7 @@ export function LobbySeats({
   disabled,
   pending,
   onAddBot,
+  onCharacter,
   onRemoveBot,
   onBotDifficulty,
   onAddLocal,
@@ -147,6 +418,12 @@ export function LobbySeats({
   leader: boolean;
   disabled: boolean;
   pending: boolean;
+  onCharacter: (
+    seat: Seat,
+    value: number,
+    color: number,
+    skill: number,
+  ) => void;
   onAddBot: (seat: Seat) => void;
   onRemoveBot: (seat: Seat) => void;
   onBotDifficulty: (seat: Seat, difficulty: BotDifficulty) => void;
@@ -157,6 +434,7 @@ export function LobbySeats({
   const { t } = useLocale();
   const [naming, setNaming] = useState<Seat | null>(null);
   const [localName, setLocalName] = useState("");
+  const SEATS = lobby?.seats.map((s) => s.seat) ?? ([0, 1, 2, 3] as const);
   const firstOpen = SEATS.find(
     (seat) => !lobby?.seats.find((entry) => entry.seat === seat)?.control,
   );
@@ -330,7 +608,19 @@ export function LobbySeats({
             data-seat={seat}
             style={style}
           >
-            <PlayerAvatar seat={seat} />
+            <PlayerAvatar seat={seat} look={player.character} />
+            {player.character !== undefined &&
+              (seat === you ||
+                (local && player.controller === you) ||
+                (leader && player.control === "bot")) && (
+                <ChooseLook
+                  seat={seat}
+                  value={player.character}
+                  disabled={disabled || pending}
+                  seats={lobby?.seats ?? []}
+                  save={onCharacter}
+                />
+              )}
             <strong>{player.name}</strong>
             {player.control === "bot" ? (
               <ActionButton
