@@ -247,3 +247,35 @@
     max-width: min(88vw, 340px);
   }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .world-notice {
+    top: calc(max(4px, var(--safe-top)) + 58px);
+    max-width: min(52vw, 330px);
+    padding: 4px 8px;
+    gap: 6px;
+    border-radius: 12px;
+    font-size: 11px;
+  }
+  .market-dialog {
+    max-height: calc(100svh - 24px);
+  }
+  .market-dialog header {
+    padding: 12px 14px;
+  }
+  .market-dialog header svg {
+    width: 46px;
+  }
+  .market-dialog header h2 {
+    font-size: 19px;
+  }
+  .market-body {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  .game-shell .bank-trigger {
+    top: calc(100% + 10px);
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}

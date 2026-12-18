@@ -119,11 +119,17 @@ export function frameBoard(
   camera.updateMatrixWorld();
   const insets = preview
     ? { top: height * 0.03, bottom: height * 0.03, side: width * 0.03 }
-    : {
-        top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
-        bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
-        side: width * 0.04,
-      };
+    : height <= 500 && width > height
+      ? {
+          top: Math.max(48 * ui, height * 0.13),
+          bottom: Math.max(48 * ui, height * 0.13),
+          side: width * 0.04,
+        }
+      : {
+          top: THREE.MathUtils.clamp(height * 0.11, 78 * ui, 118 * ui),
+          bottom: THREE.MathUtils.clamp(height * 0.125, 86 * ui, 134 * ui),
+          side: width * 0.04,
+        };
   const bounds = new THREE.Box3();
   const referenceBounds = new THREE.Box3();
   const point = new THREE.Vector3();

@@ -5534,3 +5534,237 @@ describe("Spectator mode", () => {
     await expectRevoked(specA);
   });
 });
+
+describe("Lobby kick", () => {
+  it("kicks a real player with WS 4003 Removed from room, clears seat, and rejects self/bot/non-host", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    expect(
+      await roomOp(hostSocket, "add-bot", { type: "add-bot", seat: 1 }),
+    ).toBe("ack");
+    const guest = await joinSeated(host.roomCode, "Bo");
+    expect(guest.seat).toBe(2);
+    const guestSocket = await connect(guest);
+    await guestSocket.next("welcome");
+    await hostSocket.next("lobby");
+
+    // Reject non-leader
+    expect(
+      await roomOp(guestSocket, "guest-kick", { type: "kick", seat: 0 }),
+    ).toBe("host-only");
+
+    // Reject self-kick and bot-kick
+    expect(
+      await roomOp(hostSocket, "self-kick", { type: "kick", seat: 0 }),
+    ).toBe("not-kickable");
+    expect(
+      await roomOp(hostSocket, "bot-kick", { type: "kick", seat: 1 }),
+    ).toBe("not-kickable");
+    expect(
+      await roomOp(hostSocket, "empty-kick", { type: "kick", seat: 3 }),
+    ).toBe("not-kickable");
+
+    // Host kicks real player at seat 2
+    const closed = waitForClose(guestSocket);
+    expect(
+      await roomOp(hostSocket, "kick-guest", { type: "kick", seat: 2 }),
+    ).toBe("ack");
+    expect(await closed).toEqual({ code: 4003, reason: "Removed from room" });
+    await expectRevoked(guest);
+
+    const after = await lobbyOf(host.roomCode);
+    expect(after.seats.map((s) => [s.seat, s.name, s.control])).toEqual([
+      [0, "Alex", "human"],
+      [1, "Milo", "bot"],
+      [2, "Place libre", null],
+      [3, "Place libre", null],
+    ]);
+  });
+
+  it("kicks a player together with their local seats, or kicks only another player's local seat without closing controller", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    // Host adds own local seat at seat 1 -> not kickable
+    expect(
+      await roomOp(hostSocket, "host-local", {
+        type: "add-local",
+        seat: 1,
+        name: "HostLocal",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "kick-own-local", { type: "kick", seat: 1 }),
+    ).toBe("not-kickable");
+
+    // Guest at seat 2 adds local seat at seat 3
+    const guest = await joinSeated(host.roomCode, "Bo");
+    const guestSocket = await connect(guest);
+    await guestSocket.next("welcome");
+    expect(
+      await roomOp(guestSocket, "guest-local", {
+        type: "add-local",
+        seat: 3,
+        name: "BoLocal",
+      }),
+    ).toBe("ack");
+
+    // Host kicks ONLY guest's local seat 3 -> guest stays connected
+    expect(
+      await roomOp(hostSocket, "kick-guest-local", { type: "kick", seat: 3 }),
+    ).toBe("ack");
+    let lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats.map((s) => [s.seat, s.name, s.control])).toEqual([
+      [0, "Alex", "human"],
+      [1, "HostLocal", "human"],
+      [2, "Bo", "human"],
+      [3, "Place libre", null],
+    ]);
+
+    // Guest adds local seat 3 again, then host kicks guest seat 2 -> both 2 & 3 removed and WS closed 4003
+    expect(
+      await roomOp(guestSocket, "guest-local-2", {
+        type: "add-local",
+        seat: 3,
+        name: "BoLocal2",
+      }),
+    ).toBe("ack");
+    const closed = waitForClose(guestSocket);
+    expect(
+      await roomOp(hostSocket, "kick-guest-and-local", {
+        type: "kick",
+        seat: 2,
+      }),
+    ).toBe("ack");
+    expect(await closed).toEqual({ code: 4003, reason: "Removed from room" });
+    await expectRevoked(guest);
+    lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats.map((s) => [s.seat, s.name, s.control])).toEqual([
+      [0, "Alex", "human"],
+      [1, "HostLocal", "human"],
+      [2, "Place libre", null],
+      [3, "Place libre", null],
+    ]);
+  });
+
+  it("shifts hostSeat and sends updated welcome when host sits in a later seat and kicks an earlier seat", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    const guest = await joinSeated(host.roomCode, "Bo");
+    const guestSocket = await connect(guest);
+    await guestSocket.next("welcome");
+    const third = await joinSeated(host.roomCode, "Cam");
+    const thirdSocket = await connect(third);
+    await thirdSocket.next("welcome");
+
+    // Transfer host from seat 0 to seat 1 (Bo)
+    expect(
+      await roomOp(hostSocket, "promote-bo", {
+        type: "transfer-host",
+        seat: 1,
+      }),
+    ).toBe("ack");
+
+    // Bo (seat 1) kicks Alex (seat 0) -> Bo shifts to seat 0 and gets welcome with you.seat = 0
+    const hostKicked = waitForClose(hostSocket);
+    expect(
+      await roomOp(guestSocket, "kick-alex", { type: "kick", seat: 0 }),
+    ).toBe("ack");
+    expect(await hostKicked).toEqual({
+      code: 4003,
+      reason: "Removed from room",
+    });
+
+    const boWelcome = await guestSocket.next("welcome");
+    expect(boWelcome.you.seat).toBe(0);
+    expect(boWelcome.lobby.hostSeat).toBe(0);
+    expect(
+      boWelcome.lobby.seats.map((s) => [s.seat, s.name, s.control]),
+    ).toEqual([
+      [0, "Bo", "human"],
+      [1, "Cam", "human"],
+      [2, "Place libre", null],
+      [3, "Place libre", null],
+    ]);
+    const camWelcome = await thirdSocket.next("welcome");
+    expect(camWelcome.you.seat).toBe(1);
+    expect(camWelcome.lobby.hostSeat).toBe(0);
+  });
+
+  it("seats an approved waiting player when kicking in lobby, never a spectator, and rejects after match start", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    const p1 = await joinSeated(host.roomCode, "P1");
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+    await joinSeated(host.roomCode, "P2");
+
+    // Spectator joins while room is unlocked (seat 3 still open)
+    const spec = await joinSpectator(host.roomCode, "Watcher");
+    const specSocket = await connect(spec);
+    await specSocket.next("welcome");
+
+    // Lock room while seat 3 is open, Waiter enters waiting list
+    expect(
+      await roomOp(hostSocket, "lock-room", { type: "lock", locked: true }),
+    ).toBe("ack");
+    const waiter = await join(host.roomCode, "Waiter");
+    expect(waiter.seat).toBeNull();
+    const waiterSocket = await connect(waiter);
+    const waiterFirstWelcome = await waiterSocket.next("welcome");
+    expect(waiterFirstWelcome.you.member).toBeTruthy();
+
+    // Host fills seat 3 with a local player, then admits Waiter (stays waiting since no seat is free)
+    expect(
+      await roomOp(hostSocket, "fill-seat3", {
+        type: "add-local",
+        seat: 3,
+        name: "Local",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "admit-waiter", {
+        type: "admit",
+        member: waiterFirstWelcome.you.member,
+      }),
+    ).toBe("ack");
+    await waiterSocket.next("welcome");
+
+    // Kick P1 (seat 1) -> seats compact, Waiter enters seat 3, Watcher stays spectator
+    const p1Closed = waitForClose(p1Socket);
+    expect(await roomOp(hostSocket, "kick-p1", { type: "kick", seat: 1 })).toBe(
+      "ack",
+    );
+    expect(await p1Closed).toEqual({ code: 4003, reason: "Removed from room" });
+
+    const waiterWelcome = await waiterSocket.next("welcome");
+    expect(waiterWelcome.you.seat).toBe(3);
+
+    const lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats.map((s) => [s.seat, s.name, s.control])).toEqual([
+      [0, "Alex", "human"],
+      [1, "P2", "human"],
+      [2, "Local", "human"],
+      [3, "Waiter", "human"],
+    ]);
+    expect(lobby.waiting.map((w) => [w.name, w.spectator])).toEqual([
+      ["Watcher", true],
+    ]);
+
+    // Start match -> kick is rejected with game-already-started
+    expect(
+      await roomOp(hostSocket, "start-after-kick", {
+        type: "start",
+        fillBots: false,
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "kick-in-match", { type: "kick", seat: 1 }),
+    ).toBe("game-already-started");
+  });
+});

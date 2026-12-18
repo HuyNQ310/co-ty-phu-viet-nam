@@ -413,3 +413,38 @@
   background: #fffaf0;
   color: #1d4e5a;
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .city-card-dialog {
+    width: min(
+      620px,
+      calc(100vw - 24px - var(--safe-left) - var(--safe-right))
+    );
+  }
+  .city-card {
+    min-height: 0;
+    max-height: calc(100svh - 28px);
+    padding: 24px 16px 14px;
+  }
+  .city-card-ribbon {
+    top: -14px;
+    min-width: 0;
+    padding: 7px 20px;
+  }
+  .city-card-ribbon h2 {
+    font-size: 18px;
+  }
+  .city-card-columns {
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .city-card .city-art {
+    max-width: 150px;
+  }
+  .city-card-table th,
+  .city-card-table td {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+}

@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ECONOMY, getBoard } from "../shared/board/index.js";
+import { ECONOMY, getBoard, ruleEconomy } from "../shared/board/index.js";
 import type {
   GameConfig,
   GameEvent,
@@ -18,11 +18,13 @@ import type {
   WinKind,
 } from "../shared/engine/index.js";
 import {
-  chanceDeck,
   decisionWindow,
+  economyRule,
   getProperty,
+  islandTurnsRemaining,
   legalActions,
   netWorth,
+  powerCutRemainingLaps,
   propertyRefund,
   propertyRent,
   resortFestivals,
@@ -93,9 +95,8 @@ import "./App.css";
 
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
 const Changelog = lazy(() => import("./ui/Changelog.js"));
-const DiceExplanation = lazy(() => import("./ui/DiceExplanation.js"));
-const LuckCardHelp = lazy(() => import("./ui/LuckCardHelp.js"));
 const CityCard = lazy(() => import("./ui/CityCard.js"));
+const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
@@ -348,6 +349,10 @@ function BoardFallback({
       {getBoard(boardConfig).map((tile) => {
         const property = state ? getProperty(state, tile.index) : null;
         const owner = property?.owner;
+        const powerCutLaps =
+          property && state ? powerCutRemainingLaps(state, property) : 0;
+        const buildingLevel = property?.level ?? 0;
+        const isSale = Boolean(saleTargets?.includes(tile.index));
         return (
           <ActionButton
             type="button"
@@ -359,13 +364,15 @@ function BoardFallback({
                   owner != null ? PLAYER_COLORS[owner] : undefined,
               } as CSSProperties
             }
-            data-sale={saleTargets?.includes(tile.index) || undefined}
+            data-owned={owner != null || undefined}
+            data-power-cut={powerCutLaps > 0 ? powerCutLaps : undefined}
+            data-sale={isSale || undefined}
             data-pick={targets?.includes(tile.index) || undefined}
             aria-pressed={
               choices?.includes(tile.index) ? chosen === tile.index : undefined
             }
             aria-label={
-              state && saleTargets?.includes(tile.index)
+              state && isSale
                 ? t(
                     `Choisir ${tileName(tile.index, boardConfig)} à vendre · ${money(propertyRefund(state, tile.index))}`,
                     `Select ${tileName(tile.index, boardConfig)} to sell · ${money(propertyRefund(state, tile.index))}`,
@@ -392,42 +399,60 @@ function BoardFallback({
             }
             onClick={() => onSelect(tile.index)}
           >
-            {owner != null && (
-              <svg
-                className="flat-house"
-                width="20"
-                height="17"
-                viewBox="0 0 20 17"
-                aria-hidden="true"
+            {powerCutLaps > 0 && (
+              <span
+                className="flat-power-cut"
+                title={t(
+                  `Coupure de courant : ${powerCutLaps} tours restants`,
+                  `Power Cut: ${powerCutLaps} passes remaining`,
+                  `Cúp điện: còn ${powerCutLaps} vòng`,
+                )}
               >
-                <path
-                  fill="currentColor"
-                  d="M1 8 10 1l9 7h-2v8h-5v-5H8v5H3V8Z"
-                />
-              </svg>
+                {`⚡${powerCutLaps}`}
+              </span>
             )}
-            <span>{tileName(tile.index, boardConfig)}</span>
-            <b
-              style={
-                owner != null ? { color: PLAYER_COLORS[owner] } : undefined
-              }
-            >
-              {state && saleTargets?.includes(tile.index)
-                ? `+${money(propertyRefund(state, tile.index))}`
-                : state && owner != null
-                  ? money(propertyRent(state, tile.index))
-                  : tilePrice(
+            <span className="flat-tile-name">
+              {tileName(tile.index, boardConfig)}
+            </span>
+            {owner != null ? (
+              <div className="flat-lot-strip">
+                <svg
+                  className="flat-house"
+                  width="14"
+                  height="12"
+                  viewBox="0 0 20 17"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M1 8 10 1l9 7h-2v8h-5v-5H8v5H3V8Z"
+                  />
+                </svg>
+                {buildingLevel >= 1 && buildingLevel <= 4 && (
+                  <span className="flat-level">{buildingLevel}</span>
+                )}
+                {buildingLevel === 5 && <span className="flat-level">★</span>}
+                <b>
+                  {state && isSale
+                    ? `+${money(propertyRefund(state, tile.index))}`
+                    : state
+                      ? money(propertyRent(state, tile.index))
+                      : TILE_ICONS[tile.kind]}
+                </b>
+              </div>
+            ) : (
+              <b>
+                {tilePrice(tile.index, state ?? (config ? { config } : null)) !=
+                null
+                  ? money(
+                      tilePrice(
                         tile.index,
                         state ?? (config ? { config } : null),
-                      ) != null
-                    ? money(
-                        tilePrice(
-                          tile.index,
-                          state ?? (config ? { config } : null),
-                        ) ?? 0,
-                      )
-                    : TILE_ICONS[tile.kind]}
-            </b>
+                      ) ?? 0,
+                    )
+                  : TILE_ICONS[tile.kind]}
+              </b>
+            )}
           </ActionButton>
         );
       })}
@@ -946,147 +971,6 @@ function RandomnessPanel({
     </details>
   );
 }
-function Help({
-  open,
-  onClose,
-  mode,
-  config,
-}: {
-  open: boolean;
-  onClose: () => void;
-  mode: RoomConfig["randomnessMode"];
-  config: GameConfig;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [open]);
-  return (
-    <dialog
-      ref={dialog}
-      className="help-dialog"
-      aria-labelledby="help-heading"
-      onCancel={onClose}
-      onClose={onClose}
-    >
-      <div className="help-top">
-        <h2 id="help-heading">
-          {t("Comment jouer", "How to play", "Cách chơi")}
-        </h2>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={t("Fermer les règles", "Close rules", "Đóng luật chơi")}
-          onClick={onClose}
-        >
-          <Icon name="close" />
-        </button>
-      </div>
-      <p>
-        {t(
-          "Une partie de 2 à 4 joueurs, avec des amis ou des bots.",
-          "Two to four players, with friends or bots.",
-          "2 đến 4 người, chơi với bạn bè hoặc máy.",
-        )}
-      </p>
-      <button
-        type="button"
-        className="text-button help-card-shortcut"
-        onClick={() =>
-          dialog.current?.querySelector<HTMLElement>(".help-cards h3")?.focus()
-        }
-      >
-        {t(
-          `Voir les ${new Set(chanceDeck(config)).size} cartes Surprise`,
-          `View all ${new Set(chanceDeck(config)).size} luck cards`,
-          `Xem cả ${new Set(chanceDeck(config)).size} thẻ cơ hội`,
-        )}
-        <Icon name="arrow" size={15} />
-      </button>
-      <ol className="rules-list">
-        <li>
-          <b>{t("Lancez et voyagez", "Roll and move", "Gieo và di chuyển")}</b>
-          <span>
-            {t(
-              "Deux dés vous déplacent. Un double vous offre un nouveau lancer si cette option est activée ; trois doubles vous envoient sur l’île.",
-              "Move using two dice. Doubles grant another roll when that rule is enabled; three doubles send you to the island.",
-              isVietnamBoard()
-                ? "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn vào Nhà tù Hỏa Lò."
-                : "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn ra đảo.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Achetez et construisez", "Buy and build", "Mua và xây dựng")}
-          </b>
-          <span>
-            {t(
-              "Choisissez un terrain ou un bâtiment. Vos visiteurs paient le loyer ; les collections de villes, les festivals et le championnat l’augmentent.",
-              "Choose land or a building. Other players pay rent when they land there; complete city groups, festivals and the championship increase the rent.",
-              isVietnamBoard()
-                ? "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và Concert giúp tăng tiền thuê."
-                : "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và giải đấu giúp tăng tiền thuê.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Gardez une réserve", "Keep cash in reserve", "Dự trữ tiền mặt")}
-          </b>
-          <span>
-            {t(
-              "Un rachat peut renverser la partie. Vendez des propriétés si vous devez payer plus que votre trésorerie.",
-              "A buyout can change ownership. Sell properties if a payment exceeds your cash.",
-              "Đối thủ có thể mua lại đất. Nếu thiếu tiền thanh toán, hãy bán tài sản.",
-            )}
-          </span>
-        </li>
-        <li>
-          <b>
-            {t("Visez la victoire", "Winning the game", "Cách chiến thắng")}
-          </b>
-          <span>
-            {t(
-              "Dernier joueur debout, trois collections complètes, une ligne complète ou les quatre plages : plusieurs routes mènent à la victoire selon les réglages. À la fin du temps, la fortune totale départage les joueurs.",
-              "Win by being the last player standing, completing three city groups, owning a whole side or all four beaches, depending on the room settings. When time runs out, highest net worth wins.",
-              "Tùy luật phòng, bạn thắng khi là người cuối cùng còn lại, hoàn thành ba nhóm thành phố, sở hữu trọn một cạnh hoặc cả bốn bãi biển. Hết giờ, người có tổng tài sản cao nhất thắng.",
-            )}
-          </span>
-        </li>
-      </ol>
-      {open && (
-        <Suspense fallback={null}>
-          <LuckCardHelp config={config} />
-        </Suspense>
-      )}
-      <section className="help-dice" aria-labelledby="help-dice-heading">
-        <h3 id="help-dice-heading">
-          {t("Le tirage des dés", "How dice are rolled", "Cách gieo xúc xắc")}
-        </h3>
-        {mode === "secure" ? (
-          <Suspense fallback={null}>
-            <DiceExplanation />
-          </Suspense>
-        ) : (
-          <p>
-            {t(
-              "Cette ancienne salle conserve ses dés drand : chaque lancer attend un signal public et sa signature vérifiée.",
-              "This older room keeps its drand dice: each roll waits for a public beacon and a verified signature.",
-              "Phòng cũ dùng drand. Mỗi lần gieo cần đợi tín hiệu công khai và xác minh chữ ký.",
-            )}
-          </p>
-        )}
-      </section>
-      <button type="button" className="button primary" onClick={onClose}>
-        {t("C’est parti", "Got it", "Đã hiểu")}
-        <Icon name="arrow" />
-      </button>
-    </dialog>
-  );
-}
-
 function MatchClock({
   deadline,
   finished,
@@ -1776,6 +1660,11 @@ function MatchView({
           const presence = room.lobby?.seats.find(
             (entry) => entry.seat === player.seat,
           );
+          const prisonTurnsLeft = islandTurnsRemaining(game, player);
+          const maxPrisonTurns = ruleEconomy(
+            economyRule(game.config),
+          ).islandMaxFailedEscapes;
+          const prisonBoard = isVietnamBoard();
           return (
             <motion.article
               key={player.seat}
@@ -1826,6 +1715,36 @@ function MatchView({
                             : player.control === "bot"
                               ? `Bot · ${botDifficultyName(player.botDifficulty ?? game.config.botDifficulty)}`
                               : t("Absent", "Away", "Vắng mặt")}
+                    </span>
+                  )}
+                  {prisonTurnsLeft !== null && (
+                    <span
+                      className="player-prison-badge"
+                      role="img"
+                      title={t(
+                        prisonBoard
+                          ? `En prison : encore ${prisonTurnsLeft}/${maxPrisonTurns} tours`
+                          : `Sur l’île : encore ${prisonTurnsLeft}/${maxPrisonTurns} tours`,
+                        prisonBoard
+                          ? `In prison: ${prisonTurnsLeft}/${maxPrisonTurns} turns left`
+                          : `On the island: ${prisonTurnsLeft}/${maxPrisonTurns} turns left`,
+                        prisonBoard
+                          ? `Đang ở tù: còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt`
+                          : `Ngoài đảo: còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt`,
+                      )}
+                      aria-label={t(
+                        prisonBoard
+                          ? `En prison : ${prisonTurnsLeft} sur ${maxPrisonTurns} tours restants`
+                          : `Sur l’île : ${prisonTurnsLeft} sur ${maxPrisonTurns} tours restants`,
+                        prisonBoard
+                          ? `In prison: ${prisonTurnsLeft} of ${maxPrisonTurns} turns left`
+                          : `On the island: ${prisonTurnsLeft} of ${maxPrisonTurns} turns left`,
+                        prisonBoard
+                          ? `Còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt ở tù`
+                          : `Còn ${prisonTurnsLeft}/${maxPrisonTurns} lượt ngoài đảo`,
+                      )}
+                    >
+                      {`🔒 ${prisonTurnsLeft}/${maxPrisonTurns}`}
                     </span>
                   )}
                 </div>
@@ -2273,7 +2192,16 @@ function App() {
     import.meta.env.DEV ||
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
-  const room = useRoom(credentials);
+  const room = useRoom(credentials, (reason) => {
+    forgetCredentials();
+    setCredentials(null);
+    setInvitationCode(null);
+    setJoinCode("");
+    director.reset(null);
+    setSelected(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    setFormError(reason);
+  });
   const cloudflarePing = useCloudflarePing(debug, room.connection);
   const serverConfigKey = room.lobby ? JSON.stringify(room.lobby.config) : null;
   const activePosition = viewState?.players.find(
@@ -2683,6 +2611,7 @@ function App() {
               onAddLocal={room.addLocal}
               onRemoveLocal={room.removeLocal}
               onTransferHost={room.transferHost}
+              onKick={room.kick}
             />
             <WaitingRoom
               lobby={room.lobby}
@@ -2922,12 +2851,15 @@ function App() {
           </button>
         </div>
       )}
-      <Help
-        open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-        mode={config.randomnessMode}
-        config={game?.config ?? previewConfig}
-      />
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpDialog
+            onClose={() => setHelpOpen(false)}
+            mode={config.randomnessMode}
+            config={game?.config ?? previewConfig}
+          />
+        </Suspense>
+      )}
       {!isGame && homeSettingsTab !== null && (
         <PauseMenu
           game={null}

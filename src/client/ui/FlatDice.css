@@ -18,11 +18,8 @@
     0 5px 0 #153c60,
     0 10px 13px #12385266;
 }
-.flat-board button:has(.flat-house) {
-  box-shadow: inset 0 -4px var(--owner-color);
-}
 .flat-board .flat-house {
   display: block;
-  margin: 0 auto 3px;
-  color: var(--owner-color);
+  flex-shrink: 0;
+  color: #ffffff;
 }

@@ -141,6 +141,7 @@ export function LobbySeats({
   onAddLocal,
   onRemoveLocal,
   onTransferHost,
+  onKick,
 }: {
   lobby: LobbyState | null;
   you: Seat | null;
@@ -153,6 +154,7 @@ export function LobbySeats({
   onAddLocal: (seat: Seat, name: string) => void;
   onRemoveLocal: (seat: Seat) => void;
   onTransferHost: (seat: Seat) => void;
+  onKick?: (seat: Seat) => void;
 }) {
   const { t } = useLocale();
   const [naming, setNaming] = useState<Seat | null>(null);
@@ -432,6 +434,27 @@ export function LobbySeats({
                 {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
               </ActionButton>
             )}
+            {leader &&
+              lobby?.status === "lobby" &&
+              player.control === "human" &&
+              seat !== you &&
+              !(local && player.controller === you) &&
+              onKick && (
+                <ActionButton
+                  type="button"
+                  className="seat-kick"
+                  disabled={disabled || pending}
+                  aria-label={t(
+                    `Exclure ${player.name}`,
+                    `Kick ${player.name}`,
+                    `Kích ${player.name}`,
+                  )}
+                  onClick={() => onKick(seat)}
+                >
+                  <Icon name="close" size={13} />
+                  {t("Exclure", "Kick", "Kích")}
+                </ActionButton>
+              )}
           </li>
         );
       })}

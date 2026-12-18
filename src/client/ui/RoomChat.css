@@ -307,3 +307,48 @@
     flex: 1;
   }
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .room-chat {
+    right: max(8px, var(--safe-right));
+    bottom: max(6px, var(--safe-bottom));
+  }
+  .room-chat section {
+    max-height: calc(100svh - 60px);
+  }
+  .room-chat[data-game="true"] {
+    right: max(8px, var(--safe-right));
+    bottom: max(60px, calc(var(--safe-bottom) + 58px));
+    width: clamp(154px, 22vw, 204px);
+    gap: 3px;
+  }
+  .room-chat[data-game="true"] input {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .room-chat[data-game="true"] form button {
+    min-height: 28px;
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+  .room-chat[data-game="true"] .chat-game-toggle {
+    min-height: 24px;
+    padding: 2px 9px;
+    font-size: 11px;
+  }
+  .room-chat[data-game="true"] section {
+    max-height: calc(100svh - 190px - var(--safe-top) - var(--safe-bottom));
+  }
+  .room-chat[data-game="true"] .chat-log {
+    height: min(115px, calc(100svh - 266px));
+    padding: 8px;
+  }
+  .player-card[data-seat="3"] .player-speech {
+    bottom: calc(100% + 56px);
+  }
+  .game-shell:has(.room-chat:focus-within)
+    .player-card[data-seat="3"]
+    .player-speech {
+    bottom: calc(100% + 84px);
+  }
+}

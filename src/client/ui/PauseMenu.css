@@ -993,3 +993,47 @@
   grid-row: 3;
   margin-top: 0;
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .pause-dialog {
+    width: min(
+      560px,
+      calc(100vw - 24px - var(--safe-left) - var(--safe-right))
+    );
+    max-height: calc(100svh - 16px);
+  }
+  .pause-dialog[data-tab="rules"] {
+    width: min(
+      760px,
+      calc(100vw - 24px - var(--safe-left) - var(--safe-right))
+    );
+  }
+  .pause-dialog-header {
+    min-height: 48px;
+    margin: 0;
+    padding: 8px 54px;
+  }
+  .pause-dialog-header h2 {
+    font-size: 19px;
+  }
+  .pause-close,
+  .pause-back {
+    top: 6px;
+    width: 36px;
+    height: 36px;
+  }
+  .pause-dialog-body {
+    max-height: calc(100svh - 72px);
+    padding: 14px 18px 16px;
+  }
+  .pause-note {
+    margin-bottom: 12px;
+  }
+  .pause-menu-actions,
+  .pause-leave-confirmation {
+    gap: 10px;
+  }
+  .pause-rules .room-settings {
+    gap: 12px 18px;
+  }
+}

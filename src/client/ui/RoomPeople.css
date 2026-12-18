@@ -123,6 +123,27 @@
   opacity: 0.55;
   cursor: default;
 }
+.seat-kick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  color: #8f1d0b;
+  background: #f9d8d1;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.seat-kick:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: #f4b8ab;
+}
+.seat-kick:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.55;
+  cursor: default;
+}
 .checkbox-label.room-lock {
   margin: 4px 0 16px;
 }
@@ -338,4 +359,35 @@
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .seat-local-form {
+    min-height: 104px;
+    padding: 8px;
+    gap: 5px;
+  }
+  .seat-choice,
+  .seat-bot-difficulty {
+    min-height: 26px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .seat-promote,
+  .seat-kick {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+  .room-leader-picker ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .room-leader-choice {
+    min-height: 92px;
+    padding: 6px 4px;
+  }
+  .room-leader-choice .player-avatar {
+    width: 36px;
+    height: 42px;
+  }
 }

@@ -550,7 +550,7 @@
   box-shadow: none;
 }
 .game-shell .flat-board button[data-sale="true"] {
-  outline: 3px solid #26764c;
+  outline: 3px solid #ffd043;
   outline-offset: -3px;
 }
 .game-shell .flat-board button[aria-pressed="true"] {
@@ -656,5 +656,106 @@
 :root[data-reduced-motion="true"] {
   .decision-popup .construction-choice {
     transition: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .decision-popup.decision-panel {
+    width: min(
+      640px,
+      calc(100vw - 24px - var(--safe-left) - var(--safe-right))
+    );
+  }
+  .decision-popup-inner {
+    max-height: calc(100svh - 24px);
+    padding: 20px 16px 12px;
+  }
+  .decision-popup-ribbon {
+    top: -14px;
+    min-width: 180px;
+    padding: 7px 20px;
+    font-size: 16px;
+  }
+  .decision-popup h2 {
+    font-size: 20px;
+  }
+  .decision-popup-story {
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 12px;
+    margin: 4px 0;
+  }
+  .decision-popup .construction-choice {
+    padding: 5px 4px 6px;
+  }
+  .decision-popup .construction-choice .city-art {
+    width: 54px;
+    height: 36px;
+  }
+  .decision-popup .construction-cost {
+    font-size: 14px;
+  }
+  .decision-confirmation {
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .decision-popup .decision-confirmation .button {
+    min-height: 36px;
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+  .game-shell .decision-panel.decision-sale {
+    padding: 7px 10px 8px;
+  }
+  .game-shell .decision-sale .sale-topline {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .game-shell .decision-sale .sale-topline h2 {
+    font-size: 14px;
+  }
+  .sale-ledger {
+    gap: 8px;
+  }
+  .sale-ledger dt {
+    font-size: 11px;
+  }
+  .game-shell .decision-sale .sale-ledger dd {
+    font-size: 13px;
+  }
+  .sale-selection strong {
+    font-size: 13px;
+  }
+  .sale-selection > b {
+    font-size: 14px;
+  }
+  .sale-note {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+  .sale-controls {
+    gap: 8px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .sale-warning {
+    font-size: 11px;
+  }
+  .game-shell .sale-confirmation .button {
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .sale-confirmation .sale-confirm {
+    min-width: 110px;
+  }
+  .game-shell .decision-compact:has(.decision-resume) {
+    min-width: 0;
+  }
+  .contextual-action:has(.decision-resume) {
+    width: min(300px, calc(100vw - 2 * clamp(148px, 21vw, 192px)));
+  }
+  .game-shell .decision-compact .decision-resume {
+    padding: 7px 10px;
+    font-size: 12px;
   }
 }

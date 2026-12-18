@@ -15,9 +15,9 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 11 adds spectator mode (join-to-watch, spectator lobby flags and
-// spectator chat); version 10 added PurchaseUnaffordable. Stale clients reload.
-export const PROTOCOL_VERSION = 11;
+// Version 12 adds lobby host kick (`kick` op); version 11 added spectator mode
+// (join-to-watch, spectator lobby flags and spectator chat). Stale clients reload.
+export const PROTOCOL_VERSION = 12;
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -154,6 +154,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
           .strict(),
         z.object({ type: z.literal("remove-local"), seat }).strict(),
         z.object({ type: z.literal("transfer-host"), seat }).strict(),
+        z.object({ type: z.literal("kick"), seat }).strict(),
         z.object({ type: z.literal("lock"), locked: z.boolean() }).strict(),
         z.object({ type: z.literal("admit"), member: MemberIdSchema }).strict(),
         z.object({ type: z.literal("deny"), member: MemberIdSchema }).strict(),
@@ -192,6 +193,7 @@ export type LobbyOp =
   | { type: "add-local"; seat: Seat; name: string }
   | { type: "remove-local"; seat: Seat }
   | { type: "transfer-host"; seat: Seat }
+  | { type: "kick"; seat: Seat }
   | { type: "lock"; locked: boolean }
   | { type: "admit"; member: string }
   | { type: "deny"; member: string }

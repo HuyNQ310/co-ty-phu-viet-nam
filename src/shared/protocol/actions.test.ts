@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ActionSchema, JoinRoomSchema, RoomConfigSchema } from "./index.js";
+import {
+  ActionSchema,
+  ClientMessageSchema,
+  JoinRoomSchema,
+  RoomConfigSchema,
+} from "./index.js";
 
 describe("Game duration settings", () => {
   it("defaults to 120 minutes and accepts exact durations or explicit unlimited duration", () => {
@@ -51,6 +56,36 @@ describe("JoinRoomSchema", () => {
     expect(
       JoinRoomSchema.safeParse({ name: "Lan", spectate: true, extra: 1 })
         .success,
+    ).toBe(false);
+  });
+});
+
+describe("Lobby kick schema", () => {
+  it("accepts a valid lobby kick operation and rejects invalid seats or extra fields", () => {
+    expect(
+      ClientMessageSchema.parse({
+        type: "lobby",
+        id: "kick-1",
+        op: { type: "kick", seat: 1 },
+      }),
+    ).toEqual({
+      type: "lobby",
+      id: "kick-1",
+      op: { type: "kick", seat: 1 },
+    });
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "kick-2",
+        op: { type: "kick", seat: 4 },
+      }).success,
+    ).toBe(false);
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "kick-3",
+        op: { type: "kick", seat: 1, extra: true },
+      }).success,
     ).toBe(false);
   });
 });

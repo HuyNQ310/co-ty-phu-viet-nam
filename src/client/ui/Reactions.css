@@ -165,3 +165,37 @@
   width: 11px;
   height: 9px;
 }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .reaction-avatar {
+    border-radius: 10px;
+  }
+  .reaction-avatar > span {
+    width: 15px;
+    height: 15px;
+    right: -3px;
+    bottom: -3px;
+    border-width: 1.5px;
+    font: 800 12px / 11px system-ui;
+  }
+  .reaction-menu {
+    bottom: 58px;
+    left: max(8px, var(--safe-left));
+    width: min(290px, calc(100vw - 24px));
+    padding: 9px 9px 8px;
+    max-height: calc(100svh - 72px);
+    overflow-y: auto;
+  }
+  .reaction-menu:is([data-target="1"], [data-target="2"]) {
+    top: 58px;
+    bottom: auto;
+  }
+  .reaction-menu:is([data-target="2"], [data-target="3"]) {
+    right: max(8px, var(--safe-right));
+    left: auto;
+  }
+  .reaction-menu svg {
+    width: 28px;
+    height: 28px;
+  }
+}

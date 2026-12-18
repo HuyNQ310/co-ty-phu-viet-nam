@@ -1,4 +1,5 @@
-import { defineConfig } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { chromium, defineConfig } from "@playwright/test";
 
 const remoteBaseURL = process.env.POLYTOUR_BASE_URL?.trim() || undefined;
 const isCI = Boolean(process.env.CI);
@@ -20,6 +21,10 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: "retain-on-failure",
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+    ...(!existsSync(chromium.executablePath()) &&
+    existsSync("/usr/bin/google-chrome")
+      ? { channel: "chrome" as const }
+      : {}),
   },
   projects: [
     {
@@ -44,6 +49,7 @@ export default defineConfig({
       testMatch: [
         "room-flow.spec.ts",
         "spectator-flow.spec.ts",
+        "mobile-landscape.spec.ts",
         "bot-difficulty.spec.ts",
         "pause-game.spec.ts",
         "smoke.spec.ts",
