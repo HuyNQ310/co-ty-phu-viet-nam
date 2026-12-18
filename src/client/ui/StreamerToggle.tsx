@@ -11,7 +11,7 @@ export default function StreamerToggle({
   compact?: boolean;
 }) {
   const { t } = useLocale();
-  const label = t("Mode streamer", "Streamer mode");
+  const label = t("Mode streamer", "Streamer mode", "Chế độ phát trực tiếp");
   return (
     <button
       type="button"
@@ -22,6 +22,7 @@ export default function StreamerToggle({
       data-help-message={t(
         "Masque le code de salle et de connexion.",
         "Hides the room code and masks it when joining.",
+        "Ẩn mã phòng khi phát trực tiếp.",
       )}
       data-help-pin="false"
       onClick={() => onChange(!enabled)}

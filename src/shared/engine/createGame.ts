@@ -54,7 +54,15 @@ import type {
   Standing,
   WinKind,
 } from "./types.js";
-import { CHANCE_CARDS, LEGACY_CHANCE_CARDS, SHIELDED_CARDS } from "./types.js";
+import {
+  BANK_TERMS,
+  CHANCE_CARDS,
+  LEGACY_CHANCE_CARDS,
+  MARKET_CARDS,
+  SHIELDED_CARDS,
+  WORLD_EVENTS,
+  type WorldEvent,
+} from "./types.js";
 
 export { applyEvent, toPublic } from "./reducer.js";
 export const DEFAULT_GAME_CONFIG = {
@@ -122,13 +130,14 @@ export function arrivalSalary(
  * copies (version 10), or the original sixteen plus Escape from version 9.
  */
 export function chanceDeck(
-  config: Pick<GameConfig, "chanceRule" | "escapeCard">,
+  config: Pick<GameConfig, "chanceRule" | "escapeCard" | "marketEvents">,
 ): ChanceCard[] {
   const copies: Partial<Record<ChanceCard, number>> = CHANCE_DECK_COPIES;
   if (chanceRule(config) === "reworked")
-    return CHANCE_CARDS.flatMap((card) =>
-      Array<ChanceCard>(copies[card] ?? 1).fill(card),
-    );
+    return [
+      ...CHANCE_CARDS,
+      ...(config.marketEvents ? MARKET_CARDS : []),
+    ].flatMap((card) => Array<ChanceCard>(copies[card] ?? 1).fill(card));
   return config.escapeCard === true
     ? [...LEGACY_CHANCE_CARDS, "Escape"]
     : [...LEGACY_CHANCE_CARDS];
@@ -204,6 +213,11 @@ export function netWorth(state: PublicState, seat: Seat | PlayerState): number {
   const player = typeof seat === "number" ? getPlayer(state, seat) : seat;
   return (
     player.cash +
+    (player.account === "savings"
+      ? BANK_TERMS.principal
+      : player.account === "loan"
+        ? -BANK_TERMS.repayment
+        : 0) +
     player.properties.reduce(
       (value, tile) => value + propertyInvestedValue(state, tile),
       0,
@@ -243,6 +257,22 @@ function rentMultiplier(
       );
 }
 export function propertyRent(state: PublicState, tileIndex: number): number {
+  const rent = regularRent(state, tileIndex);
+  const event = state.worldEvent;
+  if (!event?.tiles.includes(tileIndex)) return rent;
+  switch (event.kind) {
+    case "storm":
+      return Math.round(rent / 2);
+    case "boom":
+    case "concert":
+      return rent * 2;
+    case "tourism":
+      return Math.round(rent * 1.5);
+    default:
+      return rent;
+  }
+}
+function regularRent(state: PublicState, tileIndex: number): number {
   const tile = getTile(tileIndex, state.config);
   const property = getProperty(state, tileIndex);
   const rule = economyRule(state.config);
@@ -426,14 +456,22 @@ function purchaseCost(
   level: BuildLevel,
 ): number {
   const tile = getTile(tileIndex, state.config);
-  return tile && isCityTile(tile)
-    ? getTileInvestedValue(
-        tileIndex,
-        level,
-        economyRule(state.config),
-        boardRule(state.config),
-      )
-    : ECONOMY.resortPrice;
+  const price =
+    tile && isCityTile(tile)
+      ? getTileInvestedValue(
+          tileIndex,
+          level,
+          economyRule(state.config),
+          boardRule(state.config),
+        )
+      : ECONOMY.resortPrice;
+  // Only unowned land is discounted. Existing buildings keep their normal cost.
+  if (
+    state.worldEvent?.kind !== "crisis" ||
+    propertyOwner(state, tileIndex) !== null
+  )
+    return price;
+  return price - Math.round(standardLandPrice(state, tileIndex) * 0.3);
 }
 /**
  * What an opponent would pay to buy out this city at a level, or null when
@@ -530,6 +568,10 @@ export function actionCost(state: PublicState, action: Action): number {
         ? purchaseCost(state, pending.tile, action.level) -
             propertyInvestedValue(state, pending.tile)
         : 0;
+    case "Deposit":
+      return BANK_TERMS.principal;
+    case "Bid":
+      return pending.kind === "auction" ? pending.asking : 0;
     case "Buyout":
       return pending.kind === "buyout" ? pending.price : 0;
     case "PayIsland":
@@ -554,8 +596,20 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
     return [];
   const player = getPlayer(state, seat);
   switch (pending.kind) {
-    case "roll":
-      return [{ type: "Roll" }];
+    case "roll": {
+      const options: Action[] = [{ type: "Roll" }];
+      if (state.config.marketEvents && !player.account) {
+        if (player.cash >= BANK_TERMS.principal)
+          options.push({ type: "Deposit" });
+        if (state.config.startSalary >= BANK_TERMS.repayment)
+          options.push({ type: "Borrow" });
+      }
+      return options;
+    }
+    case "auction":
+      return player.cash >= pending.asking
+        ? [{ type: "Bid" }, { type: "Decline" }]
+        : [{ type: "Decline" }];
     case "island":
       return [
         { type: "Roll" },
@@ -913,8 +967,20 @@ function resolver(
     });
   };
   const insolvency = (seat: Seat, creditor: Seat | null) => {
-    const player = getPlayer(state, seat);
+    let player = getPlayer(state, seat);
     if (player.bankrupt || player.cash >= 0) return;
+    if (player.account === "savings") {
+      emit({
+        type: "MoneyTransferred",
+        from: null,
+        to: seat,
+        amount: BANK_TERMS.principal,
+        reason: "Emergency withdrawal",
+        account: null,
+      });
+      player = getPlayer(state, seat);
+      if (player.cash >= 0) return;
+    }
     const refund = player.properties.reduce(
       (sum, tile) => sum + propertyRefund(state, tile),
       0,
@@ -963,6 +1029,98 @@ function resolver(
       });
     else open({ kind: "roll", seat: player.seat });
   };
+  const randomIndex = (range: number) => {
+    if (context.chanceIndex) return context.chanceIndex(range);
+    const next = nextRandom(state.rngState);
+    secrets({ rngState: next.state });
+    return Math.floor(next.value * range);
+  };
+  const advanceCalendar = () => {
+    if (!state.config.marketEvents || state.nextEventRound === undefined)
+      return;
+    if (state.round < state.nextEventRound) {
+      if (state.worldEvent)
+        emit({
+          type: "WorldEventChanged",
+          event: null,
+          nextEventRound: state.nextEventRound,
+        });
+      return;
+    }
+    const kind = WORLD_EVENTS[randomIndex(WORLD_EVENTS.length)];
+    const board = getBoard(state.config);
+    const cities = board.filter(isCityTile);
+    const pick = <T>(items: readonly T[]) => items[randomIndex(items.length)];
+    const transfers: { seat: Seat; amount: number }[] = [];
+    let tiles: number[] = [];
+    switch (kind) {
+      case "storm": {
+        // Coastal cities from Thanh Hóa to Nha Trang in board order.
+        const coast = cities.slice(7, 15);
+        const start = randomIndex(coast.length - 2);
+        tiles = coast.slice(start, start + 3).map((city) => city.index);
+        break;
+      }
+      case "tet":
+        for (const seat of state.turnOrder)
+          transfers.push({ seat, amount: 50_000 + randomIndex(6) * 20_000 });
+        break;
+      case "boom": {
+        const country = pick([...new Set(cities.map((city) => city.country))]);
+        tiles = cities
+          .filter((city) => city.country === country)
+          .map((city) => city.index);
+        break;
+      }
+      case "concert": {
+        const owned = cities.filter(
+          (city) =>
+            propertyOwner(state, city.index) !== null &&
+            state.championshipHost?.tile !== city.index,
+        );
+        tiles = [
+          pick(
+            owned.length
+              ? owned
+              : cities.filter(
+                  (city) => city.index !== state.championshipHost?.tile,
+                ),
+          ).index,
+        ];
+        break;
+      }
+      case "tourism":
+        tiles = board.filter(isResortTile).map((tile) => tile.index);
+        break;
+      case "tax": {
+        const richest = state.turnOrder.reduce((a, b) =>
+          netWorth(state, b) > netWorth(state, a) ? b : a,
+        );
+        transfers.push({
+          seat: richest,
+          amount: -Math.floor(Math.max(0, getPlayer(state, richest).cash) / 10),
+        });
+        break;
+      }
+      case "crisis":
+        break;
+    }
+    const event: WorldEvent = { kind, tiles, transfers };
+    emit({
+      type: "WorldEventChanged",
+      event,
+      nextEventRound: state.round + 3 + randomIndex(3),
+    });
+    for (const { seat, amount } of transfers)
+      if (amount !== 0)
+        emit({
+          type: "MoneyTransferred",
+          from: amount < 0 ? seat : null,
+          to: amount > 0 ? seat : null,
+          amount: Math.abs(amount),
+          reason: kind,
+        });
+  };
   const endTurn = () => {
     if (checkWins()) return;
     if (
@@ -1008,6 +1166,7 @@ function resolver(
       round: state.round + Number(completedRound),
       roundSeatsRemaining: remaining,
     });
+    if (completedRound) advanceCalendar();
     secrets({ extraRoll: false, turnEnded: false });
     startDecision();
   };
@@ -1038,6 +1197,24 @@ function resolver(
         amount,
         cash: player.cash + amount,
       });
+      if (player.account === "loan")
+        emit({
+          type: "MoneyTransferred",
+          from: seat,
+          to: null,
+          amount: BANK_TERMS.repayment,
+          reason: "Loan repayment",
+          account: null,
+        });
+      if (player.account === "savings")
+        emit({
+          type: "MoneyTransferred",
+          from: null,
+          to: seat,
+          amount: BANK_TERMS.maturity,
+          reason: "Savings matured",
+          account: null,
+        });
     }
   };
   const moveTo = (seat: Seat, target: number) => {
@@ -1108,11 +1285,55 @@ function resolver(
       .map((property) => property.tile);
   };
   /** A card's own die: live entropy, or the seeded sequence in simulations. */
-  const rollDie = () => {
-    if (context.chanceIndex) return context.chanceIndex(6) + 1;
-    const next = nextRandom(state.rngState);
-    secrets({ rngState: next.state });
-    return Math.floor(next.value * 6) + 1;
+  const rollDie = () => randomIndex(6) + 1;
+  // Queue the last bidder behind their challengers. A pass exits this sale.
+  const auction = (
+    tile: number,
+    queue: readonly Seat[],
+    leader: Seat | null,
+    bid: number,
+    opening = 0,
+  ) => {
+    const base = landPrice(state, tile);
+    const asking =
+      leader === null ? opening : bid + Math.max(1000, Math.round(base / 10));
+    const eligible = queue.filter(
+      (seat) =>
+        !getPlayer(state, seat).bankrupt &&
+        getPlayer(state, seat).cash >= asking,
+    );
+    if (eligible.length && eligible[0] !== leader && asking <= base * 1.5) {
+      open({
+        kind: "auction",
+        seat: eligible[0],
+        tile,
+        asking,
+        leader,
+        bid,
+        queue: eligible,
+      });
+    } else if (leader !== null) {
+      emit({
+        type: "PropertyBought",
+        seat: leader,
+        tile,
+        level: 0,
+        amount: bid,
+        auction: true,
+      });
+      prepend({ kind: "wins" });
+    }
+  };
+  const startAuction = (tile: number, seat: Seat, opening: number) => {
+    const order = state.turnOrder,
+      index = order.indexOf(seat);
+    auction(
+      tile,
+      [...order.slice(index), ...order.slice(0, index)],
+      null,
+      0,
+      Math.round((landPrice(state, tile) * opening) / 100),
+    );
   };
   const chance = (seat: Seat) => {
     if (state.deck.length === 0) {
@@ -1142,7 +1363,9 @@ function resolver(
     const reworked = chanceRule(state.config) === "reworked";
     // The card shows its die, so the roll happens with the draw.
     const roll =
-      card === "Tailwind" || (reworked && card === "Detour")
+      card === "Lucky Envelope" ||
+      card === "Tailwind" ||
+      (reworked && card === "Detour")
         ? rollDie()
         : undefined;
     emit({
@@ -1159,7 +1382,93 @@ function resolver(
       moveTo(seat, target);
       prepend({ kind: "landing", seat });
     };
+    const bonus = (amount: number) =>
+      emit({
+        type: "MoneyTransferred",
+        from: null,
+        to: seat,
+        amount,
+        reason: card,
+      });
+    const drawer = getPlayer(state, seat);
+    const nextLot = (kind: "city" | "resort" | "free") =>
+      state.properties
+        .filter((p) =>
+          kind === "free"
+            ? p.owner === null
+            : getTile(p.tile, state.config)?.kind === kind &&
+              (card === "Beach Break" || p.owner === null),
+        )
+        .sort(
+          (a, b) =>
+            clockwiseSteps(drawer.position, a.tile) -
+            clockwiseSteps(drawer.position, b.tile),
+        )[0];
     switch (card) {
+      case "City Auction":
+      case "Beach Auction": {
+        const lot = nextLot(card === "City Auction" ? "city" : "resort");
+        if (lot) startAuction(lot.tile, seat, 60);
+        else bonus(50_000);
+        break;
+      }
+      case "Lucky Envelope":
+        bonus(20_000 * (roll ?? 1));
+        break;
+      case "Night Market":
+        bonus(40_000 + Math.min(6, drawer.properties.length) * 15_000);
+        break;
+      case "Bank Dividend":
+        bonus(drawer.account === "savings" ? 120_000 : 60_000);
+        break;
+      case "Tourist Season":
+        bonus(50_000 + resortCount(state, seat) * 35_000);
+        break;
+      case "Express Train":
+      case "Beach Break": {
+        const lot = nextLot(card === "Beach Break" ? "resort" : "free");
+        if (lot) relocate(lot.tile);
+        else bonus(50_000);
+        break;
+      }
+      case "Heritage Fund": {
+        const target = upgradeTargets(seat)[0];
+        if (target === undefined) bonus(60_000);
+        else
+          emit({
+            type: "PropertyUpgraded",
+            seat,
+            tile: target,
+            level: ((getProperty(state, target)?.level ?? 0) + 1) as BuildLevel,
+            amount: 0,
+            free: true,
+          });
+        break;
+      }
+      case "Street Repairs":
+      case "Monsoon":
+        prepend({
+          kind: "payment",
+          from: seat,
+          to: null,
+          amount:
+            card === "Monsoon"
+              ? 60_000
+              : 20_000 + Math.min(5, drawer.properties.length) * 10_000,
+          reason: card,
+        });
+        break;
+      case "Lantern Festival": {
+        for (const other of state.turnOrder)
+          emit({
+            type: "MoneyTransferred",
+            from: null,
+            to: other,
+            amount: other === seat ? 100_000 : 30_000,
+            reason: card,
+          });
+        break;
+      }
       case "Grand Tour":
         relocate(0);
         break;
@@ -1518,6 +1827,29 @@ function resolver(
     if (!pending) throw new Error("Action requires a decision");
     emit({ type: "DecisionClosed" });
     switch (action.type) {
+      case "Deposit":
+      case "Borrow": {
+        const saving = action.type === "Deposit";
+        emit({
+          type: "MoneyTransferred",
+          from: saving ? seat : null,
+          to: saving ? null : seat,
+          amount: BANK_TERMS.principal,
+          reason: action.type,
+          account: saving ? "savings" : "loan",
+        });
+        emit({ type: "DecisionOpened", pending });
+        break;
+      }
+      case "Bid":
+        if (pending.kind === "auction")
+          auction(
+            pending.tile,
+            [...pending.queue.slice(1), seat],
+            seat,
+            pending.asking,
+          );
+        break;
       case "Roll":
         if (getPlayer(state, seat).travelPending)
           emit({ type: "TravelOptionChanged", seat, available: false });
@@ -1746,6 +2078,22 @@ function resolver(
         }
         break;
       case "Decline":
+        if (pending.kind === "buy" && state.config.marketEvents) {
+          const index = state.turnOrder.indexOf(seat);
+          startAuction(
+            pending.tile,
+            state.turnOrder[(index + 1) % state.turnOrder.length],
+            80,
+          );
+        }
+        if (pending.kind === "auction")
+          auction(
+            pending.tile,
+            pending.queue.slice(1),
+            pending.leader,
+            pending.bid,
+            pending.asking,
+          );
         // Only a settled seller may decline a sale; the phase ends here.
         if (pending.kind === "sell") prepend({ kind: "wins" });
         if (pending.kind === "rent-card")
@@ -1762,7 +2110,10 @@ function resolver(
   };
   return { act, startDecision, result: () => ({ state, events }) };
 }
-function landPrice(state: PublicState, tileIndex: number): number {
+export function landPrice(state: PublicState, tileIndex: number): number {
+  return purchaseCost(state, tileIndex, 0);
+}
+function standardLandPrice(state: PublicState, tileIndex: number): number {
   const tile = getTile(tileIndex, state.config);
   return tile && isCityTile(tile)
     ? getTileLandPrice(
@@ -2034,6 +2385,7 @@ function timeoutAction(state: PublicState): Action {
     case "island":
     case "travel":
       return { type: "Roll" };
+    case "auction":
     case "buy":
     case "build":
     case "buyout":
@@ -2383,6 +2735,21 @@ export function botAction(
     "tile" in pending &&
     (state.round + seat + pending.tile) % BOT_POLICY.easyLapsePeriod === 0;
   switch (pending.kind) {
+    case "auction":
+      return (
+        actions.find(
+          (a) =>
+            a.type === "Bid" &&
+            pending.asking <=
+              landPrice(state, pending.tile) *
+                (difficulty === "hard"
+                  ? 1.1
+                  : difficulty === "easy"
+                    ? 0.8
+                    : 1) &&
+            cash - pending.asking >= 50_000,
+        ) ?? { type: "Decline" }
+      );
     case "island":
       return (
         actions.find((action) => action.type === "UseEscapeCard") ??
@@ -2708,6 +3075,7 @@ export function createGame(
         ];
   const deck = shuffle(
     chanceDeck({
+      marketEvents: config.marketEvents,
       chanceRule: chances,
       escapeCard: config.escapeCard ?? true,
     }),
@@ -2723,7 +3091,11 @@ export function createGame(
     deck.state,
     festivalDistribution,
   );
+  const calendar = config.marketEvents ? nextRandom(festivals.state) : null;
   const publicState: PublicState = {
+    ...(calendar
+      ? { nextEventRound: 4 + Math.floor(calendar.value * 3), worldEvent: null }
+      : {}),
     gameId: config.gameId,
     config: {
       ...config,
@@ -2774,7 +3146,7 @@ export function createGame(
   };
   const state: GameState = {
     ...publicState,
-    rngState: festivals.state,
+    rngState: calendar?.state ?? festivals.state,
     deck: deck.items,
     discard: [],
     resolutionQueue: [],

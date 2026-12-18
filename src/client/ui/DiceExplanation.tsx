@@ -10,6 +10,7 @@ export default function DiceExplanation() {
         {t(
           "À chaque lancer, le serveur tire de nouveaux octets aléatoires avec l’API Web Crypto de Cloudflare. Les valeurs qui favoriseraient certaines faces sont écartées : chaque face a une chance sur six.",
           "On every roll, the server draws fresh random bytes with Cloudflare’s Web Crypto API. Values that would favor some faces are discarded, giving each face a 1 in 6 chance.",
+          "Mỗi lần gieo, máy chủ tạo số ngẫu nhiên mới bằng Web Crypto để xác định hai mặt xúc xắc.",
         )}
       </p>
       <p>
@@ -21,11 +22,13 @@ export default function DiceExplanation() {
           aria-label={t(
             "Documentation Web Crypto de Cloudflare (nouvel onglet)",
             "Cloudflare Web Crypto documentation (opens in a new tab)",
+            "Tài liệu Web Crypto của Cloudflare ↗",
           )}
         >
           {t(
             "Documentation Web Crypto de Cloudflare",
             "Cloudflare Web Crypto documentation",
+            "Tài liệu Web Crypto của Cloudflare",
           )}
           <span aria-hidden="true"> ↗</span>
         </a>

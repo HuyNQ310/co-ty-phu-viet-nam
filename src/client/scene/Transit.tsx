@@ -1,0 +1,156 @@
+import { useFrame, useThree } from "@react-three/fiber";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { buildingBandZ, LOT_TOP, tilePoint } from "./board-layout.js";
+import { bake, planeGeometry } from "./Landmarks.js";
+
+export function patrolGeometry() {
+  const parts: Parameters<typeof bake>[0][number][] = [];
+  const block = (
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) =>
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      position: [x, y, z],
+      color,
+    });
+  block("#153f78", 0, 0.114, 0, 0.56, 0.112, 0.25);
+  block("#fff9e4", 0, 0.174, 0, 0.55, 0.066, 0.249);
+  block("#244765", -0.025, 0.247, 0, 0.325, 0.098, 0.21);
+  block("#f6f2ea", -0.025, 0.306, 0, 0.34, 0.028, 0.228);
+  block("#fff9e4", -0.05, 0.25, 0, 0.025, 0.1, 0.22);
+  for (const side of [-1, 1]) {
+    block(
+      side === 1 ? "#ff3b42" : "#137aff",
+      -0.025,
+      0.345,
+      side * 0.05,
+      0.065,
+      0.047,
+      0.095,
+    );
+    block("#ffe395", 0.28, 0.174, side * 0.079, 0.012, 0.045, 0.052);
+    for (const x of [-0.172, 0.172]) {
+      for (const r of [0.068, 0.033])
+        parts.push({
+          geometry: new THREE.CylinderGeometry(
+            r,
+            r,
+            r > 0.05 ? 0.045 : 0.05,
+            14,
+          ),
+          rotation: [Math.PI / 2, 0, 0],
+          position: [x, 0.068, side * 0.124],
+          color: r > 0.05 ? "#22253b" : "#bcccd5",
+        });
+    }
+  }
+  return bake(parts);
+}
+export function Transit({
+  plane,
+  patrol,
+}: {
+  plane: RefObject<THREE.Group | null>;
+  patrol: RefObject<THREE.Group | null>;
+}) {
+  const jet = useMemo(planeGeometry, []),
+    car = useMemo(patrolGeometry, []);
+  useEffect(
+    () => () => {
+      jet.dispose();
+      car.dispose();
+    },
+    [jet, car],
+  );
+  return (
+    <>
+      <group ref={plane} visible={false}>
+        <mesh geometry={jet} scale={1.68} castShadow>
+          <meshStandardMaterial vertexColors roughness={0.35} />
+        </mesh>
+      </group>
+      <group ref={patrol} visible={false}>
+        <mesh geometry={car} scale={1.22} castShadow>
+          <meshStandardMaterial vertexColors />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
+// Short, local bursts share one instanced draw and never hold up a decision.
+export function Fireworks({
+  launch,
+}: {
+  launch: RefObject<((tile: number) => void) | null>;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const elapsed = useRef(2),
+    dummy = useMemo(() => new THREE.Object3D(), []);
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const colors = ["#ffbf32", "#f586ca", "#81fff3", "#fff6b1"];
+    for (let i = 0; i < 60; i++)
+      mesh.setColorAt(i, new THREE.Color(colors[i % 4]));
+    launch.current = (tile) => {
+      const [x, z] = tilePoint(tile, 0, buildingBandZ(tile));
+      mesh.position.set(x, LOT_TOP, z);
+      mesh.visible = true;
+      elapsed.current = 0;
+      invalidate();
+    };
+    return () => {
+      launch.current = null;
+    };
+  }, [launch, invalidate]);
+  useFrame((_, dt) => {
+    const mesh = ref.current;
+    if (!mesh?.visible) return;
+    elapsed.current += Math.min(dt, 0.065);
+    if (elapsed.current > 1.3) {
+      mesh.visible = false;
+      return;
+    }
+    for (let i = 0; i < 60; i++) {
+      const burst = Math.floor(i / 20),
+        angle = i * Math.PI * 0.1 + burst;
+      const f = THREE.MathUtils.clamp(
+          (elapsed.current - burst * 0.2) / 0.85,
+          0,
+          1,
+        ),
+        r = 0.62 * (1 - (1 - f) ** 3);
+      dummy.position.set(
+        (burst - 1) * 0.48 + Math.cos(angle) * r,
+        1 + burst * 0.15 + Math.sin(angle) * r - 0.44 * f * f,
+        Math.sin(3 * angle) * r * 0.6,
+      );
+      dummy.rotation.set(angle, angle, f * 5);
+      dummy.scale.setScalar(0.052 * Math.sin(Math.PI * f) ** 0.45);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    invalidate();
+  });
+  return (
+    <instancedMesh
+      visible={false}
+      ref={ref}
+      args={[undefined, undefined, 60]}
+      frustumCulled={false}
+    >
+      <octahedronGeometry />
+      <meshBasicMaterial toneMapped={false} />
+    </instancedMesh>
+  );
+}

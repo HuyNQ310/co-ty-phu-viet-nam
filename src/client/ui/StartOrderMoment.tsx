@@ -129,7 +129,9 @@ export default function StartOrderMoment() {
       }}
     >
       <article className="start-order-moment">
-        <h2 id="start-order-title">{t("Qui commence ?", "Who starts?")}</h2>
+        <h2 id="start-order-title">
+          {t("Qui commence ?", "Who starts?", "Ai đi trước?")}
+        </h2>
         <div className="start-order-stage">
           <div
             className="start-order-wheel"
@@ -174,12 +176,13 @@ export default function StartOrderMoment() {
             ? t(
                 `${starter?.name ?? "Le premier joueur"} commence !`,
                 `${starter?.name ?? "The first player"} starts!`,
+                `${starter?.name ?? "The first player"} đi trước!`,
               )
             : ""}
         </p>
         <ol
           className="start-order-sequence"
-          aria-label={t("Ordre de jeu", "Turn order")}
+          aria-label={t("Ordre de jeu", "Turn order", "Thứ tự lượt")}
           data-revealed={settled}
         >
           {order.map((player, index) => (
@@ -204,7 +207,7 @@ export default function StartOrderMoment() {
           className="button blue start-order-continue"
           onClick={() => finish.current()}
         >
-          {t("Commencer", "Start playing")}
+          {t("Commencer", "Start playing", "Bắt đầu chơi")}
         </button>
       </article>
     </dialog>,

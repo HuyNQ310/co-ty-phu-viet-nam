@@ -8,6 +8,6 @@ export function createEngineContext(
   return {
     now,
     dice,
-    chanceEntropy: Array.from(crypto.getRandomValues(new Uint32Array(8))),
+    chanceEntropy: Array.from(crypto.getRandomValues(new Uint32Array(32))),
   };
 }

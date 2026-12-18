@@ -61,9 +61,9 @@ export default function Changelog() {
   }, [open]);
 
   const category = (label: string) => {
-    if (label === "Added") return t("Ajouts", "Added");
-    if (label === "Changed") return t("Modifications", "Changed");
-    if (label === "Fixed") return t("Corrections", "Fixed");
+    if (label === "Added") return t("Ajouts", "Added", "Bổ sung");
+    if (label === "Changed") return t("Modifications", "Changed", "Thay đổi");
+    if (label === "Fixed") return t("Corrections", "Fixed", "Sửa lỗi");
     return label;
   };
 
@@ -76,6 +76,7 @@ export default function Changelog() {
         aria-label={t(
           `Version ${APP_VERSION} : voir les nouveautés`,
           `Version ${APP_VERSION}: view changelog`,
+          `Phiên bản ${APP_VERSION} · xem thay đổi`,
         )}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -110,19 +111,24 @@ export default function Changelog() {
             <header className="changelog-header">
               <div>
                 <h2 ref={heading} tabIndex={-1} id={`${id}-title`}>
-                  {t("Nouveautés", "What's new")}
+                  {t("Nouveautés", "What's new", "Có gì mới")}
                 </h2>
                 <p id={`${id}-note`}>
                   {t(
                     "Le journal des versions de Polytour",
                     "Polytour release history",
+                    "Lịch sử phiên bản PolyTour",
                   )}
                 </p>
               </div>
               <button
                 type="button"
                 className="changelog-close"
-                aria-label={t("Fermer les nouveautés", "Close changelog")}
+                aria-label={t(
+                  "Fermer les nouveautés",
+                  "Close changelog",
+                  "Đóng nhật ký",
+                )}
                 onClick={() => setOpen(false)}
               >
                 <Icon name="close" size={22} />
@@ -132,12 +138,17 @@ export default function Changelog() {
               className="changelog-scroll"
               // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the release history independently of the fixed header.
               tabIndex={0}
-              aria-label={t("Historique des versions", "Release history")}
+              aria-label={t(
+                "Historique des versions",
+                "Release history",
+                "Lịch sử phiên bản",
+              )}
             >
               <p className="changelog-language">
                 {t(
                   "Les notes de version sont conservées en anglais, dans leur texte original.",
                   "Release notes are shown in their original English.",
+                  "Ghi chú phát hành được giữ nguyên ngôn ngữ gốc.",
                 )}
               </p>
               {failed ? (
@@ -145,11 +156,16 @@ export default function Changelog() {
                   {t(
                     "Impossible de charger les notes. Fermez puis rouvrez cette fenêtre pour réessayer.",
                     "Could not load release notes. Close and reopen this window to try again.",
+                    "Không tải được ghi chú. Đóng rồi thử lại.",
                   )}
                 </p>
               ) : source === null ? (
                 <p role="status">
-                  {t("Chargement des notes…", "Loading release notes…")}
+                  {t(
+                    "Chargement des notes…",
+                    "Loading release notes…",
+                    "Đang tải ghi chú…",
+                  )}
                 </p>
               ) : (
                 releases(source).map((release) => (
@@ -158,11 +174,15 @@ export default function Changelog() {
                       <h3>
                         {release.date
                           ? `v${release.version}`
-                          : t("À venir", "Upcoming")}
+                          : t("À venir", "Upcoming", "Sắp tới")}
                       </h3>
                       {release.version === APP_VERSION && (
                         <span className="changelog-current">
-                          {t("Version actuelle", "Current version")}
+                          {t(
+                            "Version actuelle",
+                            "Current version",
+                            "Phiên bản hiện tại",
+                          )}
                         </span>
                       )}
                       {release.date && (
@@ -210,14 +230,22 @@ export default function Changelog() {
             </section>
             <footer className="changelog-footer">
               <span>
-                {t("Notes issues de CHANGELOG.md", "Notes from CHANGELOG.md")}
+                {t(
+                  "Notes issues de CHANGELOG.md",
+                  "Notes from CHANGELOG.md",
+                  "Ghi chú từ CHANGELOG.md",
+                )}
               </span>
               <a
                 href="https://github.com/Rusutsu-Studios/Polytour/blob/main/CHANGELOG.md"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {t("Voir sur GitHub ↗", "View on GitHub ↗")}
+                {t(
+                  "Voir sur GitHub ↗",
+                  "View on GitHub ↗",
+                  "Xem trên GitHub ↗",
+                )}
               </a>
             </footer>
           </dialog>,

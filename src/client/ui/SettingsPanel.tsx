@@ -12,10 +12,13 @@ import { useLocale } from "../i18n.js";
 import type { RoomDebugState } from "../net/room-debug.js";
 import type { PingState } from "../net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "../settings/store.js";
+import { soundCue, unlockSound } from "../sound.js";
 import ActionButton from "./ActionButton.js";
 import { fullMoney } from "./board-display.js";
+import { CharacterPicker } from "./Characters.js";
 import GraphicsToggle from "./GraphicsToggle.js";
 import Icon from "./Icon.js";
+import ModelGallery from "./ModelGallery.js";
 import RoomDebug, { translatedRegion } from "./RoomDebug.js";
 import RoomSettingsFields, { type RoomSettingsProps } from "./RoomSettings.js";
 import StreamerToggle from "./StreamerToggle.js";
@@ -73,7 +76,14 @@ export default function SettingsPanel({
   onTabChange,
 }: SettingsPanelProps) {
   const { locale, setLocale, t } = useLocale();
-  const { boardZoom, boardViewLocked, reducedMotion } = useSettings();
+  const {
+    lighting,
+    sound,
+    boardMap,
+    boardZoom,
+    boardViewLocked,
+    reducedMotion,
+  } = useSettings();
   const id = useId();
   const tabs: readonly SettingsTab[] = [
     ...(rules ? (["rules"] as const) : []),
@@ -138,70 +148,129 @@ export default function SettingsPanel({
     tabRefs.current[next]?.focus();
   };
   const tabLabels: Record<SettingsTab, string> = {
-    rules: t("Règles", "Rules"),
-    video: t("Vidéo", "Video"),
-    accessibility: t("Accessibilité", "Accessibility"),
-    audio: "Audio",
-    debug: t("Débogage", "Debug"),
+    rules: t("Règles", "Rules", "Luật chơi"),
+    video: t("Vidéo", "Video", "Hình ảnh"),
+    accessibility: t("Accessibilité", "Accessibility", "Trợ năng"),
+    audio: t("Audio", "Audio", "Âm thanh"),
+    debug: t("Débogage", "Debug", "Chẩn đoán"),
   };
   const motionLabels = {
-    system: t("Système", "System"),
-    on: t("Activé", "On"),
-    off: t("Désactivé", "Off"),
+    system: t("Système", "System", "Hệ thống"),
+    on: t("Activé", "On", "Bật"),
+    off: t("Désactivé", "Off", "Tắt"),
   };
   const zoomDisabled = !zoomAvailable || boardViewLocked;
   const zoomDisabledReason = !zoomAvailable
     ? t(
         "Le zoom est disponible sur le plateau 3D.",
         "Zoom is available on the 3D board.",
+        "Có thể thu phóng trên bàn cờ 3D.",
       )
     : t(
         "Déverrouillez la vue du plateau pour ajuster le zoom.",
         "Unlock the board view to adjust zoom.",
+        "Mở khóa góc nhìn để thu phóng.",
       );
   const sample = ping.status === "success" ? ping.value : null;
-  const unavailable = t("Indisponible", "Unavailable");
+  const unavailable = t("Indisponible", "Unavailable", "Không khả dụng");
   const entryPoint =
     sample?.runtime === "local"
-      ? t("Local", "Local")
+      ? t("Local", "Local", "Nội bộ")
       : sample?.colo
         ? [sample.colo, sample.location].filter(Boolean).join(" · ")
         : unavailable;
   const regionLabel = translatedRegion(sample?.region ?? null, t);
   const connectionLabel =
     connection === "online"
-      ? t("Connectée", "Connected")
+      ? t("Connectée", "Connected", "Đã kết nối")
       : connection === "offline"
-        ? t("Hors ligne", "Offline")
+        ? t("Hors ligne", "Offline", "Ngoại tuyến")
         : connection === "connecting"
-          ? t("Connexion en cours…", "Connecting…")
-          : t("Reconnexion en cours…", "Reconnecting…");
+          ? t("Connexion en cours…", "Connecting…", "Đang kết nối…")
+          : t("Reconnexion en cours…", "Reconnecting…", "Đang kết nối lại…");
 
   return (
     <div className="personal-settings">
       <div className="pause-setting settings-language">
-        <label htmlFor={`${id}-language`}>{t("Langue", "Language")}</label>
+        <label htmlFor={`${id}-language`}>
+          {t("Langue", "Language", "Ngôn ngữ")}
+        </label>
         <select
           id={`${id}-language`}
           value={locale}
           onChange={(event) =>
-            setLocale(event.target.value === "en" ? "en" : "fr")
+            setLocale(
+              event.target.value === "vi"
+                ? "vi"
+                : event.target.value === "en"
+                  ? "en"
+                  : "fr",
+            )
           }
         >
           <option value="fr">Français</option>
           <option value="en">English</option>
+          <option value="vi">Tiếng Việt</option>
         </select>
       </div>
+      <div className="pause-setting settings-language">
+        <label htmlFor={`${id}-board-map`}>
+          {t("Plateau sur ce PC", "Map on this PC", "Bản đồ trên máy này")}
+        </label>
+        <select
+          id={`${id}-board-map`}
+          value={boardMap ?? "world"}
+          onChange={(event) =>
+            updateSettings({
+              boardMap: event.target.value === "vietnam" ? "vietnam" : "world",
+            })
+          }
+        >
+          <option value="world">{t("Monde", "World", "Thế giới")}</option>
+          <option value="vietnam">🇻🇳 Việt Nam</option>
+        </select>
+      </div>
+      <div className="pause-setting settings-language">
+        <label htmlFor={`${id}-time`}>
+          {t("Éclairage", "Board lighting", "Ánh sáng bàn cờ")}
+        </label>
+        <select
+          id={`${id}-time`}
+          value={lighting ?? "auto"}
+          onChange={(e) =>
+            updateSettings({
+              lighting:
+                e.target.value === "night"
+                  ? "night"
+                  : e.target.value === "day"
+                    ? "day"
+                    : "auto",
+            })
+          }
+        >
+          <option value="auto">
+            {t("Auto (3 manches)", "Auto (3 rounds)", "Tự động (3 vòng)")}
+          </option>
+          <option value="day">{t("Jour", "Day", "Ban ngày")}</option>
+          <option value="night">{t("Nuit", "Night", "Ban đêm")}</option>
+        </select>
+      </div>
+      {boardMap === "vietnam" && <ModelGallery />}
+      <CharacterPicker />
       <div className="settings-streamer">
         <StreamerToggle enabled={streamer} onChange={onStreamerChange} />
         <strong aria-hidden="true">
-          {streamer ? t("Activé", "On") : t("Désactivé", "Off")}
+          {streamer ? t("Activé", "On", "Bật") : t("Désactivé", "Off", "Tắt")}
         </strong>
       </div>
       <div
         className="pause-tabs"
         role="tablist"
-        aria-label={t("Catégories de réglages", "Settings categories")}
+        aria-label={t(
+          "Catégories de réglages",
+          "Settings categories",
+          "Nhóm cài đặt",
+        )}
       >
         {tabs.map((value) => (
           <button
@@ -241,10 +310,12 @@ export default function SettingsPanel({
                     ? t(
                         "Les réglages sont fixés pour toute la durée de cette partie.",
                         "Settings are fixed for the duration of this game.",
+                        "Cài đặt được giữ cố định suốt ván.",
                       )
                     : t(
                         "Choisissez les règles de votre prochaine partie.",
                         "Choose the rules for your next game.",
+                        "Chọn luật cho ván tiếp theo.",
                       )}
                 </p>
               )}
@@ -262,11 +333,12 @@ export default function SettingsPanel({
                   disabledReason={t(
                     "Le recentrage est disponible sur le plateau 3D.",
                     "Reset view is available on the 3D board.",
+                    "Có thể đặt lại góc nhìn trên bàn cờ 3D.",
                   )}
                   onClick={onViewReset}
                 >
                   <Icon name="reset" size={20} />
-                  {t("Vue par défaut", "Default view")}
+                  {t("Vue par défaut", "Default view", "Góc nhìn mặc định")}
                 </ActionButton>
                 <label className="pause-view-lock">
                   <input
@@ -276,10 +348,14 @@ export default function SettingsPanel({
                       updateSettings({ boardViewLocked: event.target.checked })
                     }
                   />
-                  {t("Verrouiller la vue du plateau", "Lock board view")}
+                  {t(
+                    "Verrouiller la vue du plateau",
+                    "Lock board view",
+                    "Khóa góc nhìn",
+                  )}
                 </label>
                 <span id={`${id}-zoom-label`}>
-                  {t("Zoom du plateau", "Board zoom")}
+                  {t("Zoom du plateau", "Board zoom", "Thu phóng bàn cờ")}
                 </span>
                 <fieldset
                   className="pause-zoom"
@@ -287,7 +363,7 @@ export default function SettingsPanel({
                 >
                   <ActionButton
                     type="button"
-                    aria-label={t("Dézoomer le plateau", "Zoom out")}
+                    aria-label={t("Dézoomer le plateau", "Zoom out", "Thu nhỏ")}
                     disabled={zoomDisabled || boardZoom <= BOARD_ZOOM.min}
                     disabledReason={
                       zoomDisabled
@@ -295,6 +371,7 @@ export default function SettingsPanel({
                         : t(
                             "Le plateau est déjà dézoomé au maximum.",
                             "The board is already zoomed out as far as possible.",
+                            "Đã thu nhỏ tối đa.",
                           )
                     }
                     onClick={() =>
@@ -324,7 +401,7 @@ export default function SettingsPanel({
                   />
                   <ActionButton
                     type="button"
-                    aria-label={t("Zoomer le plateau", "Zoom in")}
+                    aria-label={t("Zoomer le plateau", "Zoom in", "Phóng to")}
                     disabled={zoomDisabled || boardZoom >= BOARD_ZOOM.max}
                     disabledReason={
                       zoomDisabled
@@ -332,6 +409,7 @@ export default function SettingsPanel({
                         : t(
                             "Le plateau est déjà zoomé au maximum.",
                             "The board is already zoomed in as far as possible.",
+                            "Đã phóng to tối đa.",
                           )
                     }
                     onClick={() =>
@@ -351,10 +429,12 @@ export default function SettingsPanel({
                     ? t(
                         "En partie : glisser horizontalement pour tourner autour du plateau, verticalement pour passer d’une vue basse à une vue de dessus. Maj + glisser pour déplacer. Molette, pincer ou + / - pour zoomer. 0 pour la vue par défaut. Le verrouillage bloque les gestes et le zoom.",
                         "In a match: drag sideways to turn around the board, up/down to move between a low and overhead view. Shift + drag to move. Wheel, pinch or + / - to zoom. 0 for the default view. Locking blocks gestures and zoom.",
+                        "Trong ván, kéo ngang để xoay và cuộn để thu phóng.",
                       )
                     : t(
                         "Le plateau simplifié ne permet pas de zoomer ni de déplacer la vue.",
                         "The flat board does not support zooming or moving the view.",
+                        "Bàn cờ phẳng không hỗ trợ thu phóng.",
                       )}
                 </p>
               </div>
@@ -366,19 +446,25 @@ export default function SettingsPanel({
                 disabledReason={t(
                   "Le plein écran est indisponible dans ce navigateur.",
                   "Fullscreen is unavailable in this browser.",
+                  "Trình duyệt không hỗ trợ toàn màn hình.",
                 )}
                 onClick={() => void toggleFullscreen()}
               >
                 <Icon name="fullscreen" size={18} />
                 {fullscreen
-                  ? t("Quitter le plein écran", "Exit fullscreen")
-                  : t("Plein écran", "Fullscreen")}
+                  ? t(
+                      "Quitter le plein écran",
+                      "Exit fullscreen",
+                      "Thoát toàn màn hình",
+                    )
+                  : t("Plein écran", "Fullscreen", "Toàn màn hình")}
               </ActionButton>
               {fullscreenError && (
                 <p className="pause-error" role="status">
                   {t(
                     "Le navigateur n’a pas pu changer le mode plein écran. Réessayez.",
                     "The browser could not change fullscreen mode. Try again.",
+                    "Không chuyển được chế độ toàn màn hình.",
                   )}
                 </p>
               )}
@@ -387,7 +473,13 @@ export default function SettingsPanel({
           {value === "accessibility" && (
             <div className="pause-accessibility-settings">
               <fieldset className="settings-motion">
-                <legend>{t("Réduire les animations", "Reduce motion")}</legend>
+                <legend>
+                  {t(
+                    "Réduire les animations",
+                    "Reduce motion",
+                    "Giảm chuyển động",
+                  )}
+                </legend>
                 <div className="settings-motion-options">
                   {(["system", "on", "off"] as const).map((mode) => (
                     <label key={mode} data-selected={reducedMotion === mode}>
@@ -407,14 +499,26 @@ export default function SettingsPanel({
                 {t(
                   "Système suit la préférence d’animation de votre appareil.",
                   "System follows your device’s motion preference.",
+                  "Chế độ hệ thống dùng tùy chọn chuyển động của thiết bị.",
                 )}
               </p>
             </div>
           )}
           {value === "audio" && (
-            <p className="pause-audio-soon">
-              {t("Bientôt disponible", "Coming soon")}
-            </p>
+            <label className="pause-view-lock">
+              <input
+                type="checkbox"
+                checked={sound ?? false}
+                onChange={(e) => {
+                  updateSettings({ sound: e.target.checked });
+                  if (e.target.checked) {
+                    unlockSound();
+                    soundCue("PropertyBought");
+                  }
+                }}
+              />
+              {t("Effets sonores", "Sound effects", "Hiệu ứng âm thanh")}
+            </label>
           )}
           {value === "debug" && debugActive && (
             <div
@@ -428,16 +532,22 @@ export default function SettingsPanel({
                   aria-labelledby={`${id}-http-title`}
                 >
                   <h3 id={`${id}-http-title`}>
-                    {t("Connexion HTTP", "HTTP connection")}
+                    {t("Connexion HTTP", "HTTP connection", "Kết nối HTTP")}
                   </h3>
                   <dl>
                     <div>
-                      <dt>{t("Ping Cloudflare", "Cloudflare ping")}</dt>
+                      <dt>
+                        {t(
+                          "Ping Cloudflare",
+                          "Cloudflare ping",
+                          "Ping Cloudflare",
+                        )}
+                      </dt>
                       <dd role="status">
                         {ping.status === "success"
                           ? `${ping.value.latencyMs} ms`
                           : ping.status === "loading"
-                            ? t("Mesure en cours…", "Measuring…")
+                            ? t("Mesure en cours…", "Measuring…", "Đang đo…")
                             : unavailable}
                       </dd>
                     </div>
@@ -446,26 +556,37 @@ export default function SettingsPanel({
                         {t(
                           "Point d’entrée Cloudflare",
                           "Cloudflare entry point",
+                          "Điểm vào Cloudflare",
                         )}
                       </dt>
                       <dd>{entryPoint}</dd>
                     </div>
                     <div>
-                      <dt>{t("Région", "Region")}</dt>
+                      <dt>{t("Région", "Region", "Khu vực")}</dt>
                       <dd>{regionLabel}</dd>
                     </div>
                     <div>
-                      <dt>{t("Service de jeu", "Game service")}</dt>
+                      <dt>
+                        {t(
+                          "Service de jeu",
+                          "Game service",
+                          "Dịch vụ trò chơi",
+                        )}
+                      </dt>
                       <dd>polytour</dd>
                     </div>
                     <div>
-                      <dt>{t("Hôte", "Host")}</dt>
+                      <dt>{t("Hôte", "Host", "Máy chủ")}</dt>
                       <dd>{sample?.hostname ?? unavailable}</dd>
                     </div>
                     {hasGame && (
                       <div>
                         <dt>
-                          {t("Connexion de la partie", "Game connection")}
+                          {t(
+                            "Connexion de la partie",
+                            "Game connection",
+                            "Kết nối trò chơi",
+                          )}
                         </dt>
                         <dd>{connectionLabel}</dd>
                       </div>
@@ -474,31 +595,49 @@ export default function SettingsPanel({
                   <p className="pause-debug-note">
                     {ping.status === "success" ? (
                       <>
-                        {t("Dernière mesure : ", "Last measured: ")}
+                        {t(
+                          "Dernière mesure : ",
+                          "Last measured: ",
+                          "Đo lần cuối · ",
+                        )}
                         <time
                           dateTime={new Date(
                             ping.value.checkedAt,
                           ).toISOString()}
                         >
                           {new Date(ping.value.checkedAt).toLocaleTimeString(
-                            locale === "fr" ? "fr-CH" : "en-GB",
+                            locale === "vi"
+                              ? "vi-VN"
+                              : locale === "fr"
+                                ? "fr-CH"
+                                : "en-GB",
                           )}
                         </time>
-                        {t(" · Toutes les 5 s.", " · Every 5 s.")}
+                        {t(
+                          " · Toutes les 5 s.",
+                          " · Every 5 s.",
+                          " · Mỗi 5 giây.",
+                        )}
                       </>
                     ) : ping.status === "error" ? (
                       t(
                         "Mesure impossible. Nouvelle tentative dès que la connexion le permet.",
                         "Could not measure. Retrying when the connection allows.",
+                        "Không đo được. Sẽ thử lại khi có kết nối.",
                       )
                     ) : (
-                      t("Actualisation toutes les 5 s.", "Updated every 5 s.")
+                      t(
+                        "Actualisation toutes les 5 s.",
+                        "Updated every 5 s.",
+                        "Cập nhật mỗi 5 giây.",
+                      )
                     )}
                   </p>
                   <p className="pause-debug-note">
                     {t(
                       "Ping HTTP vers Cloudflare, distinct de la latence de la partie.",
                       "HTTP ping to Cloudflare, separate from the game’s latency.",
+                      "Ping HTTP tới Cloudflare, độc lập với kết nối trò chơi.",
                     )}
                   </p>
                 </section>
@@ -507,20 +646,34 @@ export default function SettingsPanel({
                     className="pause-debug-bank"
                     aria-labelledby={`${id}-bank-title`}
                   >
-                    <h3 id={`${id}-bank-title`}>{t("Banque", "Bank")}</h3>
+                    <h3 id={`${id}-bank-title`}>
+                      {t("Banque", "Bank", "Ngân hàng")}
+                    </h3>
                     <dl>
                       <div>
-                        <dt>{t("Versé aux joueurs", "Paid to players")}</dt>
+                        <dt>
+                          {t(
+                            "Versé aux joueurs",
+                            "Paid to players",
+                            "Đã trả người chơi",
+                          )}
+                        </dt>
                         <dd>{fullMoney(bank.paidOut)}</dd>
                       </div>
                       <div>
                         <dt>
-                          {t("Reçu des joueurs", "Received from players")}
+                          {t(
+                            "Reçu des joueurs",
+                            "Received from players",
+                            "Nhận từ người chơi",
+                          )}
                         </dt>
                         <dd>{fullMoney(bank.received)}</dd>
                       </div>
                       <div>
-                        <dt>{t("Solde du compte", "Account balance")}</dt>
+                        <dt>
+                          {t("Solde du compte", "Account balance", "Số dư")}
+                        </dt>
                         <dd data-negative={bank.balance < 0}>
                           {bank.balance > 0 ? "+" : ""}
                           {fullMoney(bank.balance)}
@@ -531,6 +684,7 @@ export default function SettingsPanel({
                       {t(
                         "Le compte de la banque démarre à 0. Salaires et primes le font baisser ; taxes et amendes le font monter. Les achats, constructions et ventes de propriétés n’y passent pas.",
                         "The bank account starts at 0. Salaries and bonuses lower it; taxes and fines raise it. Property purchases, building and sales don’t go through it.",
+                        "Ngân hàng bắt đầu với số dư 0. Tiền lương và các khoản chi làm giảm số dư.",
                       )}
                     </p>
                   </section>

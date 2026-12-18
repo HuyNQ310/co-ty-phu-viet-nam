@@ -65,3 +65,20 @@
   cursor: wait;
   opacity: 0.65;
 }
+
+.canvas-layer[data-night="true"] {
+  background:
+    radial-gradient(circle at 21px 17px, #f9f0bdab 1px, transparent 1.6px) 0 0 /
+    147px 159px,
+    radial-gradient(circle at 80px 82px, #d4eaff88 1px, transparent 1.7px) 0 0 /
+    214px 127px,
+    radial-gradient(ellipse at 50% 64%, #386989 0%, #213762 53%, #121933 100%);
+}
+.lobby-shell .canvas-layer[data-night="true"] {
+  border-radius: 24px;
+}
+.game-shell:has(.canvas-layer[data-night="true"]) .match-topbar {
+  background: #effaffed;
+  padding: 5px 14px;
+  border-radius: 18px;
+}

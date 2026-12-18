@@ -72,3 +72,78 @@
   height: 100%;
   object-fit: cover;
 }
+.stylist {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 16px;
+  color: #193e49;
+}
+.stylist legend {
+  font-weight: 850;
+  margin-bottom: 8px;
+}
+.seat-looks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.seat-looks button,
+.shuffle-style {
+  font: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  border: 2px solid;
+  border-radius: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 2px;
+}
+.seat-looks span {
+  width: 30px;
+  height: 32px;
+}
+.style-body {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  gap: 12px;
+  margin: 10px 0;
+  align-items: center;
+}
+.style-face {
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.style-body label {
+  display: grid;
+  grid-template-columns: 40% 60%;
+  font-size: 13px;
+  font-weight: 750;
+  align-items: center;
+  margin: 4px 0;
+}
+.style-body select {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  background: white;
+  color: #193e49;
+  border: 1px solid #b4c9cc;
+  border-radius: 8px;
+  padding: 6px;
+}
+.shuffle-style {
+  background: #fff0bd;
+  border-color: #edd289;
+  color: #76461a;
+  width: 100%;
+  padding: 7px;
+}
+.stylist button:hover {
+  filter: brightness(0.93);
+}

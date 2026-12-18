@@ -27,14 +27,15 @@ export default function InvitationEntry({
     <div className="welcome-copy">
       <span className="travel-stamp">
         <Icon name="people" size={17} />
-        {t("Invitation", "Invitation")}
+        {t("Invitation", "Invitation", "Lời mời")}
       </span>
-      <h1>{t("Rejoindre la salle", "Join room")}</h1>
+      <h1>{t("Rejoindre la salle", "Join room", "Vào phòng")}</h1>
       {invalid ? (
         <p className="error-message" role="alert">
           {t(
             "Lien d’invitation invalide. Demandez un nouveau lien à l’hôte.",
             "Invalid invitation link. Ask the host for a new link.",
+            "Liên kết mời không hợp lệ. Hãy xin chủ phòng liên kết mới.",
           )}
         </p>
       ) : (
@@ -43,6 +44,7 @@ export default function InvitationEntry({
             {t(
               "Choisissez votre pseudo pour rejoindre vos amis.",
               "Choose a nickname to join your friends.",
+              "Chọn biệt danh để vào phòng cùng bạn bè.",
             )}
           </p>
           <form
@@ -54,7 +56,7 @@ export default function InvitationEntry({
             }}
           >
             <label htmlFor="player-name">
-              {t("Votre nom de joueur", "Player name")}
+              {t("Votre nom de joueur", "Player name", "Tên người chơi")}
             </label>
             <input
               ref={input}
@@ -62,7 +64,11 @@ export default function InvitationEntry({
               value={name}
               maxLength={24}
               autoComplete="nickname"
-              placeholder={t("Votre pseudo", "Your nickname")}
+              placeholder={t(
+                "Votre pseudo",
+                "Your nickname",
+                "Biệt danh của bạn",
+              )}
               disabled={loading}
               aria-describedby={error ? "invitation-error" : undefined}
               onChange={(event) => onName(event.target.value)}
@@ -74,8 +80,8 @@ export default function InvitationEntry({
             >
               {loading ? <span className="spinner" /> : <Icon name="people" />}
               {loading
-                ? t("Connexion à la salle…", "Joining room…")
-                : t("Rejoindre", "Join")}
+                ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
+                : t("Rejoindre", "Join", "Tham gia")}
               <Icon name="arrow" />
             </ActionButton>
             {error && (

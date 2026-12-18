@@ -22,6 +22,7 @@ export default function DisabledHints() {
         title.textContent = translate(
           "Indisponible pour le moment",
           "Unavailable for now",
+          "Tạm thời chưa có",
         );
     }
   }, [locale]);
@@ -94,6 +95,7 @@ export default function DisabledHints() {
             title: translate(
               "Indisponible pour le moment",
               "Unavailable for now",
+              "Tạm thời chưa có",
             ),
             message: reason,
           }

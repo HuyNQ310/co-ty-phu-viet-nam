@@ -76,6 +76,7 @@ type Attachment = {
   workerDiagnostics?: WorkerDiagnostics;
 };
 type PendingDice = {
+  power?: number;
   commitment: DiceCommitment;
   seat: Seat;
   action: Action | null;
@@ -100,8 +101,9 @@ const LOBBY_LIFETIME = 7_200_000;
  * 12 spreads initial festivals across sides and country groups;
  * 13 pays 1.5x salary for a clockwise landing exactly on Start;
  * 14 lets a seller who has settled their debt keep selling.
+ * 15 adds bank contracts, auctions and an expanded chance deck.
  */
-const RULES_VERSION = 14;
+const RULES_VERSION = 15;
 function frozenRules(version: number | null) {
   if (
     version !== 2 &&
@@ -116,7 +118,8 @@ function frozenRules(version: number | null) {
     version !== 11 &&
     version !== 12 &&
     version !== 13 &&
-    version !== 14
+    version !== 14 &&
+    version !== 15
   )
     throw new Error("Unsupported saved rules version");
   return {
@@ -125,6 +128,7 @@ function frozenRules(version: number | null) {
     hotelPurchaseRule:
       version === 2 ? ("legacy-lap" as const) : ("staged-hotels" as const),
     sellBackPercent: version >= 4 ? (100 as const) : (50 as const),
+    marketEvents: version >= 15,
     sellBeyondDebt: version >= 14,
     worldTourRule:
       version >= 6 ? ("free-and-own" as const) : ("free-first" as const),
@@ -162,6 +166,7 @@ async function hashToken(token: string): Promise<string> {
 }
 
 export class GameRoom extends DurableObject<Env> {
+  private readonly chatTimes = new Map<Seat, number[]>();
   private deletingRoom = false;
   private schemaReady = false;
 
@@ -319,6 +324,8 @@ export class GameRoom extends DurableObject<Env> {
     const festivalDistribution = state.config.festivalDistribution;
     const startBonus = state.config.startLandingBonus;
     if (
+      (rulesVersion !== null &&
+        (state.config.marketEvents === true) !== frozen.marketEvents) ||
       // Saves through version 13 end a forced sale at zero cash.
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&
@@ -960,6 +967,53 @@ export class GameRoom extends DurableObject<Env> {
         this.send(socket, { type: "pong", t: message.t, serverNow: now });
       return;
     }
+    if (message.type === "chat" || message.type === "reaction") {
+      const seat = attachment.seat;
+      if (!attachment.synced || seat === null) return;
+      const recent = (this.chatTimes.get(seat) ?? []).filter(
+        (t) => now - t < 5000,
+      );
+      if (recent.length >= 5)
+        return this.send(socket, { type: "chat-limited" });
+      const seats = this.seats();
+      const player = seats.find(
+        (p) => p.seat === seat && p.control === "human",
+      );
+      if (
+        message.type === "reaction" &&
+        (message.target === seat ||
+          !seats.some((s) => s.seat === message.target) ||
+          this.readState()?.state.status !== "active")
+      )
+        return;
+      if (!player) return;
+      this.chatTimes.set(seat, [...recent, now]);
+      const id = crypto.randomUUID();
+      for (const peer of this.socketsWhere(
+        (a) => a.synced && !a.departing && a.seat !== null,
+      )) {
+        if (message.type === "reaction") {
+          this.send(peer, {
+            type: "reaction",
+            id,
+            seat,
+            kind: message.kind,
+            target: message.target,
+          });
+          continue;
+        }
+        const recipient = peer.deserializeAttachment() as Attachment;
+        this.send(peer, {
+          type: "chat",
+          id,
+          seat,
+          name: player.name,
+          text: message.text,
+          mine: recipient.seat === seat,
+        });
+      }
+      return;
+    }
     // Authenticated attachments are sufficient; diagnostics never read game SQL.
     if (message.type === "debug-info") {
       if (attachment.synced)
@@ -1043,7 +1097,13 @@ export class GameRoom extends DurableObject<Env> {
         );
     }
     if (message.action.type === "Roll") {
-      await this.beginDice(seat, message.action, message.id, saved.seq);
+      await this.beginDice(
+        seat,
+        message.action,
+        message.id,
+        saved.seq,
+        message.power,
+      );
       this.send(socket, { type: "ack", id: message.id });
       return;
     }
@@ -1568,6 +1628,7 @@ export class GameRoom extends DurableObject<Env> {
     action: Action | null,
     intentId: string | null,
     atSeq: number,
+    power?: number,
   ): Promise<void> {
     const room = this.readMeta<RoomMeta>("room");
     if (!room) return;
@@ -1576,7 +1637,14 @@ export class GameRoom extends DurableObject<Env> {
       { roomCode: room.roomCode, seq: atSeq, seat },
       Date.now(),
     );
-    const pending: PendingDice = { commitment, seat, action, intentId, atSeq };
+    const pending: PendingDice = {
+      commitment,
+      seat,
+      action,
+      intentId,
+      atSeq,
+      power,
+    };
     this.ctx.storage.transactionSync(() => {
       this.writeMeta("pendingDice", pending);
       if (intentId) this.rememberCommand(seat, intentId);
@@ -1649,7 +1717,14 @@ export class GameRoom extends DurableObject<Env> {
       const expiredVote = expirePauseVote(applied.state, Date.now());
       this.persist(
         expiredVote.state,
-        [...applied.events, ...expiredVote.events],
+        [
+          ...applied.events.map((event) =>
+            event.type === "DiceRolled" && pending.power !== undefined
+              ? { ...event, power: pending.power }
+              : event,
+          ),
+          ...expiredVote.events,
+        ],
         undefined,
         result.proof,
         true,

@@ -149,7 +149,18 @@ debug socket has been removed; `/api/health` remains.
   (nullable
   `you.seat`, `lobby.locked`, `lobby.waiting`, `seats[n].controller`); older
   clients reload. Version 3 reloaded clients before the regrouped board.
-  New rooms freeze rules version 14 with `boardRule: "country"`,
+  Version 15 enables `marketEvents`. It is server-owned and absent or false on
+  earlier rooms. Before rolling, `Deposit` or `Borrow` moves 100 k and reopens the
+  same roll with its deadline unchanged. `MoneyTransferred.account` sets savings,
+  loan or null. Crossing Start settles 120 k in savings or 115 k in debt. A deficit
+  can release the original deposit early. Skipping a purchase opens an auction
+  at 80% of land value. The two auction cards open at 60%. A pending `auction`
+  carries tile, asking, bid, leader and queue. The named seat can `Bid` the exact
+  asking amount or `Decline` permanently. Timeout passes. Only the winner pays
+  through `PropertyBought` with `auction: true`. `WorldEventChanged` supplies the
+  active event (null on expiry) and nextEventRound. The event includes affected
+  tiles and a transfer summary. Only MoneyTransferred changes cash balances.
+  New rooms freeze rules version 15 with `boardRule: "country"`,
   `economyRule: "reference"`, `hotelPurchaseRule: "staged-hotels"`,
   `sellBackPercent: 100`, `sellBeyondDebt: true`, `worldTourRule: "free-and-own"`,
   `resortFestivals: false`,
@@ -229,7 +240,15 @@ debug socket has been removed; `/api/health` remains.
   until the snapshot arrives and pending command timers clear on disconnect.
 
 The prototype client requests a fresh snapshot on reconnect rather than buffering
-offline actions. Chat, emotes, accounts, matchmaking and spectator messages in the
+offline actions. Live chat and reactions go only to synchronized, seated sockets.
+The server derives the author from the connection and validates the reaction target.
+The five-message sliding limit per seat over five seconds covers both kinds.
+Excess sends receive `chat-limited`. The client keeps up to 50 lines in memory
+and the game event log contains neither chat nor reactions. Roll intents accept
+an optional integer `power` from 0 to 100. It is copied to the resolved DiceRolled
+event for the animation only and never passed to the randomness function.
+
+Accounts, matchmaking and spectator messages in the
 launch sketches below remain unimplemented.
 
 The shared creation budget can be exhausted by abusive callers; it constrains
@@ -264,7 +283,8 @@ type ClientMessage =
   | { type: "intent"; id: string; atSeq: number; action: Action } // game actions, see below
   | { type: "lobby"; id: string; op: LobbyOp }        // pick seat/color, add bot, start (host only)
   | { type: "emote"; emote: EmoteId }
-  | { type: "chat"; text: string }                    // ≤ 120 chars, private rooms only
+  | { type: "reaction"; target: Seat; kind: Reaction }
+  | { type: "chat"; text: string }                    // ≤ 240 chars, private rooms only
   | { type: "ping"; t: number };
 
 type Action =
@@ -294,7 +314,9 @@ type ServerMessage =
   | { type: "lobby"; lobby: LobbyState }
   | { type: "presence"; seat: Seat; status: "online" | "away" | "bot" }
   | { type: "emote"; seat: Seat; emote: EmoteId }
-  | { type: "chat"; seat: Seat; text: string }
+  | { type: "chat"; id: string; seat: Seat; name: string; text: string; mine: boolean }
+  | { type: "reaction"; id: string; seat: Seat; target: Seat; kind: Reaction }
+  | { type: "chat-limited" }
   | { type: "pong"; t: number; serverNow: number };   // clock offset for countdown rings
 ```
 
@@ -415,7 +437,7 @@ type QueueServerMessage =
 | --- | --- |
 | Max frame size | 4 KB inbound |
 | Rate | 20 msgs/s per socket, burst 40 → close with 1008 on abuse |
-| Chat | 120 chars, 1 msg / 2 s |
+| Chat and reactions | 240 chars, 5 messages per seat per 5 s |
 | Replay window | last 500 events; older gaps get a snapshot |
 
 ## Versioning

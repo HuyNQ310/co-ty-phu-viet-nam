@@ -84,7 +84,7 @@ export default function PurchaseNotice({
   const { t } = useLocale();
   const name =
     state.players.find((player) => player.seat === event.seat)?.name ??
-    t("Joueur", "Player");
+    t("Joueur", "Player", "Người chơi");
   const cash =
     state.players.find((player) => player.seat === event.seat)?.cash ?? 0;
   const city = tileName(event.tile, state.config);
@@ -98,10 +98,12 @@ export default function PurchaseNotice({
     ? t(
         `Vous n’avez pas assez d’argent pour ${verbFr} ${city}`,
         `You don’t have enough money to ${verbEn} ${city}`,
+        `Bạn không đủ tiền để ${verbEn} ${city}`,
       )
     : t(
         `${name} n’a pas assez d’argent pour ${verbFr} ${city}`,
         `${name} doesn’t have enough money to ${verbEn} ${city}`,
+        `${name} không đủ tiền để ${verbEn} ${city}`,
       );
   return (
     <dialog
@@ -147,9 +149,11 @@ export default function PurchaseNotice({
           <div className="notice-paper">
             <h2 id="notice-title">{headline}</h2>
             <p id="notice-description">
-              {buyout ? t("Rachat", "Buyout") : t("Prix", "Price")}{" "}
-              <strong>{money(event.price)}</strong> · {t("Argent", "Cash")}{" "}
-              <strong>{money(cash)}</strong>
+              {buyout
+                ? t("Rachat", "Buyout", "Mua lại")
+                : t("Prix", "Price", "Giá")}{" "}
+              <strong>{money(event.price)}</strong> ·{" "}
+              {t("Argent", "Cash", "Tiền mặt")} <strong>{money(cash)}</strong>
             </p>
             <div className="notice-reading" aria-hidden="true">
               <motion.i
@@ -161,7 +165,8 @@ export default function PurchaseNotice({
           </div>
         </motion.div>
         <button type="button" className="notice-continue" onClick={onDone}>
-          {t("Continuer", "Continue")} <span aria-hidden="true">↗</span>
+          {t("Continuer", "Continue", "Tiếp tục")}{" "}
+          <span aria-hidden="true">↗</span>
         </button>
       </motion.div>
     </dialog>

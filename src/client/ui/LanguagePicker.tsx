@@ -7,8 +7,14 @@ export default function LanguagePicker() {
     <button
       type="button"
       className="text-button language-trigger"
-      aria-label={t("FR · Passer en anglais", "EN · Switch to French")}
-      onClick={() => setLocale(locale === "fr" ? "en" : "fr")}
+      aria-label={t(
+        "FR · Passer en anglais",
+        "EN · Switch to Vietnamese",
+        "VI · Chuyển sang tiếng Pháp",
+      )}
+      onClick={() =>
+        setLocale(locale === "fr" ? "en" : locale === "en" ? "vi" : "fr")
+      }
     >
       <Icon name="globe" size={18} />
       <span>{locale.toUpperCase()}</span>

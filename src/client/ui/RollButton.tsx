@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from "react";
+import { translate as t } from "../i18n.js";
+import ActionButton from "./ActionButton.js";
+import Icon from "./Icon.js";
+import "./RollButton.css";
+
+export function throwStrength(ms: number) {
+  return Math.round(Math.max(0, Math.min(1, ms / 1200)) * 100);
+}
+
+export default function RollButton({
+  disabled,
+  reason,
+  label,
+  roll,
+}: {
+  disabled?: boolean;
+  reason?: string;
+  label: string;
+  roll: (power: number) => void;
+}) {
+  const [power, setPower] = useState<number | null>(null);
+  const start = useRef<number | null>(null),
+    frame = useRef(0);
+  function cancel() {
+    cancelAnimationFrame(frame.current);
+    start.current = null;
+    setPower(null);
+  }
+  useEffect(() => {
+    const reset = () => {
+      cancelAnimationFrame(frame.current);
+      start.current = null;
+      setPower(null);
+    };
+    if (disabled) reset();
+    window.addEventListener("blur", reset);
+    return () => {
+      cancelAnimationFrame(frame.current);
+      window.removeEventListener("blur", reset);
+    };
+  }, [disabled]);
+  function charge() {
+    if (disabled || start.current !== null) return;
+    start.current = performance.now();
+    const tick = () => {
+      if (start.current === null) return;
+      const next = throwStrength(performance.now() - start.current);
+      setPower(next);
+      if (next < 100) frame.current = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  const hint = t(
+    "Maintenez pour charger",
+    "Hold to add power",
+    "Giữ để tăng lực",
+  );
+  return (
+    <div className="roll-control">
+      <ActionButton
+        type="button"
+        className="button primary roll-button"
+        disabled={disabled}
+        disabledReason={reason}
+        aria-label={label}
+        aria-description={hint}
+        onPointerDown={(e) => {
+          if (!disabled && e.isPrimary && e.button === 0) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            charge();
+          }
+        }}
+        onPointerCancel={cancel}
+        onBlur={cancel}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (e.key === " " && !e.repeat) charge();
+        }}
+        onClick={() => {
+          const value =
+            start.current === null
+              ? 35
+              : throwStrength(performance.now() - start.current);
+          cancel();
+          roll(value);
+        }}
+      >
+        <Icon name="dice" size={24} />
+        {t("Lancer", "Roll", "Gieo")}
+      </ActionButton>
+      {!disabled && (
+        <div className="throw-strength" aria-hidden="true">
+          {power === null ? (
+            hint
+          ) : (
+            <>
+              <span>
+                <i style={{ width: `${power}%` }} />
+              </span>
+              <b>{power}%</b>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

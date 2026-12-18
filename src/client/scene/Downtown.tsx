@@ -9,9 +9,11 @@ import {
   economyRule,
   getProperty,
 } from "../../shared/engine/index.js";
-import { PLAYER_COLORS, tileColor } from "../ui/board-display.js";
+import { nightAt, useSettings } from "../settings/store.js";
+import { buildingColor, tileColor } from "../ui/board-display.js";
 import { LAWN_TOP, visibleFaces } from "./board-layout.js";
 import { mix } from "./board-textures.js";
+import { litFacades } from "./night.js";
 import {
   CAROUSEL,
   FERRIS_WHEEL,
@@ -26,6 +28,7 @@ import {
   townCircuit,
   townPlots,
 } from "./town-layout.js";
+import { tiledRoof } from "./vietnam-houses.js";
 
 // The living town in the middle of the board. Its plots mirror the board:
 // each city or resort has one, empty and wooded until someone buys it, then
@@ -131,6 +134,23 @@ const CITY_LEVELS: readonly (readonly Part[])[] = [
     part("spire", "gold", [0, 0.565, 0], [0.05, 0.115, 0.05]),
   ],
 ];
+const VIETNAM_LEVELS = CITY_LEVELS.map((parts, level) => {
+  if (!level) return parts;
+  const facade = parts.filter(
+    (p) => p.shape === "wall" || p.shape === "plinth",
+  );
+  const top = facade[facade.length - 1];
+  const y = top.y + top.height;
+  const result = [
+    ...facade,
+    part("gable", "owner", [0, y, 0], [0.365, 0.135, 0.385]),
+  ];
+  if (level > 1)
+    result.push(part("crown", "owner", [0, y * 0.55, 0], [0.345, 0.028, 0.36]));
+  if (level >= 4)
+    result.push(part("gable", "owner", [0, y + 0.095, 0], [0.26, 0.112, 0.27]));
+  return result;
+});
 const RESORT: readonly Part[] = [
   PLINTH,
   part("crown", "water", [0.02, 0.03, 0.02], [0.24, 0.018, 0.26]),
@@ -142,7 +162,7 @@ const SHAPES = ["plinth", "wall", "gable", "crown", "spire", "pole"] as const;
 const CAPACITY = {
   plinth: 32,
   wall: 64,
-  gable: 32,
+  gable: 64,
   crown: 32,
   spire: 32,
   pole: 32,
@@ -159,7 +179,10 @@ function owned(
 ) {
   const property = view ? getProperty(view, plot.tile) : null;
   if (property?.owner != null)
-    return { level: property.level, color: PLAYER_COLORS[property.owner] };
+    return {
+      level: property.level,
+      color: buildingColor(plot.tile, property.owner, { boardRule: rule }),
+    };
   // The lobby echoes the preview lots: a busy town in the board's colors.
   if (preview && getBoard(rule)[plot.tile].kind === "city")
     return {
@@ -194,7 +217,11 @@ function TownBuildings({
   const jib = useRef<THREE.Group>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
+  const { lighting, boardMap } = useSettings();
+  const night = nightAt(lighting, state?.round);
+  const vietnam = boardMap === "vietnam";
   const gableGeometry = useMemo(() => {
+    if (vietnam) return tiledRoof();
     const triangle = new THREE.Shape();
     triangle.moveTo(-0.5, 0);
     triangle.lineTo(0.5, 0);
@@ -206,7 +233,7 @@ function TownBuildings({
     });
     geometry.translate(0, 0, -0.5);
     return geometry;
-  }, []);
+  }, [vietnam]);
   const spireGeometry = useMemo(() => {
     const geometry = new THREE.ConeGeometry(0.5, 1, 8);
     geometry.translate(0, 0.5, 0);
@@ -271,7 +298,7 @@ function TownBuildings({
         const parts =
           board[plot.tile].kind === "resort"
             ? RESORT
-            : CITY_LEVELS[building.level];
+            : (vietnam ? VIETNAM_LEVELS : CITY_LEVELS)[building.level];
         const [faceX, faceZ] = visibleFaces(plot.tile);
         const [px, pz] = plot.position;
         const cos = Math.cos(plot.rotation);
@@ -302,15 +329,19 @@ function TownBuildings({
           mesh.setColorAt(
             slot,
             color.set(
-              piece.paint === "owner"
+              vietnam && piece.shape === "gable"
                 ? building.color
-                : piece.paint === "facade"
-                  ? (facades.get(plot.tile) ?? "#fffaf0")
-                  : piece.paint === "gold"
-                    ? GOLD
-                    : piece.paint === "water"
-                      ? WATER_COLOR
-                      : "#e7e3dc",
+                : vietnam && piece.paint === "facade"
+                  ? "#ffce66"
+                  : piece.paint === "owner"
+                    ? building.color
+                    : piece.paint === "facade"
+                      ? (facades.get(plot.tile) ?? "#fffaf0")
+                      : piece.paint === "gold"
+                        ? GOLD
+                        : piece.paint === "water"
+                          ? WATER_COLOR
+                          : "#e7e3dc",
             ),
           );
           if (piece.shape !== "wall" || piece.height < 0.09) continue;
@@ -384,7 +415,7 @@ function TownBuildings({
         }
       }
     },
-    [preview, dummy, color, facades, plots, board, rule, maxLevel],
+    [preview, dummy, color, facades, plots, board, rule, maxLevel, vietnam],
   );
   useEffect(() => {
     handle.current = { draw };
@@ -423,6 +454,8 @@ function TownBuildings({
         >
           {shape === "gable" || shape === "spire" ? null : <boxGeometry />}
           <meshStandardMaterial
+            key={String(night)}
+            {...(night ? { onBeforeCompile: litFacades } : {})}
             roughness={shape === "spire" ? 0.35 : 0.85}
             metalness={shape === "spire" ? 0.25 : 0}
           />
@@ -430,7 +463,7 @@ function TownBuildings({
       ))}
       <instancedMesh ref={windows} args={[undefined, undefined, WINDOWS]}>
         <boxGeometry />
-        <meshBasicMaterial color={WINDOW_COLOR} />
+        <meshBasicMaterial color={night ? "#fff4b8" : WINDOW_COLOR} />
       </instancedMesh>
       <instancedMesh ref={trunks} args={[undefined, undefined, TREES]}>
         <cylinderGeometry args={[0.5, 0.7, 1, 5]} />

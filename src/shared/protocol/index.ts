@@ -62,6 +62,9 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("RequestPause") }).strict(),
   z.object({ type: z.literal("VotePause"), accept: z.boolean() }).strict(),
   z.object({ type: z.literal("ResumeGame") }).strict(),
+  z.object({ type: z.literal("Bid") }).strict(),
+  z.object({ type: z.literal("Deposit") }).strict(),
+  z.object({ type: z.literal("Borrow") }).strict(),
   z.object({ type: z.literal("Roll") }).strict(),
   z.object({ type: z.literal("PayIsland") }).strict(),
   z.object({ type: z.literal("UseEscapeCard") }).strict(),
@@ -85,6 +88,30 @@ const id = z
   .min(1)
   .max(64)
   .regex(/^[\w-]+$/);
+export const ReactionSchema = z.enum([
+  "bomb",
+  "egg",
+  "water",
+  "beer",
+  "kiss",
+  "flowers",
+  "brick",
+  "tomato",
+]);
+export type Reaction = z.infer<typeof ReactionSchema>;
+export type ReactionEvent = {
+  type: "reaction";
+  id: string;
+  seat: Seat;
+  target: Seat;
+  kind: Reaction;
+};
+export const ChatTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(240)
+  .refine((text) => !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(text));
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -98,6 +125,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
       id,
       atSeq: z.number().int().nonnegative(),
       action: ActionSchema,
+      power: z.number().int().min(0).max(100).optional(),
       seat: seat.optional(),
     })
     .strict(),
@@ -139,6 +167,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     })
     .strict(),
   z.object({ type: z.literal("ping"), t: z.number().finite() }).strict(),
+  z
+    .object({ type: z.literal("reaction"), target: seat, kind: ReactionSchema })
+    .strict(),
+  z.object({ type: z.literal("chat"), text: ChatTextSchema }).strict(),
   z.object({ type: z.literal("debug-info") }).strict(),
 ]);
 /**
@@ -164,12 +196,15 @@ export type LobbyOp =
   | { type: "replace-bot"; member: string; seat: Seat }
   | { type: "return-to-lobby" };
 export type ClientMessage =
+  | Pick<ReactionEvent, "type" | "target" | "kind">
+  | { type: "chat"; text: string }
   | { type: "sync"; lastSeq: number | null }
   | {
       type: "intent";
       id: string;
       atSeq: number;
       action: Action;
+      power?: number;
       /** A local player's seat on this device; the device's own seat if absent. */
       seat?: Seat;
     }
@@ -217,6 +252,7 @@ export type LobbyState = {
   readonly hotelPurchaseRule: "staged-hotels" | "legacy-lap";
   readonly sellBackPercent: 50 | 100;
   /** Omitted by older servers; those rooms end a forced sale at zero cash. */
+  readonly marketEvents?: boolean;
   readonly sellBeyondDebt?: boolean;
   readonly worldTourRule: WorldTourRule;
   readonly fourResortRent: boolean;
@@ -240,7 +276,18 @@ export type RandomnessStatus = {
   proof?: DiceProof;
   message?: string;
 };
+export type ChatLine = {
+  type: "chat";
+  id: string;
+  seat: Seat;
+  name: string;
+  text: string;
+  mine: boolean;
+};
 export type ServerMessage =
+  | ReactionEvent
+  | ChatLine
+  | { type: "chat-limited" }
   | {
       type: "welcome";
       protocolVersion: number;

@@ -34,6 +34,7 @@ import {
   TURNING_CIRCLE_PAVED,
   townPlots,
 } from "./town-layout.js";
+import { vietnamPlaza } from "./vietnam-plaza.js";
 
 // Printed board art, painted once per change into canvas textures. Every
 // canvas keeps one density on both axes so letters are never stretched.
@@ -88,9 +89,12 @@ const ROAD_CURB = mix(ASPHALT, "#dfe4dc", 0.55);
 /** Board prints use the compact amounts of a printed board: 350K, 1,2M. */
 export function boardAmount(value: number, locale: Locale) {
   const format = (amount: number, digits: number) =>
-    new Intl.NumberFormat(locale === "fr" ? "fr-CH" : "en-GB", {
-      maximumFractionDigits: digits,
-    }).format(amount);
+    new Intl.NumberFormat(
+      locale === "vi" ? "vi-VN" : locale === "fr" ? "fr-CH" : "en-GB",
+      {
+        maximumFractionDigits: digits,
+      },
+    ).format(amount);
   if (Math.abs(value) >= 1_000_000) return `${format(value / 1_000_000, 2)}M`;
   if (Math.abs(value) >= 1000) return `${format(value / 1000, 1)}K`;
   return format(value, 0);
@@ -620,6 +624,7 @@ function paintGround(
 }
 
 export type LotPrint = {
+  readonly boardMap?: "world" | "vietnam";
   /** Purchase price, or the current rent once someone owns the lot. */
   readonly amount: number | null;
   readonly owner: Seat | null;
@@ -638,7 +643,11 @@ export function lotTexture(index: number, print: LotPrint) {
   const { amount, owner, locale, forSale, boardRule = "country" } = print;
   return canvasTexture(width, height, (context) => {
     const tile = getBoard(boardRule)[index];
-    const name = tileName(index, { boardRule }).toLocaleUpperCase(locale);
+    const name = tileName(
+      index,
+      { boardRule },
+      print.boardMap,
+    ).toLocaleUpperCase(locale);
     if (tile.kind === "chance") {
       paintConcrete(context, index, width, height);
       wheel(context, width / 2, height * 0.38, width * 0.36);
@@ -689,24 +698,66 @@ export function lotTexture(index: number, print: LotPrint) {
       context.fillStyle = "#1d3a461a";
       context.fillRect(0, height - 6, width, 6);
     }
-    // The purchase price in ink, or the rent in the owner's color.
+    // Region colors stay visible. A numbered badge identifies the owner.
     const figure =
       tile.kind === "tax"
         ? `${ECONOMY.taxPercent} %`
         : amount === null
           ? ""
           : boardAmount(amount, locale);
-    context.fillStyle = owner == null ? INK : PLAYER_COLORS[owner];
-    fitText(
-      context,
-      figure,
-      width / 2,
-      ground + strip / 2 + 3,
-      width - 26,
-      96,
-      900,
-      DISPLAY_FONT,
-    );
+    if (owner != null) {
+      const ink = PLAYER_COLORS[owner];
+      context.fillStyle = ink;
+      context.fillRect(0, height - 9, width, 9);
+      context.beginPath();
+      context.arc(
+        width * 0.145,
+        ground + strip * 0.5,
+        Math.min(width * 0.108, strip * 0.38),
+        0,
+        Math.PI * 2,
+      );
+      context.fill();
+      context.fillStyle = "white";
+      fitText(
+        context,
+        String(owner + 1),
+        width * 0.145,
+        ground + strip * 0.5 + 2,
+        width * 0.145,
+        54,
+        900,
+        DISPLAY_FONT,
+      );
+      context.fillStyle = INK;
+      fitText(
+        context,
+        figure,
+        width * 0.625,
+        ground + strip * 0.5 + 3,
+        width * 0.69,
+        83,
+        900,
+        DISPLAY_FONT,
+      );
+      if (forSale) {
+        context.strokeStyle = "#ffd043";
+        context.lineWidth = 12;
+        context.strokeRect(6, 6, width - 12, height - 12);
+      }
+    } else {
+      context.fillStyle = INK;
+      fitText(
+        context,
+        figure,
+        width / 2,
+        ground + strip / 2 + 3,
+        width - 26,
+        96,
+        900,
+        DISPLAY_FONT,
+      );
+    }
   });
 }
 
@@ -786,6 +837,7 @@ export function cornerTexture(
   locale: Locale,
   salary: number,
   boardRule: BoardRule = "country",
+  vietnam = false,
 ) {
   const size = Math.round(LOT_DEPTH * PIXELS_PER_UNIT);
   // Front corners show their inner quarter top-left, back corners bottom-right.
@@ -847,6 +899,34 @@ export function cornerTexture(
         900,
         DISPLAY_FONT,
       );
+      return;
+    }
+    if (vietnam && (kind === "island" || kind === "championship")) {
+      const concert = kind === "championship";
+      context.fillStyle = concert ? "#5d4296" : "#d6b182";
+      context.fillRect(0, 0, size, size);
+      context.lineWidth = 5;
+      context.strokeStyle = concert ? "#ffc6fa" : "#ac7954";
+      context.strokeRect(13, 13, size - 26, size - 26);
+      if (concert) {
+        for (let j = 0; j < 3; j++) {
+          context.beginPath();
+          context.arc(
+            size * 0.5,
+            size * 0.5,
+            size * (0.18 + 0.09 * j),
+            0,
+            Math.PI * 2,
+          );
+          context.stroke();
+        }
+      } else {
+        for (let j = 1; j < 8; j++) {
+          context.fillStyle = "#fff3dd44";
+          context.fillRect(0, (size * j) / 8, size, 3);
+          context.fillRect((size * j) / 8, 0, 3, size);
+        }
+      }
       return;
     }
     if (kind === "island") {
@@ -962,7 +1042,7 @@ export function cornerTexture(
  * mown park, a paved plaza for the dice, the roundabout and its avenues, and
  * one street of plots per side, each edged in its city's country color.
  */
-export function lawnTexture(boardRule: BoardRule = "country") {
+export function lawnTexture(boardRule: BoardRule = "country", vietnam = false) {
   const plots = townPlots(boardRule);
   const size = 1536;
   const unit = size / (LAWN_HALF * 2);
@@ -1073,6 +1153,7 @@ export function lawnTexture(boardRule: BoardRule = "country") {
       context.fill();
     }
     disc(0, 0, 0.12, "#e3d6bc");
+    if (vietnam) vietnamPlaza(context);
     // One paved street of plots facing each side.
     const rounded = (
       x: number,
@@ -1197,9 +1278,9 @@ export function labelTexture(text: string) {
     }
     context.strokeStyle = INK;
     context.lineWidth = 16;
-    context.strokeText(text, 320, 78);
+    context.strokeText(text, 320, 78, 600);
     context.fillStyle = "#fffaf0";
-    context.fillText(text, 320, 78);
+    context.fillText(text, 320, 78, 600);
   });
 }
 

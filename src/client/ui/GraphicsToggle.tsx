@@ -9,7 +9,7 @@ export default function GraphicsToggle() {
   const name = useId();
   return (
     <fieldset className="graphics-quality">
-      <legend>{t("Graphismes", "Graphics")}</legend>
+      <legend>{t("Graphismes", "Graphics", "Đồ họa")}</legend>
       <div className="graphics-quality-options">
         {([false, true] as const).map((low) => (
           <label
@@ -26,7 +26,9 @@ export default function GraphicsToggle() {
                 updateSettings({ graphics: low ? "low" : "high" })
               }
             />
-            <span>{low ? t("Faible", "Low") : t("Élevé", "High")}</span>
+            <span>
+              {low ? t("Faible", "Low", "Thấp") : t("Élevé", "High", "Cao")}
+            </span>
           </label>
         ))}
       </div>

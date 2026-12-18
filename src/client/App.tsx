@@ -35,7 +35,7 @@ import type {
 import { RoomCodeSchema, RoomConfigSchema } from "../shared/protocol/index.js";
 import { BOARD_ZOOM } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
-import { translate as t, useLocale } from "./i18n.js";
+import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
 import {
   enterRoom,
   forgetCredentials,
@@ -47,6 +47,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "./settings/store.js";
+import { unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
@@ -70,11 +71,15 @@ import CityCard from "./ui/CityCard.js";
 import { cardName } from "./ui/chance-display.js";
 import DecisionPanel from "./ui/DecisionPanel.js";
 import DiceExplanation from "./ui/DiceExplanation.js";
+import FlatDice from "./ui/FlatDice.js";
 import HeldCardHand from "./ui/HeldCardHand.js";
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
 import LuckCardHelp from "./ui/LuckCardHelp.js";
+import { eventCopy, WorldNotice } from "./ui/Market.js";
 import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
+import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
+import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
 import {
   deviceSeats,
   LobbySeats,
@@ -147,26 +152,32 @@ function victoryReason(kind: WinKind) {
     "last-standing": t(
       "Tous les autres joueurs ont fait faillite.",
       "All other players went bankrupt.",
+      "Tất cả đối thủ đã phá sản.",
     ),
     "triple-monopoly": t(
       "Trois collections complètes.",
       "Three complete city groups.",
+      "Hoàn thành ba nhóm thành phố.",
     ),
     "line-monopoly": t(
       "Une ligne entière du plateau à votre nom.",
       "You own every property on one side of the board.",
+      "Bạn sở hữu toàn bộ một cạnh bàn cờ.",
     ),
     "resort-monopoly": t(
       "Toutes les destinations de vacances réunies.",
       "You own all four beaches.",
+      "Bạn sở hữu cả bốn bãi biển.",
     ),
     "round-limit": t(
       "La plus grande fortune à la fin des manches.",
       "Highest net worth at the round limit.",
+      "Tài sản cao nhất khi hết số vòng.",
     ),
     "time-limit": t(
       "La plus grande fortune à la fin du temps imparti.",
       "Highest net worth when time runs out.",
+      "Tài sản cao nhất khi hết giờ.",
     ),
   };
   return reasons[kind];
@@ -211,19 +222,31 @@ function MatchResults({
           <Icon name="trophy" size={31} />
         </span>
       </div>
-      <p className="victory-call">{t("Victoire !", "Victory!")}</p>
+      <p className="victory-call">
+        {t("Victoire !", "Victory!", "Chiến thắng!")}
+      </p>
       <h2 id="winner-heading">
         {winner?.name}
-        <span>{t("remporte la partie", "wins the game")}</span>
+        <span>
+          {t("remporte la partie", "wins the game", "đã thắng ván này")}
+        </span>
       </h2>
       <p className="victory-reason">{victoryReason(result.kind)}</p>
       <div className="winner-wealth">
-        <span>{t("Fortune finale", "Final net worth")}</span>
+        <span>
+          {t("Fortune finale", "Final net worth", "Tổng tài sản cuối ván")}
+        </span>
         <strong>{money(winnerWealth)}</strong>
       </div>
       <div className="standings-label">
-        <span>{t("Classement final", "Final standings")}</span>
-        <span>{t("Argent + propriétés", "Cash + properties")}</span>
+        <span>{t("Classement final", "Final standings", "Bảng xếp hạng")}</span>
+        <span>
+          {t(
+            "Argent + propriétés",
+            "Cash + properties",
+            "Tiền mặt + bất động sản",
+          )}
+        </span>
       </div>
       <ol className="standings">
         {result.standings.map((standing, index) => (
@@ -256,6 +279,7 @@ function MatchResults({
           {t(
             `${leaderName ?? "Le chef de salle"} peut ramener tout le monde au salon pour une autre partie.`,
             `${leaderName ?? "The room leader"} can bring everyone back to the lobby for another game.`,
+            `${leaderName ?? "The room leader"} có thể đưa mọi người về phòng chờ để chơi ván mới.`,
           )}
         </p>
       )}
@@ -267,16 +291,17 @@ function MatchResults({
         disabledReason={t(
           "Vous quittez la salle. Veuillez patienter.",
           "You are leaving the room. Please wait.",
+          "Đang rời phòng. Vui lòng đợi.",
         )}
       >
-        {t("Quitter la salle", "Leave the room")}
+        {t("Quitter la salle", "Leave the room", "Rời phòng")}
       </ActionButton>
       <button
         type="button"
         className="text-button"
         onClick={(event) => onJournal(event.currentTarget)}
       >
-        {t("Voir le journal de la partie", "View game log")}
+        {t("Voir le journal de la partie", "View game log", "Xem nhật ký")}
         <Icon name="journal" size={16} />
       </button>
     </>
@@ -310,13 +335,19 @@ function BoardFallback({
       className="flat-board"
       data-sale-active={saleTargets !== undefined}
       data-pick-active={targets != null}
-      aria-label={t("Plateau accessible", "Accessible board")}
+      aria-label={t(
+        "Plateau accessible",
+        "Accessible board",
+        "Bàn cờ dễ tiếp cận",
+      )}
     >
+      {state?.status === "active" && <FlatDice />}
       <p className="flat-board-note">
-        {t("Vue légère du plateau", "Simple board view")}
+        {t("Vue légère du plateau", "Simple board view", "Bàn cờ đơn giản")}
       </p>
       {getBoard(boardConfig).map((tile) => {
-        const owner = state ? getProperty(state, tile.index)?.owner : null;
+        const property = state ? getProperty(state, tile.index) : null;
+        const owner = property?.owner;
         return (
           <ActionButton
             type="button"
@@ -324,6 +355,8 @@ function BoardFallback({
             style={
               {
                 "--tile-color": tileColor(tile.index, boardConfig),
+                "--owner-color":
+                  owner != null ? PLAYER_COLORS[owner] : undefined,
               } as CSSProperties
             }
             data-sale={saleTargets?.includes(tile.index) || undefined}
@@ -336,6 +369,7 @@ function BoardFallback({
                 ? t(
                     `Choisir ${tileName(tile.index, boardConfig)} à vendre · ${money(propertyRefund(state, tile.index))}`,
                     `Select ${tileName(tile.index, boardConfig)} to sell · ${money(propertyRefund(state, tile.index))}`,
+                    `Chọn ${tileName(tile.index, boardConfig)} để bán · ${money(propertyRefund(state, tile.index))}`,
                   )
                 : undefined
             }
@@ -344,10 +378,12 @@ function BoardFallback({
                 ? t(
                     "Attendez la fin de l’action en cours.",
                     "Wait for the current action to finish.",
+                    "Đợi hành động hiện tại hoàn tất.",
                   )
                 : t(
                     "Choisissez une propriété en surbrillance disponible pour cette action.",
                     "Choose a highlighted property available for this action.",
+                    "Chọn một bất động sản đang sáng.",
                   )
             }
             disabled={
@@ -356,6 +392,20 @@ function BoardFallback({
             }
             onClick={() => onSelect(tile.index)}
           >
+            {owner != null && (
+              <svg
+                className="flat-house"
+                width="20"
+                height="17"
+                viewBox="0 0 20 17"
+                aria-hidden="true"
+              >
+                <path
+                  fill="currentColor"
+                  d="M1 8 10 1l9 7h-2v8h-5v-5H8v5H3V8Z"
+                />
+              </svg>
+            )}
             <span>{tileName(tile.index, boardConfig)}</span>
             <b
               style={
@@ -393,13 +443,13 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       style={{ color: PLAYER_COLORS[seat] }}
     >
       {state.players.find((player) => player.seat === seat)?.name ??
-        t("Un joueur", "A player")}
+        t("Un joueur", "A player", "Một người chơi")}
     </strong>
   );
   /** Card effects name the hit city's owner, so everyone sees who was affected. */
   const owner = (tile: number) => {
     const seat = getProperty(state, tile)?.owner;
-    return seat == null ? t("la banque", "the bank") : name(seat);
+    return seat == null ? t("la banque", "the bank", "ngân hàng") : name(seat);
   };
   const entry = (
     icon: Parameters<typeof Icon>[0]["name"],
@@ -419,10 +469,24 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
             `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+            `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
           )}
         </>,
       );
+    case "WorldEventChanged":
+      return event.event
+        ? entry("bank", eventCopy(event.event, state).join(" · "))
+        : null;
     case "PropertyBought":
+      if (event.auction)
+        return entry(
+          "buy",
+          <>
+            {name(event.seat)}{" "}
+            {t("remporte", "won the auction for", "thắng đấu giá")}{" "}
+            {tileName(event.tile, state.config)} · {money(event.amount)}
+          </>,
+        );
       return entry(
         "buy",
         <>
@@ -430,6 +494,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
             `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
           )}
         </>,
       );
@@ -441,6 +506,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
             `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+            `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
           )}
         </>,
       );
@@ -452,6 +518,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `rachète ${tileName(event.tile, state.config)} à`,
             `buys out ${tileName(event.tile, state.config)} from`,
+            `mua lại ${tileName(event.tile, state.config)} từ`,
           )}{" "}
           {name(event.previousOwner)} · {money(event.amount)}
         </>,
@@ -464,6 +531,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
             `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
           )}
         </>,
       );
@@ -472,7 +540,11 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         "people",
         <>
           {name(event.seat)}{" "}
-          {t(`paie ${money(event.amount)} à`, `pays ${money(event.amount)} to`)}{" "}
+          {t(
+            `paie ${money(event.amount)} à`,
+            `pays ${money(event.amount)} to`,
+            `trả ${money(event.amount)} cho`,
+          )}{" "}
           {name(event.owner)}
         </>,
       );
@@ -484,6 +556,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `reçoit ${money(event.amount)} au départ`,
             `receives ${money(event.amount)} at Start`,
+            `nhận ${money(event.amount)} ở ô Xuất phát`,
           )}
         </>,
       );
@@ -495,9 +568,14 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `tire « ${cardName(event.card)} »`,
             `draws “${cardName(event.card)}”`,
+            `rút “${cardName(event.card)}”`,
           )}
           {event.roll !== undefined &&
-            t(` · dé ${event.roll}`, ` · die ${event.roll}`)}
+            t(
+              ` · dé ${event.roll}`,
+              ` · die ${event.roll}`,
+              ` · xúc xắc ${event.roll}`,
+            )}
         </>,
       );
     case "PropertyDowngraded":
@@ -505,7 +583,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         "build",
         <>
           {tileName(event.tile, state.config)} ({owner(event.tile)}){" "}
-          {t("perd un bâtiment", "loses a building")}
+          {t("perd un bâtiment", "loses a building", "mất một công trình")}
         </>,
       );
     case "PowerCut":
@@ -516,6 +594,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `coupe le courant à ${tileName(event.tile, state.config)}`,
             `cuts the power in ${tileName(event.tile, state.config)}`,
+            `cắt điện tại ${tileName(event.tile, state.config)}`,
           )}{" "}
           ({owner(event.tile)})
         </>,
@@ -528,6 +607,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `protège ${tileName(event.tile, state.config)}`,
             `shields ${tileName(event.tile, state.config)}`,
+            `bảo vệ ${tileName(event.tile, state.config)}`,
           )}
         </>,
       );
@@ -538,9 +618,10 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `Le bouclier de ${tileName(event.tile, state.config)}`,
             `The shield on ${tileName(event.tile, state.config)}`,
+            `Lá chắn tại ${tileName(event.tile, state.config)}`,
           )}{" "}
           ({owner(event.tile)}){" "}
-          {t("bloque l’attaque de", "blocks the attack from")}{" "}
+          {t("bloque l’attaque de", "blocks the attack from", "chặn đòn của")}{" "}
           {name(event.seat)}
         </>,
       );
@@ -552,6 +633,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `offre ${tileName(event.tile, state.config)} à`,
             `gives ${tileName(event.tile, state.config)} to`,
+            `tặng ${tileName(event.tile, state.config)} cho`,
           )}{" "}
           {name(event.to)}
         </>,
@@ -564,6 +646,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `échange ${tileName(event.tile, state.config)} contre ${tileName(event.otherTile, state.config)} avec`,
             `swaps ${tileName(event.tile, state.config)} for ${tileName(event.otherTile, state.config)} with`,
+            `đổi ${tileName(event.tile, state.config)} lấy ${tileName(event.otherTile, state.config)} với`,
           )}{" "}
           {name(event.otherSeat)}
         </>,
@@ -576,6 +659,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
           {t(
             `joue « ${cardName(event.card)} »`,
             `plays “${cardName(event.card)}”`,
+            `dùng “${cardName(event.card)}”`,
           )}
         </>,
       );
@@ -583,21 +667,31 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       return entry(
         "bank",
         <>
-          {name(event.seat)} {t("fait faillite", "goes bankrupt")}
+          {name(event.seat)} {t("fait faillite", "goes bankrupt", "phá sản")}
         </>,
       );
     case "SentToIsland":
       return entry(
         "pin",
         <>
-          {name(event.seat)} {t("séjourne sur l’île", "arrives on the island")}
+          {name(event.seat)}{" "}
+          {t(
+            "séjourne sur l’île",
+            "arrives on the island",
+            isVietnamBoard() ? "vào Nhà tù Hỏa Lò" : "đến đảo",
+          )}
         </>,
       );
     case "LeftIsland":
       return entry(
         "exit",
         <>
-          {name(event.seat)} {t("quitte l’île", "leaves the island")}
+          {name(event.seat)}{" "}
+          {t(
+            "quitte l’île",
+            "leaves the island",
+            isVietnamBoard() ? "ra tù" : "rời đảo",
+          )}
         </>,
       );
     case "ChampionshipChanged":
@@ -607,6 +701,9 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
             t(
               `Championnat à ${tileName(event.host.tile, state.config)} · loyers ×${event.host.multiplier}`,
               `Championship in ${tileName(event.host.tile, state.config)} · rent ×${event.host.multiplier}`,
+              isVietnamBoard()
+                ? `Concert tại ${tileName(event.host.tile, state.config)} · tiền thuê ×${event.host.multiplier}`
+                : `Giải đấu tại ${tileName(event.host.tile, state.config)} · tiền thuê ×${event.host.multiplier}`,
             ),
           )
         : null;
@@ -614,19 +711,25 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       return entry(
         event.from === null || event.to === null ? "bank" : "people",
         <>
-          {event.from === null ? t("La banque", "The bank") : name(event.from)}{" "}
+          {event.from === null
+            ? t("La banque", "The bank", "Ngân hàng")
+            : name(event.from)}{" "}
           {t(
             `verse ${money(event.amount)} à`,
             `pays ${money(event.amount)} to`,
+            `trả ${money(event.amount)} cho`,
           )}{" "}
-          {event.to === null ? t("la banque", "the bank") : name(event.to)}
+          {event.to === null
+            ? t("la banque", "the bank", "ngân hàng")
+            : name(event.to)}
         </>,
       );
     case "GameOver":
       return entry(
         "trophy",
         <>
-          {name(event.winner)} {t("remporte la partie", "wins the game")}
+          {name(event.winner)}{" "}
+          {t("remporte la partie", "wins the game", "đã thắng ván này")}
         </>,
       );
     default:
@@ -663,7 +766,11 @@ function RandomnessPanel({
       <details className="proof-panel" open={expanded}>
         <summary>
           <span className="proof-indicator" />
-          {t("Dés cryptographiques serveur", "Server-generated dice")}
+          {t(
+            "Dés cryptographiques serveur",
+            "Server-generated dice",
+            "Xúc xắc do máy chủ tạo",
+          )}
           <span>↗</span>
         </summary>
         <div className="proof-body">
@@ -672,13 +779,24 @@ function RandomnessPanel({
               {t(
                 `Dernier lancer : ${proof.dice[0]} + ${proof.dice[1]}`,
                 `Last roll: ${proof.dice[0]} + ${proof.dice[1]}`,
+                `Lần gieo cuối · ${proof.dice[0]} + ${proof.dice[1]}`,
               )}
             </p>
           ) : (
-            <p>{t("Aucun lancer pour le moment.", "No rolls yet.")}</p>
+            <p>
+              {t(
+                "Aucun lancer pour le moment.",
+                "No rolls yet.",
+                "Chưa gieo xúc xắc.",
+              )}
+            </p>
           )}
           <button type="button" className="text-button" onClick={onHelp}>
-            {t("Comment fonctionnent les dés ?", "How are the dice rolled?")}
+            {t(
+              "Comment fonctionnent les dés ?",
+              "How are the dice rolled?",
+              "Xúc xắc hoạt động ra sao?",
+            )}
           </button>
         </div>
       </details>
@@ -691,8 +809,16 @@ function RandomnessPanel({
           className={`proof-indicator ${proof?.verified ? "verified" : ""}`}
         />
         {proof?.verified
-          ? t("Dernier lancer vérifié", "Last roll verified")
-          : t("Dés vérifiables · drand", "Verifiable dice · drand")}
+          ? t(
+              "Dernier lancer vérifié",
+              "Last roll verified",
+              "Đã xác minh lần gieo cuối",
+            )
+          : t(
+              "Dés vérifiables · drand",
+              "Verifiable dice · drand",
+              "Xúc xắc có thể xác minh · drand",
+            )}
         <span>↗</span>
       </summary>
       <div className="proof-body">
@@ -700,18 +826,24 @@ function RandomnessPanel({
           {t(
             "Un signal public futur est choisi avant de connaître son résultat. Le serveur vérifie sa signature, puis transforme les octets en deux dés sans biais de modulo.",
             "A future public beacon round is chosen before its result is known. The server verifies the signature and derives two dice without modulo bias.",
+            "Máy chủ chọn trước một vòng phát số công khai, xác minh chữ ký rồi tạo hai kết quả xúc xắc không thiên lệch.",
           )}
         </p>
         {commitment && (
           <dl>
             <div>
-              <dt>{t("Tour fixé", "Committed round")}</dt>
+              <dt>{t("Tour fixé", "Committed round", "Vòng đã cam kết")}</dt>
               <dd>
-                {commitment.round ?? t("Crypto serveur", "Server randomness")}
+                {commitment.round ??
+                  t(
+                    "Crypto serveur",
+                    "Server randomness",
+                    "Số ngẫu nhiên từ máy chủ",
+                  )}
               </dd>
             </div>
             <div>
-              <dt>{t("Contexte", "Context")}</dt>
+              <dt>{t("Contexte", "Context", "Bối cảnh")}</dt>
               <dd className="proof-value">{commitment.context}</dd>
             </div>
           </dl>
@@ -722,25 +854,36 @@ function RandomnessPanel({
               {t(
                 `Dés : ${proof.dice[0]} + ${proof.dice[1]}`,
                 `Dice: ${proof.dice[0]} + ${proof.dice[1]}`,
+                `Xúc xắc · ${proof.dice[0]} + ${proof.dice[1]}`,
               )}{" "}
               ·{" "}
               {proof.verified
                 ? t(
                     "Signature vérifiée par le serveur",
                     "Signature verified by the server",
+                    "Máy chủ đã xác minh chữ ký.",
                   )
                 : t(
                     "Source cryptographique serveur",
                     "Server cryptographic source",
+                    "Nguồn mật mã máy chủ",
                   )}
             </p>
             {proof.randomness && (
               <label>
-                {t("Aléa public", "Public randomness")}
+                {t(
+                  "Aléa public",
+                  "Public randomness",
+                  "Số ngẫu nhiên công khai",
+                )}
                 <input
                   readOnly
                   value={proof.randomness}
-                  aria-label={t("Aléa public drand", "Public drand randomness")}
+                  aria-label={t(
+                    "Aléa public drand",
+                    "Public drand randomness",
+                    "Nguồn drand công khai",
+                  )}
                 />
               </label>
             )}
@@ -753,6 +896,7 @@ function RandomnessPanel({
                   aria-label={t(
                     "Signature du signal drand",
                     "drand beacon signature",
+                    "Chữ ký drand",
                   )}
                 />
               </label>
@@ -766,7 +910,7 @@ function RandomnessPanel({
                 )
               }
             >
-              {t("Copier la preuve", "Copy proof")}
+              {t("Copier la preuve", "Copy proof", "Sao chép bằng chứng")}
               <Icon name="copy" size={15} />
             </button>
             <button
@@ -774,7 +918,11 @@ function RandomnessPanel({
               className="text-button proof-download"
               onClick={downloadProof}
             >
-              {t("Télécharger la preuve ↓", "Download proof ↓")}
+              {t(
+                "Télécharger la preuve ↓",
+                "Download proof ↓",
+                "Tải bằng chứng ↓",
+              )}
             </button>
           </>
         )}
@@ -783,6 +931,7 @@ function RandomnessPanel({
             {t(
               "La preuve apparaîtra après le premier lancer.",
               "The proof appears after the first roll.",
+              "Bằng chứng sẽ hiện sau lần gieo đầu tiên.",
             )}
           </p>
         )}
@@ -791,7 +940,7 @@ function RandomnessPanel({
           target="_blank"
           rel="noreferrer"
         >
-          {t("Comprendre drand ↗", "About drand ↗")}
+          {t("Comprendre drand ↗", "About drand ↗", "Về drand ↗")}
         </a>
       </div>
     </details>
@@ -822,11 +971,13 @@ function Help({
       onClose={onClose}
     >
       <div className="help-top">
-        <h2 id="help-heading">{t("Comment jouer", "How to play")}</h2>
+        <h2 id="help-heading">
+          {t("Comment jouer", "How to play", "Cách chơi")}
+        </h2>
         <button
           type="button"
           className="icon-button"
-          aria-label={t("Fermer les règles", "Close rules")}
+          aria-label={t("Fermer les règles", "Close rules", "Đóng luật chơi")}
           onClick={onClose}
         >
           <Icon name="close" />
@@ -836,6 +987,7 @@ function Help({
         {t(
           "Une partie de 2 à 4 joueurs, avec des amis ou des bots.",
           "Two to four players, with friends or bots.",
+          "2 đến 4 người, chơi với bạn bè hoặc máy.",
         )}
       </p>
       <button
@@ -848,43 +1000,58 @@ function Help({
         {t(
           `Voir les ${new Set(chanceDeck(config)).size} cartes Surprise`,
           `View all ${new Set(chanceDeck(config)).size} luck cards`,
+          `Xem cả ${new Set(chanceDeck(config)).size} thẻ cơ hội`,
         )}
         <Icon name="arrow" size={15} />
       </button>
       <ol className="rules-list">
         <li>
-          <b>{t("Lancez et voyagez", "Roll and move")}</b>
+          <b>{t("Lancez et voyagez", "Roll and move", "Gieo và di chuyển")}</b>
           <span>
             {t(
               "Deux dés vous déplacent. Un double vous offre un nouveau lancer si cette option est activée ; trois doubles vous envoient sur l’île.",
               "Move using two dice. Doubles grant another roll when that rule is enabled; three doubles send you to the island.",
+              isVietnamBoard()
+                ? "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn vào Nhà tù Hỏa Lò."
+                : "Gieo hai xúc xắc để di chuyển. Nếu luật cho phép, gieo đôi được thêm lượt. Ba lần đôi liên tiếp sẽ đưa bạn ra đảo.",
             )}
           </span>
         </li>
         <li>
-          <b>{t("Achetez et construisez", "Buy and build")}</b>
+          <b>
+            {t("Achetez et construisez", "Buy and build", "Mua và xây dựng")}
+          </b>
           <span>
             {t(
               "Choisissez un terrain ou un bâtiment. Vos visiteurs paient le loyer ; les collections de villes, les festivals et le championnat l’augmentent.",
               "Choose land or a building. Other players pay rent when they land there; complete city groups, festivals and the championship increase the rent.",
+              isVietnamBoard()
+                ? "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và Concert giúp tăng tiền thuê."
+                : "Mua đất hoặc xây nhà. Đối thủ dừng ở đó phải trả tiền thuê. Sở hữu trọn nhóm, lễ hội và giải đấu giúp tăng tiền thuê.",
             )}
           </span>
         </li>
         <li>
-          <b>{t("Gardez une réserve", "Keep cash in reserve")}</b>
+          <b>
+            {t("Gardez une réserve", "Keep cash in reserve", "Dự trữ tiền mặt")}
+          </b>
           <span>
             {t(
               "Un rachat peut renverser la partie. Vendez des propriétés si vous devez payer plus que votre trésorerie.",
               "A buyout can change ownership. Sell properties if a payment exceeds your cash.",
+              "Đối thủ có thể mua lại đất. Nếu thiếu tiền thanh toán, hãy bán tài sản.",
             )}
           </span>
         </li>
         <li>
-          <b>{t("Visez la victoire", "Winning the game")}</b>
+          <b>
+            {t("Visez la victoire", "Winning the game", "Cách chiến thắng")}
+          </b>
           <span>
             {t(
               "Dernier joueur debout, trois collections complètes, une ligne complète ou les quatre plages : plusieurs routes mènent à la victoire selon les réglages. À la fin du temps, la fortune totale départage les joueurs.",
               "Win by being the last player standing, completing three city groups, owning a whole side or all four beaches, depending on the room settings. When time runs out, highest net worth wins.",
+              "Tùy luật phòng, bạn thắng khi là người cuối cùng còn lại, hoàn thành ba nhóm thành phố, sở hữu trọn một cạnh hoặc cả bốn bãi biển. Hết giờ, người có tổng tài sản cao nhất thắng.",
             )}
           </span>
         </li>
@@ -892,7 +1059,7 @@ function Help({
       {open && <LuckCardHelp config={config} />}
       <section className="help-dice" aria-labelledby="help-dice-heading">
         <h3 id="help-dice-heading">
-          {t("Le tirage des dés", "How dice are rolled")}
+          {t("Le tirage des dés", "How dice are rolled", "Cách gieo xúc xắc")}
         </h3>
         {mode === "secure" ? (
           <DiceExplanation />
@@ -901,12 +1068,13 @@ function Help({
             {t(
               "Cette ancienne salle conserve ses dés drand : chaque lancer attend un signal public et sa signature vérifiée.",
               "This older room keeps its drand dice: each roll waits for a public beacon and a verified signature.",
+              "Phòng cũ dùng drand. Mỗi lần gieo cần đợi tín hiệu công khai và xác minh chữ ký.",
             )}
           </p>
         )}
       </section>
       <button type="button" className="button primary" onClick={onClose}>
-        {t("C’est parti", "Got it")}
+        {t("C’est parti", "Got it", "Đã hiểu")}
         <Icon name="arrow" />
       </button>
     </dialog>
@@ -939,7 +1107,11 @@ function MatchClock({
     <time
       className="match-clock"
       dateTime={`PT${seconds}S`}
-      title={t("Temps de partie restant", "Time remaining")}
+      title={t(
+        "Temps de partie restant",
+        "Time remaining",
+        "Thời gian còn lại",
+      )}
     >
       {text}
     </time>
@@ -1000,11 +1172,12 @@ function NetworkStatus({
     <button
       type="button"
       className={`network-status ${className}`}
-      aria-label={t("Débogage réseau", "Network debug")}
+      aria-label={t("Débogage réseau", "Network debug", "Chẩn đoán mạng")}
       aria-haspopup="dialog"
       title={t(
         "Ouvrir le débogage réseau. Dernière mesure du ping Cloudflare.",
         "Open network debug. Last Cloudflare ping measurement.",
+        "Mở chẩn đoán mạng và xem ping Cloudflare gần nhất.",
       )}
       onClick={onClick}
     >
@@ -1244,14 +1417,14 @@ function MatchView({
       : null;
   const diceToolLabel =
     config.randomnessMode === "drand"
-      ? t("Dés et preuve", "Dice and proof")
-      : t("À propos des dés", "About the dice");
+      ? t("Dés et preuve", "Dice and proof", "Xúc xắc và bằng chứng")
+      : t("À propos des dés", "About the dice", "Về xúc xắc");
   const toolsTitle =
     tool === "journal"
-      ? t("Carnet de voyage", "Game log")
+      ? t("Carnet de voyage", "Game log", "Nhật ký ván chơi")
       : tool === "proof"
         ? diceToolLabel
-        : t("Votre salle", "Your room");
+        : t("Votre salle", "Your room", "Phòng của bạn");
   const journalEntries = history
     .map((event, index) => ({ content: eventText(event, game), key: index }))
     .filter((item) => item.content !== null)
@@ -1365,7 +1538,11 @@ function MatchView({
             fallback={
               <div className="scene-loading">
                 <span className="spinner" />
-                {t("Votre plateau prend place…", "Loading board…")}
+                {t(
+                  "Votre plateau prend place…",
+                  "Loading board…",
+                  "Đang tải bàn cờ…",
+                )}
               </div>
             }
           >
@@ -1392,6 +1569,7 @@ function MatchView({
         </SceneBoundary>
       </div>
 
+      <WorldNotice state={game} />
       <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
 
       <header className="match-topbar">
@@ -1403,6 +1581,7 @@ function MatchView({
                 {t(
                   `Manche ${game.round}/${game.config.roundLimit}`,
                   `Round ${game.round}/${game.config.roundLimit}`,
+                  `Vòng ${game.round}/${game.config.roundLimit}`,
                 )}
               </span>
             )}
@@ -1410,8 +1589,16 @@ function MatchView({
             <span
               className="match-clock"
               role="img"
-              aria-label={t("Durée illimitée", "Unlimited duration")}
-              title={t("Durée illimitée", "Unlimited duration")}
+              aria-label={t(
+                "Durée illimitée",
+                "Unlimited duration",
+                "Không giới hạn",
+              )}
+              title={t(
+                "Durée illimitée",
+                "Unlimited duration",
+                "Không giới hạn",
+              )}
             >
               ∞
             </span>
@@ -1427,7 +1614,7 @@ function MatchView({
               className="text-button"
               onClick={() => openPauseMenu()}
             >
-              {t("Partie en pause", "Game paused")}
+              {t("Partie en pause", "Game paused", "Đã tạm dừng")}
             </button>
           )}
         </div>
@@ -1441,8 +1628,8 @@ function MatchView({
             <>
               <span className="connection-dot" data-state={room.connection} />
               {room.connection === "offline"
-                ? t("Hors ligne", "Offline")
-                : t("Reconnexion…", "Reconnecting…")}
+                ? t("Hors ligne", "Offline", "Ngoại tuyến")
+                : t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")}
             </>
           )}
         </span>
@@ -1450,7 +1637,7 @@ function MatchView({
 
       <nav
         className="game-tools"
-        aria-label={t("Outils de la partie", "Game tools")}
+        aria-label={t("Outils de la partie", "Game tools", "Công cụ")}
       >
         <StreamerToggle
           enabled={streamer}
@@ -1460,17 +1647,27 @@ function MatchView({
         <ActionButton
           type="button"
           className="game-tool-button"
-          aria-label={t("Recentrer le plateau", "Reset board view")}
-          data-help-title={t("Recentrer le plateau", "Reset board view")}
+          aria-label={t(
+            "Recentrer le plateau",
+            "Reset board view",
+            "Đặt lại góc nhìn",
+          )}
+          data-help-title={t(
+            "Recentrer le plateau",
+            "Reset board view",
+            "Đặt lại góc nhìn",
+          )}
           data-help-message={t(
             "Revenir à la vue par défaut.",
             "Return to the default view.",
+            "Trở về góc nhìn ban đầu.",
           )}
           data-help-pin="false"
           disabled={!boardZoomAvailable}
           disabledReason={t(
             "Le recentrage est disponible sur le plateau 3D.",
             "Reset view is available on the 3D board.",
+            "Có thể đặt lại góc nhìn trên bàn cờ 3D.",
           )}
           onClick={onViewReset}
         >
@@ -1479,8 +1676,8 @@ function MatchView({
         <button
           type="button"
           className="game-tool-button"
-          aria-label={t("Carnet de voyage", "Game log")}
-          title={t("Carnet de voyage", "Game log")}
+          aria-label={t("Carnet de voyage", "Game log", "Nhật ký ván chơi")}
+          title={t("Carnet de voyage", "Game log", "Nhật ký ván chơi")}
           aria-expanded={tool === "journal"}
           aria-controls="game-tool-panel"
           onClick={(event) => showTool("journal", event.currentTarget)}
@@ -1503,8 +1700,8 @@ function MatchView({
         <button
           type="button"
           className="game-tool-button"
-          aria-label={t("Règles de la partie", "Game rules")}
-          title={t("Règles de la partie", "Game rules")}
+          aria-label={t("Règles de la partie", "Game rules", "Luật chơi")}
+          title={t("Règles de la partie", "Game rules", "Luật chơi")}
           aria-haspopup="dialog"
           onClick={(event) =>
             openPauseMenu("rules", false, event.currentTarget)
@@ -1520,10 +1717,11 @@ function MatchView({
               ? t(
                   `Inviter des joueurs · ${askingToJoin} demande${askingToJoin > 1 ? "s" : ""} d’entrée`,
                   `Invite players · ${askingToJoin} asking to join`,
+                  `Mời người chơi · ${askingToJoin} người xin vào`,
                 )
-              : t("Inviter des joueurs", "Invite players")
+              : t("Inviter des joueurs", "Invite players", "Mời bạn bè")
           }
-          title={t("Inviter des joueurs", "Invite players")}
+          title={t("Inviter des joueurs", "Invite players", "Mời bạn bè")}
           aria-expanded={tool === "room"}
           onClick={(event) => showTool("room", event.currentTarget)}
         >
@@ -1537,8 +1735,8 @@ function MatchView({
         <button
           type="button"
           className="game-tool-button"
-          aria-label={t("Comment jouer", "How to play")}
-          title={t("Comment jouer", "How to play")}
+          aria-label={t("Comment jouer", "How to play", "Cách chơi")}
+          title={t("Comment jouer", "How to play", "Cách chơi")}
           onClick={onHelp}
         >
           <Icon name="book" size={18} />
@@ -1546,8 +1744,8 @@ function MatchView({
         <button
           type="button"
           className="game-tool-button"
-          aria-label={t("Menu pause", "Pause menu")}
-          title={t("Menu pause", "Pause menu")}
+          aria-label={t("Menu pause", "Pause menu", "Menu tạm dừng")}
+          title={t("Menu pause", "Pause menu", "Menu tạm dừng")}
           aria-haspopup="dialog"
           aria-expanded={pauseOpen}
           onClick={() => openPauseMenu()}
@@ -1558,11 +1756,14 @@ function MatchView({
 
       <section
         className="player-roster"
-        aria-label={t("Joueurs de la partie", "Players")}
+        aria-label={t("Joueurs de la partie", "Players", "Người chơi")}
       >
         {game.players.map((player) => {
           const active =
             decidingSeat === player.seat && game.status === "active";
+          const speech = room.chat.findLast(
+            (line) => line.seat === player.seat && line.name === player.name,
+          );
           const presence = room.lobby?.seats.find(
             (entry) => entry.seat === player.seat,
           );
@@ -1579,7 +1780,19 @@ function MatchView({
               animate={{ opacity: player.bankrupt ? 0.7 : 1 }}
               transition={{ duration: reducedMotion ? 0 : 0.2 }}
             >
-              <PlayerAvatar seat={player.seat} />
+              {speech && <PlayerSpeech key={speech.id} line={speech} />}
+              {own !== null &&
+              own !== player.seat &&
+              game.status === "active" ? (
+                <ReactionPicker
+                  seat={player.seat}
+                  name={player.name}
+                  disabled={room.chatLimited || room.connection !== "online"}
+                  send={room.reactTo}
+                />
+              ) : (
+                <PlayerAvatar seat={player.seat} />
+              )}
               <div className="player-card-body">
                 <div className="player-name-row">
                   <strong title={player.name}>{player.name}</strong>
@@ -1596,14 +1809,14 @@ function MatchView({
                     !presence?.online) && (
                     <span>
                       {player.seat === own
-                        ? t("Vous", "You")
+                        ? t("Vous", "You", "Bạn")
                         : player.bankrupt
-                          ? t("Faillite", "Bankrupt")
+                          ? t("Faillite", "Bankrupt", "Phá sản")
                           : mySeats.includes(player.seat)
-                            ? t("Ce PC", "This PC")
+                            ? t("Ce PC", "This PC", "Máy này")
                             : player.control === "bot"
                               ? `Bot · ${botDifficultyName(player.botDifficulty ?? game.config.botDifficulty)}`
-                              : t("Absent", "Away")}
+                              : t("Absent", "Away", "Vắng mặt")}
                     </span>
                   )}
                 </div>
@@ -1619,6 +1832,7 @@ function MatchView({
                   title={t(
                     `Fortune ${money(netWorth(game, player.seat))} · ${player.properties.length} propriété${player.properties.length > 1 ? "s" : ""}`,
                     `Net worth ${money(netWorth(game, player.seat))} · ${player.properties.length} ${player.properties.length === 1 ? "property" : "properties"}`,
+                    `Tài sản ${money(netWorth(game, player.seat))} · ${player.properties.length} ${player.properties.length === 1 ? "property" : "properties"}`,
                   )}
                 >
                   <span className="coin-symbol" aria-hidden="true">
@@ -1635,6 +1849,7 @@ function MatchView({
                   aria-label={t(
                     `${player.heldCards.length} carte${player.heldCards.length > 1 ? "s" : ""}`,
                     `${player.heldCards.length} card${player.heldCards.length === 1 ? "" : "s"}`,
+                    `${player.heldCards.length} thẻ`,
                   )}
                 >
                   ×{player.heldCards.length}
@@ -1701,12 +1916,13 @@ function MatchView({
                     )?.name
                   : undefined
               }
-              act={(action) =>
+              act={(action, power) =>
                 room.act(
                   action,
                   controlSeat !== null && controlSeat !== own
                     ? controlSeat
                     : undefined,
+                  power,
                 )
               }
               blocked={saleBlocked}
@@ -1747,7 +1963,11 @@ function MatchView({
               <button
                 type="button"
                 className="icon-button"
-                aria-label={t("Fermer les outils", "Close tools")}
+                aria-label={t(
+                  "Fermer les outils",
+                  "Close tools",
+                  "Đóng công cụ",
+                )}
                 onClick={closeTools}
               >
                 <Icon name="close" size={17} />
@@ -1760,10 +1980,12 @@ function MatchView({
                     ? t(
                         `Vos cartes : ${ownPlayer.heldCards.map(cardName).join(" · ")}`,
                         `Your cards: ${ownPlayer.heldCards.map(cardName).join(" · ")}`,
+                        `Thẻ của bạn · ${ownPlayer.heldCards.map(cardName).join(" · ")}`,
                       )
                     : t(
                         "Toutes les actions récentes de la partie.",
                         "Recent game actions.",
+                        "Hoạt động gần đây.",
                       )}
                 </p>
                 <ol>
@@ -1776,6 +1998,7 @@ function MatchView({
                     {t(
                       "Lancez les dés pour commencer.",
                       "Roll the dice to start.",
+                      "Gieo xúc xắc để bắt đầu.",
                     )}
                   </p>
                 )}
@@ -1795,12 +2018,12 @@ function MatchView({
             {tool === "room" && (
               <div className="room-tool">
                 <span className="small-label">
-                  {t("Code de votre salle", "Room code")}
+                  {t("Code de votre salle", "Room code", "Mã phòng")}
                 </span>
                 <div className="room-tool-code">
                   <strong>
                     {streamer
-                      ? t("Code masqué", "Code hidden")
+                      ? t("Code masqué", "Code hidden", "Đã ẩn mã")
                       : credentials.roomCode}
                   </strong>
                   <button
@@ -1810,8 +2033,16 @@ function MatchView({
                   >
                     <Icon name={copied ? "check" : "copy"} size={16} />
                     {copied
-                      ? t("Invitation copiée", "Invite copied")
-                      : t("Copier l’invitation", "Copy invite")}
+                      ? t(
+                          "Invitation copiée",
+                          "Invite copied",
+                          "Đã sao chép lời mời",
+                        )
+                      : t(
+                          "Copier l’invitation",
+                          "Copy invite",
+                          "Sao chép lời mời",
+                        )}
                   </button>
                 </div>
                 <WaitingRoom
@@ -1834,7 +2065,13 @@ function MatchView({
                 />
                 {leader ? (
                   <div className="leader-tools">
-                    <h3>{t("Vous menez la salle", "You lead this room")}</h3>
+                    <h3>
+                      {t(
+                        "Vous menez la salle",
+                        "You lead this room",
+                        "Bạn là chủ phòng",
+                      )}
+                    </h3>
                     <RoomLock
                       locked={room.lobby?.locked ?? false}
                       pending={room.pending}
@@ -1856,6 +2093,7 @@ function MatchView({
                     {t(
                       `Chef de salle : ${leaderName ?? "-"}`,
                       `Room leader: ${leaderName ?? "-"}`,
+                      `Chủ phòng · ${leaderName ?? "-"}`,
                     )}
                   </p>
                 )}
@@ -1935,6 +2173,7 @@ function MatchView({
           {t(
             "Scène au repos · rendu à la demande",
             "Scene idle · on-demand rendering",
+            "Cảnh tĩnh · chỉ vẽ khi cần",
           )}
         </div>
       )}
@@ -2045,6 +2284,7 @@ function App() {
         t(
           "Choisissez un nom pour prendre place sur le plateau.",
           "Enter a player name.",
+          "Nhập tên người chơi.",
         ),
       );
       document.getElementById("player-name")?.focus();
@@ -2055,6 +2295,7 @@ function App() {
         t(
           "Le code de salle contient six lettres ou chiffres.",
           "Room codes contain six letters or digits.",
+          "Mã phòng gồm 6 chữ cái hoặc chữ số.",
         ),
       );
       return;
@@ -2090,6 +2331,7 @@ function App() {
           : t(
               "Impossible d’ouvrir la partie. Réessayez.",
               "Could not open the game. Try again.",
+              "Không mở được trò chơi. Hãy thử lại.",
             ),
       );
     } finally {
@@ -2141,6 +2383,7 @@ function App() {
     worldTourRule: room.lobby?.worldTourRule ?? "free-and-own",
     fourResortRent: room.lobby?.fourResortRent ?? true,
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
+    marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
     chanceRule: room.lobby?.chanceRule ?? "reworked",
     resortFestivals: room.lobby ? resortFestivals(room.lobby) : false,
     escapeCard: room.lobby ? room.lobby.escapeCard === true : true,
@@ -2157,6 +2400,8 @@ function App() {
     room.lobby?.seats.filter((seat) => seat.control !== null).length ?? 0;
   return (
     <main
+      onPointerDownCapture={unlockSound}
+      onKeyDownCapture={unlockSound}
       className={isGame ? "game-shell" : "lobby-shell"}
       data-reduced-motion={reducedMotion}
     >
@@ -2171,14 +2416,14 @@ function App() {
             <button
               type="button"
               className="text-button personal-settings-trigger"
-              aria-label={t("Réglages", "Settings")}
-              title={t("Réglages", "Settings")}
+              aria-label={t("Réglages", "Settings", "Cài đặt")}
+              title={t("Réglages", "Settings", "Cài đặt")}
               aria-haspopup="dialog"
               aria-expanded={homeSettingsTab !== null}
               onClick={() => setHomeSettingsTab("video")}
             >
               <Icon name="settings" size={18} />
-              <span>{t("Réglages", "Settings")}</span>
+              <span>{t("Réglages", "Settings", "Cài đặt")}</span>
             </button>
             <button
               type="button"
@@ -2186,7 +2431,7 @@ function App() {
               onClick={() => setHelpOpen(true)}
             >
               <Icon name="book" size={18} />
-              <span>{t("Comment jouer", "How to play")}</span>
+              <span>{t("Comment jouer", "How to play", "Cách chơi")}</span>
             </button>
             {(credentials || invitationCode !== null) && (
               <ActionButton
@@ -2196,8 +2441,8 @@ function App() {
                 onClick={() => void leave()}
               >
                 {room.leaving
-                  ? t("Départ en cours…", "Leaving…")
-                  : t("Quitter", "Leave")}
+                  ? t("Départ en cours…", "Leaving…", "Đang rời…")
+                  : t("Quitter", "Leave", "Rời phòng")}
               </ActionButton>
             )}
           </div>
@@ -2220,25 +2465,34 @@ function App() {
             <div className="welcome-copy">
               <span className="travel-stamp">
                 <Icon name="people" size={17} />
-                {t("4 places · amis ou bots", "4 seats · friends or bots")}
+                {t(
+                  "4 places · amis ou bots",
+                  "4 seats · friends or bots",
+                  "4 ghế · bạn bè hoặc máy",
+                )}
               </span>
-              <h1>{t("Nouvelle partie", "New game")}</h1>
+              <h1>{t("Nouvelle partie", "New game", "Ván mới")}</h1>
               <p className="welcome-intro">
                 {t(
                   "Achetez. Construisez. Améliorez. Encaissez.",
                   "Buy. Build. Upgrade. Collect.",
+                  "Mua đất. Xây nhà. Nâng cấp. Thu tiền.",
                 )}
               </p>
               <div className="welcome-form">
                 <label htmlFor="player-name">
-                  {t("Votre nom de joueur", "Player name")}
+                  {t("Votre nom de joueur", "Player name", "Tên người chơi")}
                 </label>
                 <input
                   id="player-name"
                   value={name}
                   maxLength={24}
                   autoComplete="nickname"
-                  placeholder={t("Votre pseudo", "Your nickname")}
+                  placeholder={t(
+                    "Votre pseudo",
+                    "Your nickname",
+                    "Biệt danh của bạn",
+                  )}
                   onChange={(event) => setName(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") void enter();
@@ -2256,13 +2510,21 @@ function App() {
                     <Icon name="dice" size={24} />
                   )}
                   {loading
-                    ? t("Préparation du salon…", "Preparing the lobby…")
-                    : t("Jouer", "Play")}
+                    ? t(
+                        "Préparation du salon…",
+                        "Preparing the lobby…",
+                        "Đang tạo phòng…",
+                      )
+                    : t("Jouer", "Play", "Chơi")}
                   <Icon name="arrow" />
                 </ActionButton>
                 <div className="join-form">
                   <label htmlFor="room-code">
-                    {t("Vous avez un code ?", "Have a room code?")}
+                    {t(
+                      "Vous avez un code ?",
+                      "Have a room code?",
+                      "Bạn có mã phòng?",
+                    )}
                   </label>
                   <div>
                     <input
@@ -2288,7 +2550,7 @@ function App() {
                       disabled={loading}
                       onClick={() => void enter(true)}
                     >
-                      {t("Rejoindre", "Join")}
+                      {t("Rejoindre", "Join", "Tham gia")}
                       <Icon name="arrow" size={18} />
                     </ActionButton>
                   </div>
@@ -2317,7 +2579,11 @@ function App() {
                   fallback={
                     <div className="scene-loading">
                       <span className="spinner" />
-                      {t("Chargement du plateau…", "Loading board…")}
+                      {t(
+                        "Chargement du plateau…",
+                        "Loading board…",
+                        "Đang tải bàn cờ…",
+                      )}
                     </div>
                   }
                 >
@@ -2339,7 +2605,7 @@ function App() {
             {invitationCode === null && (
               <div className="welcome-quick-settings">
                 <span className="welcome-setup-title">
-                  {t("Réglages rapides", "Quick settings")}
+                  {t("Réglages rapides", "Quick settings", "Cài đặt nhanh")}
                 </span>
                 <QuickSettings config={config} onChange={setConfig} />
               </div>
@@ -2351,21 +2617,22 @@ function App() {
           <div className="room-lobby-main">
             <span className="travel-stamp">
               <Icon name="people" size={17} />
-              {t("Salle de jeu", "Game room")}
+              {t("Salle de jeu", "Game room", "Phòng chơi")}
             </span>
-            <h1>{t("Joueurs", "Players")}</h1>
+            <h1>{t("Joueurs", "Players", "Người chơi")}</h1>
             <p className="welcome-intro">
               {t(
                 "De 2 à 4 joueurs. Vos amis prennent la place d’un bot en entrant ce code ; un joueur assis à côté de vous peut jouer sur ce PC.",
                 "2 to 4 players. Friends take a bot’s seat by entering this code; someone next to you can play on this PC.",
+                "2 đến 4 người. Bạn bè nhập mã này để thay máy. Người ngồi cạnh có thể chơi chung máy tính.",
               )}
             </p>
             <div className="room-code-block">
               <div>
-                <span>{t("Code de la salle", "Room code")}</span>
+                <span>{t("Code de la salle", "Room code", "Mã phòng")}</span>
                 <strong>
                   {streamer
-                    ? t("Code masqué", "Code hidden")
+                    ? t("Code masqué", "Code hidden", "Đã ẩn mã")
                     : credentials.roomCode}
                 </strong>
               </div>
@@ -2376,8 +2643,8 @@ function App() {
               >
                 <Icon name={copied ? "check" : "copy"} />
                 {copied
-                  ? t("Lien copié", "Link copied")
-                  : t("Copier l’invitation", "Copy invite")}
+                  ? t("Lien copié", "Link copied", "Đã sao chép liên kết")
+                  : t("Copier l’invitation", "Copy invite", "Sao chép lời mời")}
               </button>
             </div>
             <LobbySeats
@@ -2416,13 +2683,19 @@ function App() {
                     ? t(
                         "Il faut au moins 2 joueurs : ajoutez un bot ou invitez un ami.",
                         "At least 2 players are needed: add a bot or invite a friend.",
+                        "Cần ít nhất 2 người. Hãy thêm máy hoặc mời bạn bè.",
                       )
                     : seated < ECONOMY.maximumPlayers
                       ? t(
                           `Partie à ${seated} joueurs. Les places libres resteront vides.`,
                           `${seated}-player game. Open seats will stay empty.`,
+                          `Ván ${seated} người. Ghế trống sẽ được giữ nguyên.`,
                         )
-                      : t("Partie à 4 joueurs.", "4-player game.")}
+                      : t(
+                          "Partie à 4 joueurs.",
+                          "4-player game.",
+                          "Ván 4 người.",
+                        )}
                 </p>
                 <ActionButton
                   type="button"
@@ -2434,15 +2707,18 @@ function App() {
                         ? t(
                             "Reconnectez-vous au serveur avant de démarrer.",
                             "Reconnect to the server before starting.",
+                            "Kết nối lại trước khi bắt đầu.",
                           )
                         : settingsDirty
                           ? t(
                               "Les réglages s’enregistrent à la fermeture de leur fenêtre.",
                               "Settings save when their window closes.",
+                              "Cài đặt được lưu khi đóng cửa sổ.",
                             )
                           : t(
                               "Ajoutez un bot ou invitez un ami : il faut au moins 2 joueurs.",
                               "Add a bot or invite a friend: at least 2 players are needed.",
+                              "Thêm máy hoặc mời bạn bè để có ít nhất 2 người.",
                             )
                   }
                   disabled={
@@ -2455,8 +2731,12 @@ function App() {
                 >
                   <Icon name="dice" />
                   {starting
-                    ? t("Le plateau se prépare…", "Preparing board…")
-                    : t("Démarrer la partie", "Start game")}
+                    ? t(
+                        "Le plateau se prépare…",
+                        "Preparing board…",
+                        "Đang chuẩn bị bàn cờ…",
+                      )
+                    : t("Démarrer la partie", "Start game", "Bắt đầu")}
                   <Icon name="arrow" />
                 </ActionButton>
               </>
@@ -2467,6 +2747,7 @@ function App() {
                 {t(
                   `En attente du démarrage par ${leaderName ?? "le chef de salle"}.`,
                   `Waiting for ${leaderName ?? "the room leader"} to start.`,
+                  `Đợi ${leaderName ?? "the room leader"} bắt đầu.`,
                 )}
               </p>
             )}
@@ -2482,12 +2763,12 @@ function App() {
             >
               <Icon name="sliders" size={21} />
               <span className="settings-trigger-title">
-                {t("Règles de la partie", "Game rules")}
+                {t("Règles de la partie", "Game rules", "Luật chơi")}
               </span>
               <span className="settings-trigger-hint">
                 {leader
-                  ? t("Personnaliser", "Customize")
-                  : t("Consulter", "View")}
+                  ? t("Personnaliser", "Customize", "Tùy chỉnh")
+                  : t("Consulter", "View", "Xem")}
               </span>
               <Icon name="arrow" size={17} />
             </button>
@@ -2506,7 +2787,11 @@ function App() {
               <Suspense
                 fallback={
                   <div className="scene-loading">
-                    {t("Préparation du plateau…", "Preparing board…")}
+                    {t(
+                      "Préparation du plateau…",
+                      "Preparing board…",
+                      "Đang chuẩn bị bàn cờ…",
+                    )}
                   </div>
                 }
               >
@@ -2546,12 +2831,34 @@ function App() {
           cloudflarePing={cloudflarePing}
         />
       )}
+      {room.reactions.map((event) => (
+        <ReactionFlight
+          key={event.id}
+          event={event}
+          reduced={reducedMotion}
+          finish={room.finishReaction}
+        />
+      ))}
+      {credentials && room.you?.seat != null && (
+        <RoomChat
+          key={credentials.roomCode}
+          lines={room.chat}
+          online={room.connection === "online" && !room.leaving}
+          limited={room.chatLimited}
+          send={room.sendChat}
+          inGame={Boolean(isGame)}
+        />
+      )}
       {credentials && !game && (
         <div className="lobby-connection" role="status">
           <span className="connection-dot" data-state={room.connection} />
           {room.connection === "online"
-            ? t("Salle connectée", "Room connected")
-            : t("Connexion à votre salle…", "Connecting to your room…")}
+            ? t("Salle connectée", "Room connected", "Đã kết nối phòng")
+            : t(
+                "Connexion à votre salle…",
+                "Connecting to your room…",
+                "Đang kết nối phòng…",
+              )}
         </div>
       )}
       {room.error && (
@@ -2566,15 +2873,20 @@ function App() {
               disabledReason={t(
                 "Vous quittez la salle. Veuillez patienter.",
                 "You are leaving the room. Please wait.",
+                "Đang rời phòng. Vui lòng đợi.",
               )}
             >
-              {t("Reconnecter", "Reconnect")}
+              {t("Reconnecter", "Reconnect", "Kết nối lại")}
             </ActionButton>
           )}
           <button
             type="button"
             className="icon-button"
-            aria-label={t("Fermer le message", "Dismiss message")}
+            aria-label={t(
+              "Fermer le message",
+              "Dismiss message",
+              "Đóng thông báo",
+            )}
             onClick={room.clearError}
           >
             <Icon name="close" size={18} />
@@ -2631,7 +2943,13 @@ function App() {
       {!isGame && (
         <footer className="lobby-footer">
           <span className="lobby-credit">
-            <span>{t("Crée par Poli & GJJS", "Made by Poli & GJJS")}</span>
+            <span>
+              {t(
+                "Crée par Poli & GJJS",
+                "Made by Poli & GJJS",
+                "Tác giả Poli & GJJS",
+              )}
+            </span>
             {debug && (
               <>
                 <span aria-hidden="true">-</span>
@@ -2648,7 +2966,7 @@ function App() {
             target="_blank"
             rel="noopener"
           >
-            {t("Voir sur GitHub", "View on GitHub")}
+            {t("Voir sur GitHub", "View on GitHub", "Xem trên GitHub")}
           </a>
           <Changelog />
         </footer>

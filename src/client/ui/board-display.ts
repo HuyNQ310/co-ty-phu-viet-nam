@@ -7,16 +7,56 @@ import {
   boardRule,
   economyRule,
   type GameConfig,
+  landPrice,
   type PublicState,
   type Seat,
 } from "../../shared/engine/index.js";
 import { getLocale, translate } from "../i18n.js";
 
+import { getSettings } from "../settings/store.js";
+
+const destinations = [
+  "Sa Pa",
+  "Hà Giang",
+  "Cao Bằng",
+  "Hạ Long",
+  "Hải Phòng",
+  "Hà Nội",
+  "Ninh Bình",
+  "Thanh Hóa",
+  "Vinh",
+  "Đồng Hới",
+  "Huế",
+  "Đà Nẵng",
+  "Hội An",
+  "Quy Nhơn",
+  "Nha Trang",
+  "Đà Lạt",
+  "Buôn Ma Thuột",
+  "Cần Thơ",
+  "Vũng Tàu",
+  "TP.HCM",
+];
+const islands = ["Cát Bà", "Hoàng Sa", "Trường Sa", "Phú Quốc"];
+function vietnamNames(rule: "legacy" | "country") {
+  let city = 0;
+  return getBoard(rule).map((tile) =>
+    tile.kind === "city"
+      ? destinations[city++]
+      : tile.kind === "resort"
+        ? islands[tile.resort - 1]
+        : undefined,
+  );
+}
+const vietnamBoards = {
+  legacy: vietnamNames("legacy"),
+  country: vietnamNames("country"),
+};
 export const PLAYER_COLORS = [
-  "#be3d24",
-  "#236cce",
-  "#8151b5",
-  "#26764c",
+  "#d52935",
+  "#1264ce",
+  "#8e35cf",
+  "#00844d",
 ] as const;
 export const PLAYER_LABELS = ["Corail", "Océan", "Lavande", "Forêt"] as const;
 // Six vivid hues spread around the wheel and two muted concrete tones, so
@@ -188,8 +228,19 @@ const LEGACY_ENGLISH_TILE_NAMES = [
   "Tokyo",
 ] as const;
 type BoardConfig = Pick<GameConfig, "boardRule">;
-export function tileName(index: number, config?: BoardConfig): string {
+export function tileName(
+  index: number,
+  config?: BoardConfig,
+  map = getSettings().boardMap,
+): string {
   const legacy = config !== undefined && boardRule(config) === "legacy";
+  if (map === "vietnam") {
+    if (index === 8) return "Nhà tù Hỏa Lò";
+    if (index === 16) return "Concert";
+    if (index === 24) return "Sân bay Tân Sơn Nhất";
+    const place = vietnamBoards[legacy ? "legacy" : "country"][index];
+    if (place) return place;
+  }
   return translate(
     (legacy ? LEGACY_TILE_NAMES : TILE_NAMES)[index] ?? "",
     (legacy ? LEGACY_ENGLISH_TILE_NAMES : ENGLISH_TILE_NAMES)[index] ?? "",
@@ -208,6 +259,14 @@ export const TILE_ICONS: Record<string, string> = {
   resort: "☂",
   city: "⌂",
 };
+// Keep the district on the pavement. Every owned building uses its current seat.
+export function buildingColor(
+  index: number,
+  owner: Seat | null | undefined,
+  config?: BoardConfig,
+) {
+  return owner == null ? tileColor(index, config) : PLAYER_COLORS[owner];
+}
 export function tileColor(index: number, config?: BoardConfig) {
   const tile = getBoard(config)[index];
   return tile.kind === "city"
@@ -221,9 +280,15 @@ export function tileColor(index: number, config?: BoardConfig) {
 /** Land price under the match's frozen rules; new rooms use the reference grid. */
 export function tilePrice(
   index: number,
-  state: Pick<PublicState, "config"> | null = null,
+  state: Pick<PublicState, "config"> | PublicState | null = null,
 ) {
   const tile = getBoard(state?.config)[index];
+  if (
+    state &&
+    "properties" in state &&
+    (tile.kind === "city" || tile.kind === "resort")
+  )
+    return landPrice(state, index);
   return tile.kind === "city"
     ? getTileLandPrice(
         tile.index,
@@ -246,12 +311,16 @@ export function pawnOffset(seat: Seat): [number, number] {
 }
 /** Exact amount with grouped digits (1 800 000), for balances players track. */
 export function fullMoney(value: number) {
-  return new Intl.NumberFormat(getLocale() === "fr" ? "fr-FR" : "en-GB", {
-    maximumFractionDigits: 0,
-  }).format(value);
+  return new Intl.NumberFormat(
+    getLocale() === "vi" ? "vi-VN" : getLocale() === "fr" ? "fr-FR" : "en-GB",
+    {
+      maximumFractionDigits: 0,
+    },
+  ).format(value);
 }
 export function money(value: number) {
-  const locale = getLocale() === "fr" ? "fr-CH" : "en-GB";
+  const locale =
+    getLocale() === "vi" ? "vi-VN" : getLocale() === "fr" ? "fr-CH" : "en-GB";
   if (Math.abs(value) >= 1_000_000)
     return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value / 1_000_000)} M`;
   if (Math.abs(value) >= 1000)

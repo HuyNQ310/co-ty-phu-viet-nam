@@ -1,0 +1,72 @@
+.model-open,
+.model-gallery button,
+.model-gallery select {
+  border: 1px solid #b8d4d5;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 800;
+  background: #e1f4ef;
+  color: #114d53;
+  cursor: pointer;
+  padding: 7px 14px;
+}
+.model-open {
+  display: block;
+  margin: 6px auto 12px;
+  font-size: 14px;
+}
+.model-gallery {
+  width: min(510px, 88vw);
+  max-height: 86vh;
+  background: #fffcf2;
+  border: 0;
+  border-radius: 24px;
+  padding: 20px;
+  color: #173e47;
+  box-shadow: 0 16px 64px #10283552;
+}
+.model-gallery::backdrop {
+  background: #0b2947a6;
+}
+.model-gallery header,
+.model-nav,
+.model-gallery label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 18px;
+}
+.model-gallery button {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.model-gallery select {
+  flex: 1;
+  text-align: center;
+  font-size: 16px;
+}
+.model-gallery label {
+  font-size: 14px;
+  font-weight: 800;
+}
+.model-gallery input {
+  width: 70%;
+  accent-color: #137977;
+}
+.model-stage {
+  height: min(365px, 44vh);
+  background: radial-gradient(ellipse at 50% 30%, #fffdf3, #d3efe5);
+  border-radius: 18px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+.model-stage[data-concert="true"] {
+  background: radial-gradient(
+    ellipse at 50% 70%,
+    #525190,
+    #292353 55%,
+    #100f2c
+  );
+}

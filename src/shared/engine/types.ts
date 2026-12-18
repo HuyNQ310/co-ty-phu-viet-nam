@@ -20,6 +20,7 @@ export type SeatInfo = {
   readonly seat?: Seat;
 };
 export type GameConfig = {
+  readonly marketEvents?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -104,9 +105,32 @@ export const CHANCE_CARDS = [
   "Escape",
   ...REWORKED_CHANCE_CARDS,
 ] as const;
-export type ChanceCard = (typeof CHANCE_CARDS)[number];
+export const MARKET_CARDS = [
+  "City Auction",
+  "Beach Auction",
+  "Lucky Envelope",
+  "Night Market",
+  "Bank Dividend",
+  "Tourist Season",
+  "Express Train",
+  "Beach Break",
+  "Heritage Fund",
+  "Street Repairs",
+  "Monsoon",
+  "Lantern Festival",
+] as const;
+export type MarketCard = (typeof MARKET_CARDS)[number];
+export type ChanceCard = (typeof CHANCE_CARDS)[number] | MarketCard;
+export const BANK_TERMS = {
+  principal: 100_000,
+  maturity: 120_000,
+  repayment: 115_000,
+} as const;
+export type BankAccount = "savings" | "loan";
 /** Cards that cost the drawer money, a turn or ground; framed as bad cards. */
 export const BAD_CHANCE_CARDS: readonly ChanceCard[] = [
+  "Street Repairs",
+  "Monsoon",
   "Stranded",
   "Parking Fine",
   "Audit",
@@ -134,6 +158,7 @@ export type TargetCard =
   | "Patron"
   | "Gift";
 export type PlayerState = {
+  readonly account?: BankAccount | null;
   readonly playerId: string;
   readonly name: string;
   readonly control: "human" | "bot";
@@ -162,6 +187,14 @@ export type PropertyState = {
 type DecisionBase = { readonly seat: Seat; readonly deadline: number };
 export type PendingDecision = DecisionBase &
   (
+    | {
+        readonly kind: "auction";
+        readonly tile: number;
+        readonly asking: number;
+        readonly leader: Seat | null;
+        readonly bid: number;
+        readonly queue: readonly Seat[];
+      }
     | { readonly kind: "roll" }
     | { readonly kind: "island"; readonly fee: number }
     | {
@@ -213,7 +246,23 @@ export type PauseState =
       readonly requestedBy: Seat;
       readonly startedAt: number;
     };
+export const WORLD_EVENTS = [
+  "storm",
+  "tet",
+  "boom",
+  "crisis",
+  "concert",
+  "tourism",
+  "tax",
+] as const;
+export type WorldEvent = {
+  readonly kind: (typeof WORLD_EVENTS)[number];
+  readonly tiles: readonly number[];
+  readonly transfers: readonly { seat: Seat; amount: number }[];
+};
 export type PublicState = {
+  readonly nextEventRound?: number;
+  readonly worldEvent?: WorldEvent | null;
   readonly gameId: string;
   readonly config: GameConfig;
   readonly players: readonly PlayerState[];
@@ -300,6 +349,8 @@ export type GameCreatedEvent = {
 };
 export type DiceRolledEvent = {
   readonly type: "DiceRolled";
+  /** Cosmetic throw intensity, never an input to dice resolution. */
+  readonly power?: number;
   readonly seat: Seat;
   readonly dice: readonly [number, number];
   readonly isDouble: boolean;
@@ -353,6 +404,11 @@ export type GameEvent =
   | SalaryPaidEvent
   | TurnPhaseChangedEvent
   | TurnAdvancedEvent
+  | {
+      readonly type: "WorldEventChanged";
+      readonly event: WorldEvent | null;
+      readonly nextEventRound: number;
+    }
   | SentToIslandEvent
   | IslandEscapeFailedEvent
   | LeftIslandEvent
@@ -377,6 +433,7 @@ export type GameEvent =
     }
   | {
       readonly type: "PropertyBought";
+      readonly auction?: boolean;
       readonly seat: Seat;
       readonly tile: number;
       readonly level: BuildLevel;
@@ -423,6 +480,7 @@ export type GameEvent =
     }
   | {
       readonly type: "MoneyTransferred";
+      readonly account?: BankAccount | null;
       readonly from: Seat | null;
       readonly to: Seat | null;
       readonly amount: number;
@@ -493,6 +551,9 @@ export type GameEvent =
     };
 export type RollAction = { readonly type: "Roll" };
 export type Action =
+  | { readonly type: "Deposit" }
+  | { readonly type: "Borrow" }
+  | { readonly type: "Bid" }
   | RollAction
   | { readonly type: "RequestPause" }
   | { readonly type: "VotePause"; readonly accept: boolean }

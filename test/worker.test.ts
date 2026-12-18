@@ -262,6 +262,56 @@ afterEach(() => {
 });
 
 describe("Authoritative private rooms", () => {
+  it("delivers seated chat and targeted reactions without spending the next dice sequence", async () => {
+    const { inboxes, state, seq } = await startFour();
+    inboxes[1].send({ type: "chat", text: "  Chúc cả phòng may mắn!  " });
+    const lines = await Promise.all(inboxes.map((i) => i.next("chat")));
+    for (const [index, line] of lines.entries())
+      expect(line).toEqual({
+        type: "chat",
+        id: lines[0].id,
+        name: "Bo",
+        seat: 1,
+        text: "Chúc cả phòng may mắn!",
+        mine: index === 1,
+      });
+    inboxes[1].send({ type: "reaction", target: 1, kind: "tomato" });
+    inboxes[1].send({ type: "reaction", target: 2, kind: "brick" });
+    for (const inbox of inboxes)
+      expect(await inbox.next("reaction")).toMatchObject({
+        seat: 1,
+        target: 2,
+        kind: "brick",
+      });
+    inboxes[state.activeSeat].send({
+      type: "intent",
+      id: "with-strength",
+      atSeq: seq,
+      action: { type: "Roll" },
+      power: 73,
+    });
+    for (const inbox of inboxes) {
+      const batch = await inbox.next("events");
+      expect(batch.fromSeq).toBe(seq + 1);
+      expect(batch.events.find((e) => e.type === "DiceRolled")).toMatchObject({
+        seat: state.activeSeat,
+        power: 73,
+      });
+      expect(batch.proofs?.[0].proof.mode).toBe("secure");
+    }
+  });
+  it("limits social messages independently of gameplay commands", async () => {
+    const { inboxes } = await startFour();
+    for (let i = 0; i < 6; i++) inboxes[1].send({ type: "chat", text: "Chào" });
+    expect(await inboxes[1].next("chat-limited")).toEqual({
+      type: "chat-limited",
+    });
+    inboxes[2].send({ type: "chat", text: "Xin chào" });
+    expect(await inboxes[2].next("chat")).toMatchObject({ seat: 1 });
+    for (let i = 0; i < 4; i++) await inboxes[2].next("chat");
+    expect(await inboxes[2].next("chat")).toMatchObject({ seat: 2 });
+  });
+
   it("accepts exact duration and decision settings and starts with the chosen deadline", async () => {
     const response = await createRoom({
       name: "Alex",
@@ -2937,6 +2987,7 @@ describe("Authoritative private rooms", () => {
           .toArray()[0].json,
       ) as GameState;
       const {
+        marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
         startLandingBonus: _bonus,
@@ -3006,7 +3057,13 @@ describe("Authoritative private rooms", () => {
           "UPDATE state SET json=? WHERE id=1",
           JSON.stringify({
             ...saved,
-            config: { ...saved.config, festivalDistribution: marker },
+            config: {
+              ...saved.config,
+              marketEvents: undefined,
+              sellBeyondDebt: undefined,
+              startLandingBonus: undefined,
+              festivalDistribution: marker,
+            },
           }),
         );
       });
@@ -3026,12 +3083,18 @@ describe("Authoritative private rooms", () => {
               .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
               .toArray()[0].json,
           ) as GameState;
-          sql.exec("UPDATE meta SET v='14' WHERE k='rulesVersion'");
+          sql.exec("UPDATE meta SET v='15' WHERE k='rulesVersion'");
           sql.exec(
             "UPDATE state SET json=? WHERE id=1",
             JSON.stringify({
               ...saved,
-              config: { ...saved.config, festivalDistribution: "spread" },
+              config: {
+                ...saved.config,
+                marketEvents: true,
+                sellBeyondDebt: true,
+                startLandingBonus: true,
+                festivalDistribution: "spread",
+              },
             }),
           );
         });
@@ -3075,13 +3138,14 @@ describe("Authoritative private rooms", () => {
             .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
             .toArray()[0].json,
         ) as GameState;
-        const { sellBeyondDebt: _extraSales, ...oldConfig } = saved.config;
+        const { marketEvents: _market, ...v14 } = saved.config;
+        const { sellBeyondDebt: _extraSales, ...oldConfig } = v14;
         sql.exec("UPDATE meta SET v=? WHERE k='rulesVersion'", String(version));
         sql.exec(
           "UPDATE state SET json=? WHERE id=1",
           JSON.stringify({
             ...saved,
-            config: version === 14 ? saved.config : oldConfig,
+            config: version === 14 ? v14 : oldConfig,
             phase: "resolve",
             players: saved.players.map((player) =>
               player.seat === active
@@ -3141,7 +3205,7 @@ describe("Authoritative private rooms", () => {
     },
   );
 
-  it("freezes new rooms on rules version 14 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it("freezes new rooms on rules version 15 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3176,7 +3240,9 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("14");
+    expect(rules).toBe("15");
+    expect(game.state.config.marketEvents).toBe(true);
+    expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
     const resumed = await connect(game.credentials[0]);
     const welcome = await resumed.next("welcome");
@@ -3185,6 +3251,8 @@ describe("Authoritative private rooms", () => {
     expect(welcome.snapshot?.config.festivalDistribution).toBe("spread");
     expect(welcome.snapshot?.config.resortFestivals).toBe(false);
     expect(welcome.lobby.escapeCard).toBe(true);
+    expect(welcome.lobby.marketEvents).toBe(true);
+    expect(welcome.snapshot?.nextEventRound).toBe(game.state.nextEventRound);
     expect(welcome.lobby.sellBeyondDebt).toBe(true);
     expect(welcome.snapshot?.config.escapeCard).toBe(true);
     expect(welcome.snapshot?.config.sellBeyondDebt).toBe(true);
@@ -3220,7 +3288,8 @@ describe("Authoritative private rooms", () => {
           .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
           .toArray()[0];
         const saved = JSON.parse(row.json) as GameState;
-        const { sellBeyondDebt: _extraSales, ...v13 } = saved.config;
+        const { marketEvents: _market, ...v14 } = saved.config;
+        const { sellBeyondDebt: _extraSales, ...v13 } = v14;
         const { startLandingBonus: _bonus, ...v12 } = v13;
         const { festivalDistribution: _distribution, ...v11 } = v12;
         const { chanceRule: _chance, ...v9 } = v11;
@@ -3239,7 +3308,7 @@ describe("Authoritative private rooms", () => {
         // Tour marker.
         const config =
           version === "14"
-            ? saved.config
+            ? v14
             : version === "13"
               ? v13
               : version === "12"
@@ -3358,6 +3427,7 @@ describe("Authoritative private rooms", () => {
       const saved = JSON.parse(row.json) as GameState;
       const {
         escapeCard: _escape,
+        marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
         chanceRule: _chance,
@@ -3525,6 +3595,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
         chanceRule: _chance,
@@ -3646,6 +3717,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
         chanceRule: _chance,
@@ -3825,6 +3897,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
         chanceRule: _chance,
@@ -3946,13 +4019,13 @@ describe("Authoritative private rooms", () => {
   it("rejects saved games with unsupported or inconsistent frozen rules versions", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
-    for (const rulesVersion of [2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 999]) {
+    for (const rulesVersion of [2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 999]) {
       // Versions 2 and 3 cannot use this new match's reference markers, version 5
       // cannot carry its World Tour marker, version 6 cannot exclude resort
       // festivals, version 7 the version-8 markers, version 8 the Escape card,
       // version 9 the reworked Chance deck, versions 10-12 the Start landing
       // bonus, version 11 the spread marker, version 13 the open-ended
-      // sale marker, and 999 is unknown.
+      // sale marker, version 14 the market marker, and 999 is unknown.
       await runInDurableObject(stub, (_instance, durableState) =>
         durableState.storage.sql.exec(
           "UPDATE meta SET v=? WHERE k='rulesVersion'",
@@ -3970,7 +4043,7 @@ describe("Authoritative private rooms", () => {
     // Restore to let normal socket close callbacks finish under the supported rules.
     await runInDurableObject(stub, (_instance, durableState) =>
       durableState.storage.sql.exec(
-        "UPDATE meta SET v='14' WHERE k='rulesVersion'",
+        "UPDATE meta SET v='15' WHERE k='rulesVersion'",
       ),
     );
   });

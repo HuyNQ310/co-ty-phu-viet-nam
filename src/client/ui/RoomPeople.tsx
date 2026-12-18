@@ -31,8 +31,8 @@ export function RoomLeaderPicker({
     <section className="room-leader-picker" aria-labelledby="room-leader-title">
       <h3 id="room-leader-title">
         {leader
-          ? t("Changer le chef de salle", "Change room leader")
-          : t("Joueurs", "Players")}
+          ? t("Changer le chef de salle", "Change room leader", "Đổi chủ phòng")
+          : t("Joueurs", "Players", "Người chơi")}
       </h3>
       <ul>
         {lobby.seats
@@ -45,14 +45,14 @@ export function RoomLeaderPicker({
               entry.control === "human" &&
               entry.controller === null;
             const status = current
-              ? t("Chef de salle", "Room leader")
+              ? t("Chef de salle", "Room leader", "Chủ phòng")
               : entry.control === "bot"
-                ? t("Bot", "Bot")
+                ? t("Bot", "Bot", "Máy")
                 : entry.controller !== null
-                  ? t("Joueur local", "Local player")
+                  ? t("Joueur local", "Local player", "Người chơi cùng máy")
                   : !entry.online
-                    ? t("Absent", "Away")
-                    : t("Joueur", "Player");
+                    ? t("Absent", "Away", "Vắng mặt")
+                    : t("Joueur", "Player", "Người chơi");
             return (
               <li key={entry.seat}>
                 <ActionButton
@@ -66,20 +66,24 @@ export function RoomLeaderPicker({
                       ? t(
                           "En attente de la connexion au serveur.",
                           "Waiting for the server connection.",
+                          "Đang chờ kết nối máy chủ.",
                         )
                       : !leader
                         ? t(
                             "Seul le chef de salle peut transmettre ce rôle.",
                             "Only the room leader can pass on this role.",
+                            "Chỉ chủ phòng mới được chuyển quyền.",
                           )
                         : current
                           ? t(
                               "Ce joueur est déjà chef de salle.",
                               "This player is already the room leader.",
+                              "Người này đã là chủ phòng.",
                             )
                           : t(
                               "Choisissez un joueur humain qui dispose de sa propre connexion.",
                               "Choose a human player with their own connection.",
+                              "Chọn người chơi thật có kết nối riêng.",
                             )
                   }
                   aria-pressed={current}
@@ -88,6 +92,7 @@ export function RoomLeaderPicker({
                       ? t(
                           `Nommer ${entry.name} chef de salle`,
                           `Make ${entry.name} the room leader`,
+                          `Đặt ${entry.name} làm chủ phòng`,
                         )
                       : entry.name
                   }
@@ -158,6 +163,7 @@ export function LobbySeats({
   const orderReason = t(
     "Remplissez d’abord la première place libre.",
     "Fill the first open seat first.",
+    "Hãy điền ghế trống đầu tiên.",
   );
   function addLocal(event: FormEvent, seat: Seat) {
     event.preventDefault();
@@ -187,7 +193,11 @@ export function LobbySeats({
                 onSubmit={(event) => addLocal(event, seat)}
               >
                 <label htmlFor={`local-player-${seat}`}>
-                  {t("Joueur sur ce PC", "Player on this PC")}
+                  {t(
+                    "Joueur sur ce PC",
+                    "Player on this PC",
+                    "Người chơi trên máy này",
+                  )}
                 </label>
                 <input
                   id={`local-player-${seat}`}
@@ -196,7 +206,7 @@ export function LobbySeats({
                   // biome-ignore lint/a11y/noAutofocus: the field is the only control of the form the player just opened.
                   autoFocus
                   autoComplete="off"
-                  placeholder={t("Son pseudo", "Their nickname")}
+                  placeholder={t("Son pseudo", "Their nickname", "Biệt danh")}
                   onChange={(event) => setLocalName(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") setNaming(null);
@@ -212,21 +222,23 @@ export function LobbySeats({
                         ? t(
                             "En attente de la connexion au serveur.",
                             "Waiting for the server connection.",
+                            "Đang chờ kết nối máy chủ.",
                           )
                         : t(
                             "Saisissez le nom du joueur.",
                             "Enter the player’s name.",
+                            "Nhập tên người chơi.",
                           )
                     }
                   >
-                    {t("Ajouter", "Add")}
+                    {t("Ajouter", "Add", "Thêm")}
                   </ActionButton>
                   <button
                     type="button"
                     className="text-button"
                     onClick={() => setNaming(null)}
                   >
-                    {t("Annuler", "Cancel")}
+                    {t("Annuler", "Cancel", "Hủy")}
                   </button>
                 </div>
               </form>
@@ -243,10 +255,14 @@ export function LobbySeats({
                     +
                   </span>
                 )}
-                <strong>{t("Place libre", "Open seat")}</strong>
+                <strong>{t("Place libre", "Open seat", "Ghế trống")}</strong>
                 {you === null ? (
                   <span>
-                    {t("En attente d’un joueur", "Waiting for a player")}
+                    {t(
+                      "En attente d’un joueur",
+                      "Waiting for a player",
+                      "Đang chờ người chơi",
+                    )}
                   </span>
                 ) : (
                   <div className="seat-choices">
@@ -261,6 +277,7 @@ export function LobbySeats({
                         aria-label={t(
                           `Ajouter un bot à la place ${seat + 1}`,
                           `Add a bot to seat ${seat + 1}`,
+                          `Thêm máy vào ghế ${seat + 1}`,
                         )}
                         onClick={() => onAddBot(seat)}
                       >
@@ -278,6 +295,7 @@ export function LobbySeats({
                       aria-label={t(
                         `Ajouter un joueur sur ce PC à la place ${seat + 1}`,
                         `Add a player on this PC to seat ${seat + 1}`,
+                        `Thêm người chơi cùng máy vào ghế ${seat + 1}`,
                       )}
                       onClick={() => {
                         setLocalName("");
@@ -285,7 +303,7 @@ export function LobbySeats({
                       }}
                     >
                       <Icon name="screen" size={16} />
-                      {t("Sur ce PC", "On this PC")}
+                      {t("Sur ce PC", "On this PC", "Trên máy này")}
                     </ActionButton>
                   </div>
                 )}
@@ -321,6 +339,7 @@ export function LobbySeats({
                 aria-label={t(
                   `${player.name} : Bot · ${currentLevel}. Passer à ${nextLevel}`,
                   `${player.name}: Bot · ${currentLevel}. Switch to ${nextLevel}`,
+                  `${player.name}: Máy · ${currentLevel}. Đổi sang ${nextLevel}`,
                 )}
                 disabled={disabled || pending || !leader}
                 disabledReason={
@@ -328,15 +347,18 @@ export function LobbySeats({
                     ? t(
                         "Seul le chef de salle peut changer le niveau de ce bot.",
                         "Only the room leader can change this bot's level.",
+                        "Chỉ chủ phòng được thay đổi cài đặt này.",
                       )
                     : pending
                       ? t(
                           "En attente de confirmation.",
                           "Waiting for confirmation.",
+                          "Đang chờ xác nhận.",
                         )
                       : t(
                           "Reconnectez-vous pour changer le niveau de ce bot.",
                           "Reconnect to change this bot's level.",
+                          "Kết nối lại để đổi độ khó của máy.",
                         )
                 }
                 onClick={() => onBotDifficulty(seat, nextDifficulty)}
@@ -348,22 +370,23 @@ export function LobbySeats({
               <span className="seat-status">
                 {local
                   ? player.controller === you
-                    ? t("Sur votre PC", "On your PC")
+                    ? t("Sur votre PC", "On your PC", "Trên máy bạn")
                     : t(
                         `Sur le PC de ${controllerName}`,
                         `On ${controllerName}’s PC`,
+                        `Trên máy của ${controllerName}`,
                       )
                   : !player.online
-                    ? t("Connexion…", "Connecting…")
+                    ? t("Connexion…", "Connecting…", "Đang kết nối…")
                     : seat === you
-                      ? t("Vous", "You")
-                      : t("En ligne", "Online")}
+                      ? t("Vous", "You", "Bạn")
+                      : t("En ligne", "Online", "Trực tuyến")}
               </span>
             )}
             {seat === lobby?.hostSeat && (
               <span className="host-label">
                 <Icon name="crown" size={13} />
-                {t("Chef", "Leader")}
+                {t("Chef", "Leader", "Chủ phòng")}
               </span>
             )}
             {removable && (
@@ -376,8 +399,13 @@ export function LobbySeats({
                     ? t(
                         `Retirer le bot ${player.name}`,
                         `Remove bot ${player.name}`,
+                        `Xóa máy ${player.name}`,
                       )
-                    : t(`Retirer ${player.name}`, `Remove ${player.name}`)
+                    : t(
+                        `Retirer ${player.name}`,
+                        `Remove ${player.name}`,
+                        `Xóa ${player.name}`,
+                      )
                 }
                 onClick={() =>
                   player.control === "bot"
@@ -396,11 +424,12 @@ export function LobbySeats({
                 aria-label={t(
                   `Nommer ${player.name} chef de salle`,
                   `Make ${player.name} the room leader`,
+                  `Đặt ${player.name} làm chủ phòng`,
                 )}
                 onClick={() => onTransferHost(seat)}
               >
                 <Icon name="crown" size={13} />
-                {t("Nommer chef", "Make leader")}
+                {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
               </ActionButton>
             )}
           </li>
@@ -437,7 +466,9 @@ export function WaitingRoom({
   if (!lobby?.waiting.length) return null;
   return (
     <section className="waiting-room" aria-labelledby="waiting-room-heading">
-      <h2 id="waiting-room-heading">{t("Salle d’attente", "Waiting room")}</h2>
+      <h2 id="waiting-room-heading">
+        {t("Salle d’attente", "Waiting room", "Phòng chờ")}
+      </h2>
       <ul>
         {lobby.waiting.map((member) => (
           <li key={member.id} data-approved={member.approved}>
@@ -445,14 +476,19 @@ export function WaitingRoom({
               <strong>{member.name}</strong>
               <small>
                 {!member.approved
-                  ? t("Demande à entrer", "Asks to join")
+                  ? t("Demande à entrer", "Asks to join", "Xin tham gia")
                   : lobby.status === "lobby"
-                    ? t("Attend une place libre", "Waiting for an open seat")
+                    ? t(
+                        "Attend une place libre",
+                        "Waiting for an open seat",
+                        "Chờ ghế trống",
+                      )
                     : t(
                         "Attend la prochaine partie",
                         "Waiting for the next game",
+                        "Chờ ván tiếp theo",
                       )}
-                {!member.online && t(" · absent", " · away")}
+                {!member.online && t(" · absent", " · away", " · vắng mặt")}
               </small>
             </span>
             {leader && (
@@ -466,10 +502,11 @@ export function WaitingRoom({
                       aria-label={t(
                         `Accepter ${member.name}`,
                         `Accept ${member.name}`,
+                        `Chấp nhận ${member.name}`,
                       )}
                       onClick={() => onAdmit(member.id)}
                     >
-                      {t("Accepter", "Accept")}
+                      {t("Accepter", "Accept", "Đồng ý")}
                     </ActionButton>
                     <ActionButton
                       type="button"
@@ -478,10 +515,11 @@ export function WaitingRoom({
                       aria-label={t(
                         `Refuser ${member.name}`,
                         `Decline ${member.name}`,
+                        `Từ chối ${member.name}`,
                       )}
                       onClick={() => onDeny(member.id)}
                     >
-                      {t("Refuser", "Decline")}
+                      {t("Refuser", "Decline", "Từ chối")}
                     </ActionButton>
                   </>
                 ) : (
@@ -495,11 +533,16 @@ export function WaitingRoom({
                         aria-label={t(
                           `Donner la place de ${bot.name} à ${member.name}`,
                           `Give ${bot.name}’s seat to ${member.name}`,
+                          `Nhường ghế của ${bot.name} cho ${member.name}`,
                         )}
                         onClick={() => onReplaceBot(member.id, bot.seat)}
                       >
                         <Icon name="bot" size={15} />
-                        {t(`Place de ${bot.name}`, `${bot.name}’s seat`)}
+                        {t(
+                          `Place de ${bot.name}`,
+                          `${bot.name}’s seat`,
+                          `Ghế của ${bot.name}`,
+                        )}
                       </ActionButton>
                     ))}
                     <ActionButton
@@ -509,6 +552,7 @@ export function WaitingRoom({
                       aria-label={t(
                         `Retirer ${member.name} de la salle d’attente`,
                         `Remove ${member.name} from the waiting room`,
+                        `Xóa ${member.name} khỏi phòng chờ`,
                       )}
                       onClick={() => onDeny(member.id)}
                     >
@@ -551,6 +595,7 @@ export function RoomLock({
       data-disabled-reason={t(
         "En attente de la connexion au serveur.",
         "Waiting for the server connection.",
+        "Đang chờ kết nối máy chủ.",
       )}
     >
       <input
@@ -565,12 +610,13 @@ export function RoomLock({
       <span>
         <strong>
           <Icon name="lock" size={14} />
-          {t("Verrouiller la salle", "Lock the room")}
+          {t("Verrouiller la salle", "Lock the room", "Khóa phòng")}
         </strong>
         <small>
           {t(
             "Vous acceptez ou refusez chaque nouvel arrivant.",
             "You accept or decline each newcomer.",
+            "Bạn có thể chấp nhận hoặc từ chối từng người xin vào.",
           )}
         </small>
       </span>
@@ -598,15 +644,18 @@ export function WaitingNotice({
         ? t(
             `${leaderName ?? "Le chef de salle"} doit accepter votre entrée.`,
             `${leaderName ?? "The room leader"} needs to let you in.`,
+            `Cần ${leaderName ?? "The room leader"} cho phép bạn vào.`,
           )
         : lobby?.status === "lobby"
           ? t(
               "Toutes les places sont prises. Vous prendrez la prochaine qui se libère.",
               "Every seat is taken. You will get the next one that opens.",
+              "Đã hết ghế. Hãy chờ ghế trống tiếp theo.",
             )
           : t(
               "Vous regardez la partie. Le chef de salle peut vous donner la place d’un bot, sinon vous jouerez à la suivante.",
               "You are watching this game. The room leader can give you a bot’s seat; otherwise you play in the next one.",
+              "Bạn đang xem ván chơi. Hãy đợi chủ phòng đưa mọi người về phòng chờ.",
             )}
     </p>
   );
@@ -641,7 +690,7 @@ export function ReturnToLobby({
         disabled={disabled}
         onClick={onConfirm}
       >
-        {t("Retour au salon", "Back to the lobby")}
+        {t("Retour au salon", "Back to the lobby", "Về phòng chờ")}
         <Icon name="arrow" />
       </ActionButton>
     );
@@ -653,7 +702,11 @@ export function ReturnToLobby({
         disabled={disabled}
         onClick={() => setConfirming(true)}
       >
-        {t("Ramener tout le monde au salon", "Bring everyone to the lobby")}
+        {t(
+          "Ramener tout le monde au salon",
+          "Bring everyone to the lobby",
+          "Đưa tất cả về phòng chờ",
+        )}
       </ActionButton>
     );
   return (
@@ -662,6 +715,7 @@ export function ReturnToLobby({
         {t(
           "La partie en cours s’arrête pour tout le monde. Les places et les réglages restent.",
           "The current game ends for everyone. Seats and settings stay.",
+          "Ván chơi sẽ kết thúc với tất cả mọi người. Mọi người trở về phòng chờ.",
         )}
       </p>
       <ActionButton
@@ -674,14 +728,18 @@ export function ReturnToLobby({
           onConfirm();
         }}
       >
-        {t("Terminer et revenir au salon", "End and return to the lobby")}
+        {t(
+          "Terminer et revenir au salon",
+          "End and return to the lobby",
+          "Kết thúc và về phòng chờ",
+        )}
       </ActionButton>
       <button
         type="button"
         className="text-button"
         onClick={() => setConfirming(false)}
       >
-        {t("Continuer la partie", "Keep playing")}
+        {t("Continuer la partie", "Keep playing", "Chơi tiếp")}
       </button>
     </div>
   );

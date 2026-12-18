@@ -13,13 +13,14 @@ export default function NotFound() {
   const heading = t(
     "Vous avez pris un mauvais tournant",
     "You've taken a wrong turn",
+    "Bạn đã đi nhầm đường",
   );
   useEffect(() => {
     document.title = `404 · ${heading} · Polytour`;
   }, [heading]);
   return (
     <main className="not-found">
-      <nav aria-label={t("Langue", "Language")}>
+      <nav aria-label={t("Langue", "Language", "Ngôn ngữ")}>
         <LanguagePicker />
       </nav>
       <svg
@@ -79,10 +80,12 @@ export default function NotFound() {
         {t(
           "Cette page n’existe pas. Le plateau vous attend à l’accueil.",
           "This page doesn't exist. The board is waiting for you at home.",
+          "Trang không tồn tại. Hãy quay về trang chủ.",
         )}
       </p>
       <a className="not-found-home" href="/">
-        {t("Retour à l’accueil", "Back home")} <span aria-hidden="true">→</span>
+        {t("Retour à l’accueil", "Back home", "Trang chủ")}{" "}
+        <span aria-hidden="true">→</span>
       </a>
     </main>
   );

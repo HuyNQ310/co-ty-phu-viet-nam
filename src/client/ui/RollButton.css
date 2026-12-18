@@ -1,0 +1,49 @@
+.roll-control {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+.roll-control .roll-button {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.throw-strength {
+  position: absolute;
+  top: calc(100% + 13px);
+  pointer-events: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 100%;
+  padding: 5px 11px;
+  color: white;
+  background: #153755ea;
+  border-radius: 20px;
+  box-shadow: 0 2px 5px #0b315436;
+  white-space: nowrap;
+  font: 700 12px / 1.25 system-ui;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.throw-strength span {
+  border-radius: 5px;
+  overflow: hidden;
+  background: #0a233c;
+  width: 92px;
+  height: 9px;
+}
+.throw-strength i {
+  display: block;
+  height: 100%;
+  background:
+    linear-gradient(90deg, #63efbb, #ffe46d, #ff8c4d) left / 92px 100%;
+  border-radius: 5px;
+}
+.throw-strength b {
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

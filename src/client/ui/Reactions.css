@@ -1,0 +1,167 @@
+.reaction-avatar {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+}
+.reaction-avatar > span {
+  z-index: 4;
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  box-shadow: 0 2px 3px #182c462f;
+  border: 2px solid white;
+  color: white;
+  background: var(--hud-dark);
+  font: 800 18px / 18px system-ui;
+}
+.reaction-avatar:hover > span {
+  background: #15566a;
+  transform: scale(1.15);
+}
+.reaction-menu {
+  position: fixed;
+  inset: auto auto 127px 14px;
+  margin: 0;
+  padding: 13px 11px 10px;
+  width: min(324px, 95vw);
+  border: 2px solid #fff;
+  border-radius: 19px;
+  color: #183b4a;
+  background: #fffcf2;
+  box-shadow: 0 8px 30px #10253142;
+  pointer-events: auto;
+  font: 700 14px / 1.25 system-ui;
+}
+.reaction-menu:is([data-target="1"], [data-target="2"]) {
+  top: 126px;
+  bottom: auto;
+}
+.reaction-menu:is([data-target="2"], [data-target="3"]) {
+  right: 14px;
+  left: auto;
+}
+.reaction-menu > strong {
+  display: block;
+  padding: 0 6px 9px;
+  overflow-wrap: anywhere;
+}
+.reaction-menu > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.reaction-menu button {
+  border: none;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 2px;
+  background: #f1f4eb;
+  border-radius: 10px;
+  color: #173f4f;
+  cursor: pointer;
+  font: 700 11px / 1.25 system-ui;
+}
+.reaction-menu button:hover,
+.reaction-menu button:focus-visible {
+  background: #ffebbb;
+}
+.reaction-menu svg {
+  width: 39px;
+  height: 39px;
+}
+.reaction-flight,
+.reaction-impact {
+  position: fixed;
+  z-index: 19;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.reaction-flight {
+  width: 60px;
+  height: 60px;
+  margin: -30px;
+  filter: drop-shadow(0 4px 3px #1f20394d);
+}
+.reaction-impact i {
+  position: absolute;
+  opacity: 0;
+  color: #ffb413;
+  font: 900 21px / 1 system-ui;
+  left: -8px;
+  top: -8px;
+  text-shadow: 0 1px 1px white;
+}
+.reaction-impact[data-kind="water"] i {
+  color: #20aeff;
+}
+.reaction-impact:is([data-kind="kiss"], [data-kind="flowers"]) i {
+  color: #fb4788;
+}
+.reaction-impact i:nth-child(even) {
+  color: #fff6cc;
+  font-size: 15px;
+}
+@media (max-height: 490px) {
+  .reaction-menu {
+    max-height: 62dvh;
+    overflow: auto;
+    bottom: 85px;
+  }
+  .reaction-menu:is([data-target="1"], [data-target="2"]) {
+    top: 85px;
+  }
+}
+.reaction-hit-art {
+  position: absolute;
+  overflow: visible;
+  opacity: 0;
+  filter: drop-shadow(0 2px 1px #25214933);
+}
+.bomb-cloud,
+.bomb-flash,
+.splash-drips {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.splash-drips {
+  transform-origin: center top;
+}
+.reaction-impact[data-kind="tomato"] i {
+  color: #ee3424;
+  font-size: 15px;
+}
+.reaction-impact[data-kind="tomato"] i:nth-child(even) {
+  color: #ff8551;
+}
+.reaction-impact[data-kind="bomb"] i {
+  font-size: 24px;
+  color: #ff5b21;
+  text-shadow: 0 0 3px #ffe026;
+}
+.reaction-impact[data-kind="brick"] i {
+  width: 15px;
+  height: 14px;
+  background: linear-gradient(
+    145deg,
+    #ffb678 0 36%,
+    #cd5627 37% 78%,
+    #7b361e 79%
+  );
+  clip-path: polygon(0 21%, 69% 0, 100% 58%, 53% 100%, 12% 78%);
+}
+.reaction-impact[data-kind="brick"] i:nth-child(even) {
+  width: 11px;
+  height: 9px;
+}

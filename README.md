@@ -1,20 +1,45 @@
-# Polytour
+# Cờ Tỷ Phú Việt Nam
 
-<p align="center">
-  <a href="https://polytour.fun">
-    <img width="2556" height="1299" alt="Polytour" src="https://github.com/user-attachments/assets/ac73fe25-975e-4bc9-a5bb-3046ac07e04c" />
-  </a>
-</p>
+Bản Việt hóa của [Polytour](https://github.com/Rusutsu-Studios/Polytour) do Rusutsu Studios phát triển. Mỗi ván có từ 2 đến 4 người. Bạn có thể mời bạn bè chơi trên trình duyệt hoặc thêm người chơi máy.
 
-<p align="center">
-  <a href="https://polytour.fun">
-    <img src="https://img.shields.io/badge/🎮_PLAY_NOW-polytour.fun-brightgreen?style=for-the-badge" alt="Play Polytour">
-  </a>
-</p>
+![Bàn cờ Việt Nam với các công trình và sân khấu Concert](docs/ban-co-viet-nam.png)
 
-<p align="center">
-  <sub><i>Screenshot might not be up to date.</i></sub>
-</p>
+## Chơi cùng bạn bè
+
+1. Nhập biệt danh và chọn **Chơi** để mở phòng.
+2. Bấm **Sao chép lời mời** và gửi liên kết cho bạn bè. Người nhận nhập tên rồi chọn **Tham gia**.
+3. Chủ phòng chọn **Bắt đầu**. Mọi người cần kết nối tới cùng một máy chủ.
+
+## Điểm mới của bản Việt Nam
+
+- Bản đồ có các địa danh Việt Nam, Hoàng Sa và Trường Sa. Nền ô đất phân biệt từng khu, còn nhà và đế công trình mang màu chủ sở hữu hiện tại.
+- Nhấn giữ **Gieo** tối đa 1,2 giây để tăng lực. Lực mạnh làm xúc xắc bay và xoay nhanh hơn. Máy chủ vẫn quyết định kết quả ngẫu nhiên.
+- Chọn nhân vật, trò chuyện ngay trên bàn cờ, gửi biểu cảm, xem Concert và chuyển giữa ngày và đêm.
+- Khám phá 37 loại thẻ Cơ hội. Trước khi gieo, mở **Ngân hàng** để gửi tiết kiệm hoặc vay. Bỏ qua một ô đất trống để mở đấu giá.
+- Cứ sau 3 đến 5 vòng, cả bàn nhận một trong 7 sự kiện. Hiệu ứng thay đổi tiền thuê và giá đất kéo dài một vòng.
+
+## Chạy bản Việt Nam trên máy
+
+Cài Node.js 24 và pnpm theo phiên bản trong [package.json](package.json). Trong Bash, chạy các lệnh sau.
+
+```bash
+git clone https://github.com/Thuytien4325/co-ty-phu-viet-nam.git
+cd co-ty-phu-viet-nam
+pnpm install
+VITE_VIETNAM_EDITION=1 pnpm dev
+```
+
+Mở địa chỉ mà Vite hiển thị. Trong PowerShell, đặt `$env:VITE_VIETNAM_EDITION="1"` trước khi chạy `pnpm dev`. Nếu trình duyệt đã lưu lựa chọn khác, mở cài đặt để chọn tiếng Việt và bản đồ Việt Nam.
+
+## Máy chủ và giấy phép
+
+Để tạo bản phát hành, chạy `VITE_VIETNAM_EDITION=1 pnpm run build`. Game cần Cloudflare Workers, Durable Objects và WebSocket để đồng bộ phòng. GitHub Pages không chạy được phần máy chủ. Khi tự triển khai, hãy cấu hình tài khoản và tài nguyên Cloudflare của bạn thay cho các định danh của dự án gốc trong [wrangler.jsonc](wrangler.jsonc).
+
+Mã nguồn được phân phối theo [Apache License 2.0](LICENSE). Các thay đổi của bản Việt Nam được ghi trong [ghi chú phiên bản](changelog.d/vi-characters.md). Phần dưới giữ tài liệu kỹ thuật của Polytour gốc.
+
+---
+
+## Polytour · Upstream documentation
 
 A multiplayer property-strategy board game for PC browsers. Two to four players travel from
 French cities to Tokyo, buy land, build, pay rent and compete for collections on an

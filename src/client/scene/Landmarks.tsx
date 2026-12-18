@@ -9,9 +9,13 @@ import {
   type Seat,
 } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
+import { nightAt, useSettings } from "../settings/store.js";
 import { PLAYER_COLORS, tileName } from "../ui/board-display.js";
 import { LOT_TOP, tileCenter, tilePoint, type Vec3 } from "./board-layout.js";
 import { canvasTexture, labelTexture, mix } from "./board-textures.js";
+import { ConcertLights, StageShow } from "./ConcertLights.js";
+import { litFacades } from "./night.js";
+import { siteGeometry } from "./vietnam-sites.js";
 
 // Small original landmarks on the island, championship and world-tour corners;
 // Start is printed flat so nothing tall stands in front of the board. Each
@@ -1068,7 +1072,7 @@ function airportGlass() {
 }
 
 /** A chunky toy airliner, nose along +x, wheels at y ≈ -0.125. */
-function planeGeometry() {
+export function planeGeometry() {
   const band = (from: number, to: number): Part => ({
     geometry: new THREE.CylinderGeometry(
       0.0668,
@@ -1369,6 +1373,73 @@ export const LANDMARK_PEAKS: readonly Vec3[] = [
 // Screen-down offset (toward the camera) of each corner's printed name.
 const LABEL_DROP: Record<number, number> = { 8: 0.42, 16: 0.28, 24: 0.42 };
 
+function VNLandmark({
+  night,
+  animated = false,
+  concert,
+  hostSeat,
+}: {
+  animated?: boolean;
+  night: boolean;
+  concert: boolean;
+  hostSeat: Seat | null;
+}) {
+  const geometry = useMemo(
+    () => siteGeometry(concert ? "ConcertHost" : "Nhà tù Hỏa Lò"),
+    [concert],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <group
+      position={concert ? STADIUM_ANCHOR : at(8, 0, 0)}
+      rotation={[0, SCREEN_YAW, 0]}
+      scale={concert ? 1.35 : 1.12}
+    >
+      <mesh geometry={geometry} castShadow receiveShadow>
+        <meshStandardMaterial
+          {...(night ? { onBeforeCompile: litFacades } : {})}
+          key={String(night)}
+          vertexColors
+          roughness={0.75}
+        />
+      </mesh>
+      {concert ? (
+        <>
+          <StageShow animated={animated} singer />
+          <group position={[0, 0.36, 0.04]}>
+            <ConcertLights compact animated={animated} />
+          </group>
+          <mesh position={[0, 0.043, 0.248]}>
+            <boxGeometry args={[0.32, 0.026, 0.008]} />
+            <meshBasicMaterial
+              color={hostSeat === null ? "#51edff" : PLAYER_COLORS[hostSeat]}
+            />
+          </mesh>
+        </>
+      ) : (
+        <Sign text="HỎA LÒ" position={[0, 0.352, 0.134]} width={0.235} />
+      )}
+    </group>
+  );
+}
+function Sign({
+  text,
+  position,
+  width,
+}: {
+  text: string;
+  position: [number, number, number];
+  width: number;
+}) {
+  const map = useMemo(() => labelTexture(text), [text]);
+  useEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh position={position}>
+      <planeGeometry args={[width, width * 0.25]} />
+      <meshBasicMaterial map={map} transparent toneMapped={false} />
+    </mesh>
+  );
+}
 function CornerLabel({
   corner,
   boardRule,
@@ -1377,18 +1448,64 @@ function CornerLabel({
   boardRule: BoardRule;
 }) {
   const { locale } = useLocale();
-  const texture = useMemo(
-    () =>
-      labelTexture(tileName(corner, { boardRule }).toLocaleUpperCase(locale)),
-    [corner, locale, boardRule],
+  const { boardMap } = useSettings();
+  const name = tileName(corner, { boardRule }, boardMap).toLocaleUpperCase(
+    locale,
   );
-  useEffect(() => () => texture.dispose(), [texture]);
   const [x, z] = tileCenter(corner);
-  const drop = LABEL_DROP[corner] ?? 0;
+  // The diamond narrows towards its lower tip. Keep the longest line above it.
+  if (boardMap === "vietnam" && corner === 24) {
+    const words = name.split(" ");
+    return (
+      <>
+        <CornerLine
+          text={words.slice(0, 2).join(" ")}
+          x={x}
+          z={z}
+          drop={0.245}
+          width={1.03}
+        />
+        <CornerLine
+          text={words.slice(2).join(" ")}
+          x={x}
+          z={z}
+          drop={0.435}
+          width={0.99}
+        />
+      </>
+    );
+  }
+  const prison = boardMap === "vietnam" && corner === 8;
+  return (
+    <CornerLine
+      text={name}
+      x={x}
+      z={z}
+      drop={prison ? 0.33 : (LABEL_DROP[corner] ?? 0)}
+      width={prison ? 1.12 : 1.55}
+    />
+  );
+}
+
+function CornerLine({
+  text,
+  x,
+  z,
+  drop,
+  width,
+}: {
+  text: string;
+  x: number;
+  z: number;
+  drop: number;
+  width: number;
+}) {
+  const texture = useMemo(() => labelTexture(text), [text]);
+  useEffect(() => () => texture.dispose(), [texture]);
   return (
     <sprite
       position={[x + drop, LOT_TOP + 0.12, z + drop]}
-      scale={[1.55, 0.36, 1]}
+      scale={[width, width * 0.234, 1]}
       renderOrder={4}
     >
       <spriteMaterial
@@ -1413,20 +1530,44 @@ export function Landmarks({
   animated?: boolean;
   lowGraphics?: boolean;
 }) {
+  const { boardMap, lighting } = useSettings();
+  const night = nightAt(lighting, state?.round);
+  const vietnam = boardMap === "vietnam";
   const glaze = useDisposable(glassMatcap);
   const host = state?.championshipHost ?? null;
   const hostSeat =
     state && host ? (getProperty(state, host.tile)?.owner ?? null) : null;
   return (
     <group>
-      <Island />
-      <Stadium
-        hosted={host !== null}
-        hostSeat={hostSeat}
-        animated={animated}
-        lowGraphics={lowGraphics}
-        glaze={glaze}
-      />
+      {vietnam ? (
+        <>
+          <VNLandmark night={night} concert={false} hostSeat={null} />
+          <VNLandmark
+            night={night}
+            concert
+            animated={animated}
+            hostSeat={hostSeat}
+          />
+          <group position={AIRPORT_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+            <mesh position={[0.09, 0.21, -0.44]}>
+              <boxGeometry args={[0.52, 0.14, 0.04]} />
+              <meshStandardMaterial color="#0a5973" />
+            </mesh>
+            <Sign text="SGN" position={[0.09, 0.212, -0.414]} width={0.5} />
+          </group>
+        </>
+      ) : (
+        <>
+          <Island />
+          <Stadium
+            hosted={host !== null}
+            hostSeat={hostSeat}
+            animated={animated}
+            lowGraphics={lowGraphics}
+            glaze={glaze}
+          />
+        </>
+      )}
       <Airport animated={animated} glaze={glaze} />
       {getBoard(boardRule)
         .filter((tile) => tile.index % 8 === 0 && tile.kind !== "start")

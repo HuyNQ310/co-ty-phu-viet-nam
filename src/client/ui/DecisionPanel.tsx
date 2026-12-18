@@ -29,7 +29,7 @@ import {
 } from "../../shared/engine/index.js";
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
-import { translate as t, useLocale } from "../i18n.js";
+import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import {
   levelName,
@@ -49,6 +49,8 @@ import CardArt from "./CardArt.js";
 import CityIllustration from "./CityIllustration.js";
 import { cardName } from "./chance-display.js";
 import Icon from "./Icon.js";
+import { BankOffer } from "./Market.js";
+import RollButton from "./RollButton.js";
 import "./DecisionPanel.css";
 
 export type DecisionPanelProps = {
@@ -57,7 +59,7 @@ export type DecisionPanelProps = {
   seat: Seat | null;
   /** Names the deciding player when several people share this screen. */
   playerName?: string;
-  act: (action: Action) => void;
+  act: (action: Action, power?: number) => void;
   blocked: boolean;
   randomness: RandomnessStatus | null;
   selected: number | null;
@@ -69,6 +71,7 @@ export type DecisionPanelProps = {
 type ConstructionAction = Extract<Action, { type: "Buy" | "Build" }>;
 type DestinationAction = Extract<Action, { tile: number }>;
 const COPY = {
+  auction: ["Enchères", "", "Auction", ""],
   roll: ["À vous de jouer !", "", "Your turn", ""],
   buy: ["Acheter cette ville", "", "Buy this city", ""],
   build: ["Construire", "", "Build", ""],
@@ -117,47 +120,56 @@ function cardTargetCopy(
   const opponent = (most: boolean) =>
     state.players.find(
       (player) => player.seat === cashRankedOpponent(state, seat, most),
-    )?.name ?? t("un adversaire", "an opponent");
+    )?.name ?? t("un adversaire", "an opponent", "một đối thủ");
   switch (card) {
     case "Contractor":
       return t(
         "Choisissez votre ville qui recevra un niveau de construction offert.",
         "Choose one of your cities to receive a free building level.",
+        "Chọn thành phố của bạn để nâng cấp.",
       );
     case "Patron":
       return t(
         `Choisissez votre ville qui gagnera un niveau, payé par ${opponent(true)}.`,
         `Choose your city to gain a level, paid for by ${opponent(true)}.`,
+        `Chọn thành phố để nâng một cấp do ${opponent(true)} chi trả.`,
       );
     case "Power Cut":
       return t(
         `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
         `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
+        `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
       );
     case "Forced Sale":
       return t(
         "Choisissez la propriété adverse à vendre. Son propriétaire est remboursé ; un hôtel perd seulement un niveau.",
         "Choose the opponent’s property to sell. Its owner is refunded; a Hotel only loses one level.",
+        "Chọn tài sản của đối thủ để bán.",
       );
     case "Shield":
       return t(
         "Choisissez la propriété que le bouclier protégera de la prochaine attaque.",
         "Choose the property the shield will guard against the next attack.",
+        "Chọn tài sản cần bảo vệ bằng lá chắn.",
       );
     case "Gift":
       return t(
         `Choisissez la ville que vous offrez à ${opponent(false)}.`,
         `Choose the city you give to ${opponent(false)}.`,
+        `Chọn thành phố tặng cho ${opponent(false)}.`,
       );
     case "Earthquake":
     case "Land Swap":
       return t(
         "Choisissez la ville adverse qui perdra un niveau de construction.",
         "Choose the opponent’s city that will lose a building level.",
+        "Chọn thành phố của đối thủ để hạ cấp.",
       );
   }
 }
 function decisionCopy(kind: keyof typeof COPY): readonly [string, string] {
+  if (kind === "auction")
+    return [t("Enchères", "Property auction", "Đấu giá đất"), ""];
   const [frTitle, frDescription, enTitle, enDescription] = COPY[kind];
   return [t(frTitle, enTitle), t(frDescription, enDescription)];
 }
@@ -182,40 +194,65 @@ function actionLabel(action: Action, state: PublicState): string {
     case "Buy":
     case "Build":
       return `${levelName(action.level)} · ${money(actionCost(state, action))}`;
+    case "Deposit":
+      return t("Épargner", "Save", "Gửi tiết kiệm");
+    case "Borrow":
+      return t("Emprunter", "Borrow", "Vay nhanh");
+    case "Bid":
+      return t("Enchérir", "Bid", "Trả giá");
     case "Roll":
-      return t("Lancer les dés", "Roll the dice");
+      return t("Lancer les dés", "Roll the dice", "Gieo xúc xắc");
     case "RequestPause":
-      return t("Demander une pause", "Request pause");
+      return t("Demander une pause", "Request pause", "Xin tạm dừng");
     case "VotePause":
       return action.accept
-        ? t("Accepter la pause", "Accept pause")
-        : t("Refuser la pause", "Decline pause");
+        ? t("Accepter la pause", "Accept pause", "Đồng ý tạm dừng")
+        : t("Refuser la pause", "Decline pause", "Từ chối tạm dừng");
     case "ResumeGame":
-      return t("Reprendre la partie", "Resume game");
+      return t("Reprendre la partie", "Resume game", "Chơi tiếp");
     case "PayIsland":
       return t(
         `Payer la traversée · ${money(actionCost(state, action))}`,
         `Pay the fare · ${money(actionCost(state, action))}`,
+        isVietnamBoard()
+          ? `Bảo lãnh · ${money(actionCost(state, action))}`
+          : `Trả vé · ${money(actionCost(state, action))}`,
       );
     case "UseEscapeCard":
-      return t("Utiliser la carte d’évasion", "Use the escape card");
+      return t(
+        "Utiliser la carte d’évasion",
+        "Use the escape card",
+        isVietnamBoard() ? "Dùng thẻ ra tù" : "Dùng thẻ thoát đảo",
+      );
     case "Buyout":
       return t(
         `Racheter · ${money(actionCost(state, action))}`,
         `Buy out · ${money(actionCost(state, action))}`,
+        `Mua lại · ${money(actionCost(state, action))}`,
       );
     case "Travel":
-      return t("Voyager ici", "Travel here");
+      return t("Voyager ici", "Travel here", "Đến đây");
     case "ChooseHost": {
       const cost = actionCost(state, action);
       return state.championshipHost?.tile === action.tile
-        ? t("Renouveler le championnat", "Renew the championship")
+        ? t(
+            "Renouveler le championnat",
+            "Renew the championship",
+            isVietnamBoard() ? "Gia hạn Concert" : "Gia hạn giải đấu",
+          )
         : cost > 0
           ? t(
               `Organiser le championnat · ${money(cost)}`,
               `Host the championship · ${money(cost)}`,
+              isVietnamBoard()
+                ? `Tổ chức Concert · ${money(cost)}`
+                : `Đăng cai giải đấu · ${money(cost)}`,
             )
-          : t("Organiser le championnat", "Host the championship");
+          : t(
+              "Organiser le championnat",
+              "Host the championship",
+              isVietnamBoard() ? "Tổ chức Concert" : "Đăng cai giải đấu",
+            );
     }
     case "ChooseTarget":
       if (state.pending?.kind === "card-target") {
@@ -224,45 +261,59 @@ function actionLabel(action: Action, state: PublicState): string {
           return t(
             `Échanger ${tileName(pending.sourceTile, state.config)} contre ${tileName(action.tile, state.config)}`,
             `Swap ${tileName(pending.sourceTile, state.config)} for ${tileName(action.tile, state.config)}`,
+            `Đổi ${tileName(pending.sourceTile, state.config)} lấy ${tileName(action.tile, state.config)}`,
           );
         const city = tileName(action.tile, state.config);
         if (pending.card === "Forced Sale")
-          return t(`Forcer la vente de ${city}`, `Force the sale of ${city}`);
+          return t(
+            `Forcer la vente de ${city}`,
+            `Force the sale of ${city}`,
+            `Buộc bán ${city}`,
+          );
         if (pending.card === "Shield")
-          return t(`Protéger ${city}`, `Protect ${city}`);
-        if (pending.card === "Gift") return t(`Offrir ${city}`, `Give ${city}`);
+          return t(`Protéger ${city}`, `Protect ${city}`, `Bảo vệ ${city}`);
+        if (pending.card === "Gift")
+          return t(`Offrir ${city}`, `Give ${city}`, `Tặng ${city}`);
         if (pending.card === "Contractor" || pending.card === "Patron")
           return t(
             `Offrir un niveau à ${tileName(action.tile, state.config)}`,
             `Add a level to ${tileName(action.tile, state.config)}`,
+            `Nâng cấp ${tileName(action.tile, state.config)}`,
           );
         if (pending.card === "Earthquake")
           return t(
             `Retirer un niveau à ${tileName(action.tile, state.config)}`,
             `Remove a level from ${tileName(action.tile, state.config)}`,
+            `Hạ cấp ${tileName(action.tile, state.config)}`,
           );
         if (pending.card === "Power Cut")
           return t(
             `Couper le courant à ${tileName(action.tile, state.config)}`,
             `Cut the power in ${tileName(action.tile, state.config)}`,
+            `Cắt điện tại ${tileName(action.tile, state.config)}`,
           );
       }
-      return t("Choisir cette ville", "Choose this city");
+      return t("Choisir cette ville", "Choose this city", "Chọn thành phố này");
     case "Sell":
-      return t("Vendre cette propriété", "Sell this property");
+      return t(
+        "Vendre cette propriété",
+        "Sell this property",
+        "Bán bất động sản này",
+      );
     case "UseRentCard":
       return cardName(action.card);
     case "Decline":
       return state.pending?.kind === "sell"
         ? settledSale(state)
-          ? t("Terminer les ventes", "Finish selling")
-          : t("Déclarer faillite", "Declare bankruptcy")
+          ? t("Terminer les ventes", "Finish selling", "Bán xong")
+          : t("Déclarer faillite", "Declare bankruptcy", "Tuyên bố phá sản")
         : state.pending?.kind === "rent-card"
           ? t(
               `Payer le loyer · ${money(rentCardPayment(state.pending.amount, null))}`,
               `Pay rent · ${money(rentCardPayment(state.pending.amount, null))}`,
+              `Trả tiền thuê · ${money(rentCardPayment(state.pending.amount, null))}`,
             )
-          : t("Passer", "Pass");
+          : t("Passer", "Pass", "Bỏ qua");
   }
 }
 function pickConfirmLabel(action: BoardPickAction, state: PublicState): string {
@@ -271,14 +322,23 @@ function pickConfirmLabel(action: BoardPickAction, state: PublicState): string {
       return t(
         `Voyager à ${tileName(action.tile, state.config)} · ${money(actionCost(state, action))}`,
         `Travel to ${tileName(action.tile, state.config)} · ${money(actionCost(state, action))}`,
+        `Đến ${tileName(action.tile, state.config)} · ${money(actionCost(state, action))}`,
       );
     case "ChooseHost": {
       const fee = championshipCost(state, action.tile);
       const verb =
         state.championshipHost?.tile === action.tile
-          ? t("Renouveler le championnat", "Renew the Championship")
-          : t("Organiser le championnat", "Host the Championship");
-      return `${verb} · ${fee > 0 ? money(fee) : t("gratuit", "free")}`;
+          ? t(
+              "Renouveler le championnat",
+              "Renew the Championship",
+              isVietnamBoard() ? "Gia hạn Concert" : "Gia hạn giải đấu",
+            )
+          : t(
+              "Organiser le championnat",
+              "Host the Championship",
+              isVietnamBoard() ? "Tổ chức Concert" : "Đăng cai giải đấu",
+            );
+      return `${verb} · ${fee > 0 ? money(fee) : t("gratuit", "free", "miễn phí")}`;
     }
     case "ChooseTarget":
       return actionLabel(action, state);
@@ -303,6 +363,7 @@ function pickDetail(action: BoardPickAction, state: PublicState): string {
     return t(
       `Loyer ${money(propertyRent(state, tile))} → ${money(hosted)} · ×${multiplier}`,
       `Rent ${money(propertyRent(state, tile))} → ${money(hosted)} · ×${multiplier}`,
+      `Tiền thuê ${money(propertyRent(state, tile))} → ${money(hosted)} · ×${multiplier}`,
     );
   }
   if (action.type === "ChooseTarget")
@@ -314,25 +375,30 @@ function pickDetail(action: BoardPickAction, state: PublicState): string {
     return t(
       `Salaire de ${money(arrivalSalary(state.config))} à l’arrivée`,
       `Collect ${money(arrivalSalary(state.config))} on arrival`,
+      `Nhận ${money(arrivalSalary(state.config))} khi đến`,
     );
   if (owner)
     return resort
       ? t(
           `Votre plage · loyer ${money(propertyRent(state, tile))}`,
           `Your beach · rent ${money(propertyRent(state, tile))}`,
+          `Biển của bạn · thuê ${money(propertyRent(state, tile))}`,
         )
       : t(
           `Votre ville · ${levelName(property?.level ?? 0)} · construire`,
           `Your city · ${levelName(property?.level ?? 0)} · build`,
+          `Thành phố của bạn · ${levelName(property?.level ?? 0)} · xây`,
         );
   return resort
     ? t(
         `Plage libre · ${money(tilePrice(tile, state) ?? 0)}`,
         `Unowned beach · ${money(tilePrice(tile, state) ?? 0)}`,
+        `Biển chưa có chủ · ${money(tilePrice(tile, state) ?? 0)}`,
       )
     : t(
         `Ville libre · terrain ${money(tilePrice(tile, state) ?? 0)}`,
         `Unowned city · land ${money(tilePrice(tile, state) ?? 0)}`,
+        `Thành phố trống · đất ${money(tilePrice(tile, state) ?? 0)}`,
       );
 }
 function confirmLabel(action: Action, state: PublicState): string {
@@ -341,31 +407,36 @@ function confirmLabel(action: Action, state: PublicState): string {
       return t(
         `Acheter · ${money(actionCost(state, action))}`,
         `Buy · ${money(actionCost(state, action))}`,
+        `Mua · ${money(actionCost(state, action))}`,
       );
     case "Build":
       return t(
         `Construire · ${money(actionCost(state, action))}`,
         `Build · ${money(actionCost(state, action))}`,
+        `Xây · ${money(actionCost(state, action))}`,
       );
     case "Buyout":
       return t(
         `Confirmer le rachat · ${money(actionCost(state, action))}`,
         `Confirm buyout · ${money(actionCost(state, action))}`,
+        `Xác nhận mua lại · ${money(actionCost(state, action))}`,
       );
     case "Sell":
       return t(
         `Vendre · ${money(propertyRefund(state, action.tile))}`,
         `Sell · ${money(propertyRefund(state, action.tile))}`,
+        `Bán · ${money(propertyRefund(state, action.tile))}`,
       );
     case "Travel":
       return t(
         `Voyager ici · ${money(actionCost(state, action))}`,
         `Travel here · ${money(actionCost(state, action))}`,
+        `Đến đây · ${money(actionCost(state, action))}`,
       );
     case "Decline":
       return settledSale(state)
-        ? t("Terminer les ventes", "Finish selling")
-        : t("Confirmer la faillite", "Confirm bankruptcy");
+        ? t("Terminer les ventes", "Finish selling", "Bán xong")
+        : t("Confirmer la faillite", "Confirm bankruptcy", "Xác nhận phá sản");
     default:
       return actionLabel(action, state);
   }
@@ -562,30 +633,35 @@ export default function DecisionPanel({
     ? t(
         "Attendez la fin de l’action ou la reconnexion au serveur.",
         "Wait for the current action to finish or for the server to reconnect.",
+        "Chờ hành động hiện tại hoàn tất.",
       )
     : t(
         "Choisissez une propriété en surbrillance sur le plateau.",
         "Choose a highlighted property on the board.",
+        "Chọn tài sản đang sáng trên bàn cờ.",
       );
   const lockedReason = (level: BuildLevel) =>
     level <= ruleCap
-      ? t("Pas assez d’argent", "Not enough cash")
+      ? t("Pas assez d’argent", "Not enough cash", "Thiếu tiền mặt")
       : level === 4 && state.config.hotelPurchaseRule === "staged-hotels"
         ? t(
             "Hôtel : 3 maisons, un tour complet, puis revenir ici",
             "Hotel: three houses, one complete lap, then land here again",
+            "Khách sạn cần ba nhà, đủ một vòng và quay lại thành phố.",
           )
         : level === 4
           ? t(
               "Hôtel après votre premier tour complet",
               "Hotel after your first complete lap",
+              "Khách sạn sau vòng đầu tiên",
             )
           : level === 3
             ? t(
                 "3 maisons après votre premier tour complet",
                 "Three houses after your first complete lap",
+                "Ba nhà sau vòng đầu tiên",
               )
-            : t("Pas encore disponible", "Not available yet");
+            : t("Pas encore disponible", "Not available yet", "Chưa khả dụng");
   const modalOpen = Boolean(
     ownTurn &&
       pending &&
@@ -614,10 +690,11 @@ export default function DecisionPanel({
   );
   const copy: readonly [string, string] = saleSettled
     ? [
-        t("Vendre encore ?", "Sell more?"),
+        t("Vendre encore ?", "Sell more?", "Bán thêm?"),
         t(
           "Votre dette est réglée. Vendez autant de propriétés que vous voulez, puis terminez.",
           "Your debt is settled. Sell as many properties as you like, then finish.",
+          "Đã trả hết nợ. Bạn có thể bán thêm hoặc kết thúc.",
         ),
       ]
     : pending?.kind === "island"
@@ -628,14 +705,21 @@ export default function DecisionPanel({
               ? t(
                   `Faites un double, utilisez votre carte d’évasion ou payez ${money(pending.fee)} pour repartir.`,
                   `Roll doubles, use your escape card or pay ${money(pending.fee)} to leave.`,
+                  isVietnamBoard()
+                    ? `Gieo đôi, dùng thẻ ra tù hoặc trả ${money(pending.fee)} để ra tù.`
+                    : `Gieo đôi, dùng thẻ thoát đảo hoặc trả ${money(pending.fee)} để rời đảo.`,
                 )
               : t(
                   `Faites un double ou payez ${money(pending.fee)} pour repartir.`,
                   `Roll doubles or pay ${money(pending.fee)} to leave.`,
+                  isVietnamBoard()
+                    ? `Gieo đôi hoặc trả ${money(pending.fee)} để ra tù.`
+                    : `Gieo đôi hoặc trả ${money(pending.fee)} để rời đảo.`,
                 )
           } ${t(
             `Vous serez libéré après ${islandRollsLeft} lancer${islandRollsLeft === 1 ? "" : "s"} raté${islandRollsLeft === 1 ? "" : "s"} supplémentaire${islandRollsLeft === 1 ? "" : "s"}.`,
             `You are released after ${islandRollsLeft} more failed roll${islandRollsLeft === 1 ? "" : "s"}.`,
+            `Bạn được thả sau ${islandRollsLeft} lần gieo hụt nữa.`,
           )}`,
         ]
       : pending?.kind === "card-target"
@@ -645,17 +729,21 @@ export default function DecisionPanel({
               ? t(
                   `Votre ville de ${tileName(pending.sourceTile, state.config)} sera échangée avec la ville choisie. Les constructions restent sur chaque propriété.`,
                   `Your city of ${tileName(pending.sourceTile, state.config)} will be swapped for the selected city. Buildings stay on each property.`,
+                  `Thành phố ${tileName(pending.sourceTile, state.config)} của bạn sẽ đổi lấy thành phố đã chọn. Công trình giữ nguyên vị trí.`,
                 )
               : cardTargetCopy(state, pending.card, pending.seat),
           ]
         : pending?.kind === "buy" && resort
-          ? [t("Acheter une plage", "Buy a beach"), ""]
+          ? [t("Acheter une plage", "Buy a beach", "Mua bãi biển"), ""]
           : pending?.kind === "host" && decline
             ? [
                 decisionCopy("host")[0],
                 t(
                   `Déplacer le championnat coûte ${money(ruleEconomy(economyRule(state.config)).championshipFee)}, le renouveler est gratuit. Chaque édition ajoute ×1 au loyer de la ville hôte.`,
                   `Moving the championship costs ${money(ruleEconomy(economyRule(state.config)).championshipFee)}; renewing it is free. Each edition adds ×1 to the host city’s rent.`,
+                  isVietnamBoard()
+                    ? `Chuyển địa điểm Concert tốn ${money(ruleEconomy(economyRule(state.config)).championshipFee)}, gia hạn miễn phí. Mỗi kỳ tăng thêm ×1 tiền thuê.`
+                    : `Chuyển giải tốn ${money(ruleEconomy(economyRule(state.config)).championshipFee)}, gia hạn miễn phí. Mỗi kỳ tăng thêm ×1 tiền thuê.`,
                 ),
               ]
             : decisionCopy(pending?.kind ?? "roll");
@@ -733,8 +821,12 @@ export default function DecisionPanel({
             />
             <span>
               {saleSettled
-                ? t("Dette réglée", "Debt settled")
-                : t("Votre dette à régler", "Settle your debt")}
+                ? t("Dette réglée", "Debt settled", "Đã trả hết nợ")
+                : t(
+                    "Votre dette à régler",
+                    "Settle your debt",
+                    "Thanh toán nợ",
+                  )}
             </span>
           </>
         )}
@@ -745,6 +837,7 @@ export default function DecisionPanel({
             aria-label={t(
               `${countdown} secondes restantes`,
               `${countdown} seconds remaining`,
+              `Còn ${countdown} giây`,
             )}
           >
             {countdown}s
@@ -768,15 +861,23 @@ export default function DecisionPanel({
           <h2 id="decision-heading">
             {named(
               bankruptcy
-                ? t("Déclarer faillite ?", "Declare bankruptcy?")
+                ? t(
+                    "Déclarer faillite ?",
+                    "Declare bankruptcy?",
+                    "Tuyên bố phá sản?",
+                  )
                 : saleSettled
-                  ? t("Vendre encore ?", "Sell more?")
-                  : t("Vendre une ville", "Sell a city"),
+                  ? t("Vendre encore ?", "Sell more?", "Bán thêm?")
+                  : t("Vendre une ville", "Sell a city", "Bán thành phố"),
             )}
           </h2>
           <dl className="sale-ledger">
             <div data-negative={!saleSettled}>
-              <dt>{saleSettled ? t("Argent", "Cash") : t("Dette", "Debt")}</dt>
+              <dt>
+                {saleSettled
+                  ? t("Argent", "Cash", "Tiền mặt")
+                  : t("Dette", "Debt", "Nợ")}
+              </dt>
               <dd>
                 {money(
                   saleSettled
@@ -789,8 +890,16 @@ export default function DecisionPanel({
               <div data-negative={projectedCash < 0}>
                 <dt>
                   {projectedCash < 0
-                    ? t("Dette après vente", "Debt after sale")
-                    : t("Argent après vente", "Cash after sale")}
+                    ? t(
+                        "Dette après vente",
+                        "Debt after sale",
+                        "Nợ sau khi bán",
+                      )
+                    : t(
+                        "Argent après vente",
+                        "Cash after sale",
+                        "Tiền sau khi bán",
+                      )}
                 </dt>
                 <dd>{money(Math.abs(projectedCash))}</dd>
               </div>
@@ -803,6 +912,7 @@ export default function DecisionPanel({
               aria-label={t(
                 `${countdown} secondes restantes`,
                 `${countdown} seconds remaining`,
+                `Còn ${countdown} giây`,
               )}
             >
               {countdown}s
@@ -814,6 +924,7 @@ export default function DecisionPanel({
             {t(
               "Dette réglée. Vendez autant de propriétés que vous voulez, puis terminez.",
               "Debt settled. Sell as many properties as you like, then finish.",
+              "Đã hết nợ. Bạn có thể tiếp tục bán hoặc kết thúc.",
             )}
           </p>
         )}
@@ -823,6 +934,7 @@ export default function DecisionPanel({
               {t(
                 "Définitif : vos propriétés retournent à la banque.",
                 "Final: your properties return to the bank.",
+                "Quyết định cuối cùng. Tài sản sẽ về ngân hàng.",
               )}
             </p>
           ) : (
@@ -836,7 +948,11 @@ export default function DecisionPanel({
                 <strong>
                   {decisionTile !== undefined
                     ? tileName(decisionTile, state.config)
-                    : t("Choisissez une ville", "Choose a city")}
+                    : t(
+                        "Choisissez une ville",
+                        "Choose a city",
+                        "Chọn thành phố",
+                      )}
                 </strong>
                 <span>
                   {property
@@ -844,6 +960,7 @@ export default function DecisionPanel({
                     : t(
                         "Cliquez une ville en surbrillance",
                         "Click a highlighted city",
+                        "Nhấn vào thành phố sáng",
                       )}
                 </span>
               </div>
@@ -864,10 +981,18 @@ export default function DecisionPanel({
                 }}
               >
                 {bankruptcy
-                  ? t("Revenir aux ventes", "Back to property sales")
+                  ? t(
+                      "Revenir aux ventes",
+                      "Back to property sales",
+                      "Quay lại bán đất",
+                    )
                   : saleSettled
-                    ? t("Terminer les ventes", "Finish selling")
-                    : t("Déclarer faillite", "Declare bankruptcy")}
+                    ? t("Terminer les ventes", "Finish selling", "Bán xong")
+                    : t(
+                        "Déclarer faillite",
+                        "Declare bankruptcy",
+                        "Tuyên bố phá sản",
+                      )}
               </ActionButton>
             )}
             <ActionButton
@@ -878,10 +1003,14 @@ export default function DecisionPanel({
               onClick={confirm}
             >
               {blocked
-                ? t("Veuillez patienter…", "Please wait…")
+                ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
                 : selectedAction
                   ? confirmLabel(selectedAction, state)
-                  : t("Choisissez une ville", "Choose a city")}
+                  : t(
+                      "Choisissez une ville",
+                      "Choose a city",
+                      "Chọn thành phố",
+                    )}
               <Icon name="arrow" size={18} />
             </ActionButton>
           </div>
@@ -892,18 +1021,23 @@ export default function DecisionPanel({
   if (boardPick && pending && !busy && !rngBusy) {
     const travel = pending.kind === "travel";
     const pickLabel = travel
-      ? t("Destination", "Destination")
+      ? t("Destination", "Destination", "Điểm đến")
       : pending.kind === "host"
-        ? t("Ville hôte", "Host city")
-        : t("Ville ciblée", "Target city");
+        ? t(
+            "Ville hôte",
+            "Host city",
+            isVietnamBoard() ? "Nơi tổ chức" : "Nơi đăng cai",
+          )
+        : t("Ville ciblée", "Target city", "Thành phố mục tiêu");
     const hint =
       travel && pickActions.length === 0
         ? t(
             `Il faut ${money(pending.fee)} pour voyager. Lancez les dés pour continuer.`,
             `Travel costs ${money(pending.fee)}. Roll the dice to continue.`,
+            `Chuyến đi tốn ${money(pending.fee)}. Gieo xúc xắc để tiếp tục.`,
           )
         : pending.kind === "card-target"
-          ? `${copy[1]} ${t("Cliquez-la sur le plateau.", "Click it on the board.")}`
+          ? `${copy[1]} ${t("Cliquez-la sur le plateau.", "Click it on the board.", "Nhấn vào ô trên bàn cờ.")}`
           : copy[1];
     return (
       <motion.section
@@ -946,6 +1080,7 @@ export default function DecisionPanel({
                 {t(
                   `Liste des cases (${pickActions.length})`,
                   `List of spaces (${pickActions.length})`,
+                  `Danh sách ô (${pickActions.length})`,
                 )}
               </option>
               {pickActions.map((action) => (
@@ -964,6 +1099,7 @@ export default function DecisionPanel({
             aria-label={t(
               `${countdown} secondes restantes`,
               `${countdown} seconds remaining`,
+              `Còn ${countdown} giây`,
             )}
           >
             {countdown}s
@@ -989,13 +1125,13 @@ export default function DecisionPanel({
                 {pickedAction.type === "ChooseHost" && active && (
                   <dl className="decision-ledger pick-host-ledger">
                     <div>
-                      <dt>{t("À payer", "Amount due")}</dt>
+                      <dt>{t("À payer", "Amount due", "Cần thanh toán")}</dt>
                       <dd>
                         {money(championshipCost(state, pickedAction.tile))}
                       </dd>
                     </div>
                     <div>
-                      <dt>{t("Nouveau loyer", "New rent")}</dt>
+                      <dt>{t("Nouveau loyer", "New rent", "Tiền thuê mới")}</dt>
                       <dd>
                         {money(
                           propertyRent(
@@ -1012,7 +1148,9 @@ export default function DecisionPanel({
                       </dd>
                     </div>
                     <div className="ledger-balance">
-                      <dt>{t("Argent restant", "Cash remaining")}</dt>
+                      <dt>
+                        {t("Argent restant", "Cash remaining", "Tiền còn lại")}
+                      </dt>
                       <dd>
                         {money(
                           active.cash -
@@ -1028,7 +1166,7 @@ export default function DecisionPanel({
                     const salary = travelSalary(state, seat, pickedAction.tile);
                     return (
                       <span className="ledger-balance pick-balance">
-                        {t("Il vous restera", "You keep")}
+                        {t("Il vous restera", "You keep", "Bạn giữ lại")}
                         <b>
                           {money(
                             active.cash +
@@ -1041,6 +1179,7 @@ export default function DecisionPanel({
                             {t(
                               `+${money(salary)} au départ`,
                               `+${money(salary)} at Start`,
+                              `+${money(salary)} ở ô Xuất phát`,
                             )}
                           </small>
                         )}
@@ -1065,7 +1204,7 @@ export default function DecisionPanel({
                 onClick={() => act(freeRoll)}
               >
                 <Icon name="dice" size={18} />
-                {t("Lancer les dés", "Roll the dice")}
+                {t("Lancer les dés", "Roll the dice", "Gieo xúc xắc")}
               </ActionButton>
             )}
             {decline && (
@@ -1088,7 +1227,7 @@ export default function DecisionPanel({
                 onClick={() => act(pickedAction)}
               >
                 {blocked
-                  ? t("Veuillez patienter…", "Please wait…")
+                  ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
                   : pickConfirmLabel(pickedAction, state)}
                 <Icon name="arrow" size={20} />
               </ActionButton>
@@ -1106,16 +1245,122 @@ export default function DecisionPanel({
 
   const statusTitle = rngBusy
     ? randomness?.status === "error"
-      ? t("Le lancer se fait attendre", "Waiting for the dice")
-      : t("Les dés se préparent", "Preparing the dice")
+      ? t(
+          "Le lancer se fait attendre",
+          "Waiting for the dice",
+          "Đang chờ xúc xắc",
+        )
+      : t("Les dés se préparent", "Preparing the dice", "Chuẩn bị xúc xắc")
     : ownTurn && !busy
       ? named(copy[0])
       : viewer !== null && shownSeat === viewer
-        ? t("Votre tour", "Your turn")
+        ? t("Votre tour", "Your turn", "Đến lượt bạn")
         : t(
-            `${shownName ?? t("Votre adversaire", "Your opponent")} joue`,
-            `${shownName ?? t("Votre adversaire", "Your opponent")} is playing`,
+            `${shownName ?? t("Votre adversaire", "Your opponent", "Đối thủ")} joue`,
+            `${shownName ?? t("Votre adversaire", "Your opponent", "Đối thủ")} is playing`,
+            `${shownName ?? t("Votre adversaire", "Your opponent")} đang chơi`,
           );
+  if (pending?.kind === "auction" && !busy && !obscured && active) {
+    const location = tileName(pending.tile, state.config);
+    const leader = state.players.find(
+      (player) => player.seat === pending.leader,
+    );
+    const top = leader
+      ? `${leader.name} · ${money(pending.bid)}`
+      : t("Aucune offre", "No bids yet", "Chưa có người trả giá");
+    if (!ownTurn)
+      return (
+        <section className="auction-watch" role="status">
+          <strong>
+            {copy[0]} · {location}
+          </strong>
+          <span>{top}</span>
+          <span>
+            {active.name} · {money(pending.asking)} · {countdown}s
+          </span>
+        </section>
+      );
+    if (modalOpen)
+      return createPortal(
+        <dialog
+          className="market-dialog"
+          ref={dialogRef}
+          data-decision={decisionKey}
+          aria-labelledby="auction-title"
+          onCancel={(e) => {
+            e.preventDefault();
+            dismiss();
+          }}
+        >
+          <header>
+            <CardArt
+              card={
+                getBoard(state.config)[pending.tile].kind === "resort"
+                  ? "Beach Auction"
+                  : "City Auction"
+              }
+            />
+            <div>
+              <small>
+                {copy[0]} · {countdown}s
+              </small>
+              <h2 id="auction-title" ref={headingRef} tabIndex={-1}>
+                {location}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label={t("Réduire", "Minimize", "Thu gọn")}
+            >
+              ×
+            </button>
+          </header>
+          <div className="market-body">
+            <div className="market-total">
+              {t("Prix du terrain", "Land price", "Giá đất")}{" "}
+              <b>{money(tilePrice(pending.tile, state) ?? 0)}</b>
+            </div>
+            <div className="market-total">
+              {t("En tête", "Leading", "Dẫn giá")} <b>{top}</b>
+            </div>
+            <p>
+              {active.name} ·{" "}
+              {t(
+                "Solde si vous gagnez",
+                "Cash if you win",
+                "Còn lại nếu thắng",
+              )}{" "}
+              <b>{money(active.cash - pending.asking)}</b>
+            </p>
+            <div className="auction-actions">
+              <button
+                type="button"
+                disabled={blocked}
+                onClick={() => act({ type: "Decline" })}
+              >
+                {t("Passer", "Pass", "Bỏ lượt")}
+              </button>
+              <button
+                type="button"
+                disabled={blocked || !actions.some((a) => a.type === "Bid")}
+                onClick={() => act({ type: "Bid" })}
+              >
+                {actionLabel({ type: "Bid" }, state)} · {money(pending.asking)}
+              </button>
+            </div>
+            <small>
+              {t(
+                "Passer vous retire de cette vente. Seul le gagnant paie.",
+                "Passing exits this auction. Only the winner pays.",
+                "Bỏ lượt là rời phiên đấu giá. Chỉ người thắng mới trả tiền.",
+              )}
+            </small>
+          </div>
+        </dialog>,
+        document.body,
+      );
+  }
   // Someone else's turn, or an animation in progress: the board and the active
   // HUD already show it, so the bottom of the screen stays empty.
   if (!modalOpen && !rngBusy && !(ownTurn && !busy))
@@ -1142,6 +1387,7 @@ export default function DecisionPanel({
             aria-label={t(
               `${countdown} secondes pour lancer`,
               `${countdown} seconds to roll`,
+              `Còn ${countdown} giây để gieo`,
             )}
           >
             {countdown}s
@@ -1153,6 +1399,7 @@ export default function DecisionPanel({
             {t(
               "Le serveur attend le signal drand annoncé et vérifie sa signature.",
               "Waiting for the announced drand beacon and verifying its signature.",
+              "Đang chờ tín hiệu drand đã công bố.",
             )}
           </p>
         )}
@@ -1163,8 +1410,9 @@ export default function DecisionPanel({
               ? t(
                   `Signal drand #${randomness.commitment.round}`,
                   `Drand beacon #${randomness.commitment.round}`,
+                  `Tín hiệu drand #${randomness.commitment.round}`,
                 )
-              : t("Tirage serveur…", "Rolling dice…")}
+              : t("Tirage serveur…", "Rolling dice…", "Đang gieo…")}
           </div>
         )}
         {ownTurn && !busy && !rngBusy && (
@@ -1179,30 +1427,58 @@ export default function DecisionPanel({
                 <Icon name="screen" size={19} />
                 <span>
                   {copy[0]}
-                  <small>{t("Reprendre le choix", "Resume decision")}</small>
+                  <small>
+                    {t(
+                      "Reprendre le choix",
+                      "Resume decision",
+                      "Tiếp tục chọn",
+                    )}
+                  </small>
                 </span>
                 <span className="decision-dock-timer" role="timer">
                   {countdown}s
                 </span>
               </button>
             ) : (
-              actions.map((action) => (
-                <ActionButton
-                  type="button"
-                  key={actionKey(action)}
-                  className="button primary roll-button"
-                  aria-label={actionLabel(action, state)}
-                  disabled={blocked}
-                  disabledReason={unavailableReason}
-                  onClick={() => act(action)}
-                >
-                  <Icon name="dice" size={24} />
-                  {action.type === "Roll"
-                    ? t("Lancer", "Roll")
-                    : actionLabel(action, state)}
-                </ActionButton>
-              ))
+              actions
+                .filter((a) => a.type !== "Deposit" && a.type !== "Borrow")
+                .map((action) =>
+                  action.type === "Roll" ? (
+                    <RollButton
+                      key={actionKey(action)}
+                      label={actionLabel(action, state)}
+                      disabled={blocked}
+                      reason={unavailableReason}
+                      roll={(power) => act(action, power)}
+                    />
+                  ) : (
+                    <ActionButton
+                      type="button"
+                      key={actionKey(action)}
+                      className="button primary roll-button"
+                      aria-label={actionLabel(action, state)}
+                      disabled={blocked}
+                      disabledReason={unavailableReason}
+                      onClick={() => act(action)}
+                    >
+                      <Icon name="dice" size={24} />
+                      {actionLabel(action, state)}
+                    </ActionButton>
+                  ),
+                )
             )}
+            {pending?.kind === "roll" &&
+              active &&
+              state.config.marketEvents && (
+                <BankOffer
+                  key={decisionKey}
+                  player={active}
+                  actions={actions}
+                  act={act}
+                  blocked={blocked}
+                  countdown={countdown}
+                />
+              )}
           </div>
         )}
       </section>
@@ -1253,7 +1529,11 @@ export default function DecisionPanel({
           <button
             type="button"
             className="icon-button decision-minimize"
-            aria-label={t("Réduire le choix", "Minimize the decision")}
+            aria-label={t(
+              "Réduire le choix",
+              "Minimize the decision",
+              "Thu nhỏ lựa chọn",
+            )}
             onClick={dismiss}
           >
             <Icon name="minimize" size={17} />
@@ -1262,7 +1542,11 @@ export default function DecisionPanel({
         {pending?.kind !== "island" && (
           <h2 ref={headingRef} tabIndex={-1} id="decision-heading">
             {bankruptcy
-              ? t("Déclarer faillite ?", "Declare bankruptcy?")
+              ? t(
+                  "Déclarer faillite ?",
+                  "Declare bankruptcy?",
+                  "Tuyên bố phá sản?",
+                )
               : decisionTile !== undefined
                 ? tileName(decisionTile, state.config)
                 : copy[0]}
@@ -1274,11 +1558,21 @@ export default function DecisionPanel({
               ? t(
                   "Cette décision est définitive. Vos propriétés seront remises à la banque.",
                   "This decision is final. Your properties will return to the bank.",
+                  "Không thể hoàn tác. Tài sản sẽ về ngân hàng và bạn bị loại.",
                 )
               : copy[1]}
           </p>
         )}
 
+        {pending?.kind === "buy" && state.config.marketEvents && (
+          <small className="auction-hint">
+            {t(
+              "Passez pour ouvrir les enchères à 80 % du prix du terrain.",
+              "Pass to start an auction at 80% of land price.",
+              "Bỏ qua để mở đấu giá từ 80% giá đất.",
+            )}
+          </small>
+        )}
         <div className="decision-popup-story">
           <div className="decision-illustration">
             {pending?.kind === "island" ? (
@@ -1305,48 +1599,62 @@ export default function DecisionPanel({
           <div className="decision-preview">
             <span className="decision-preview-name">
               {bankruptcy
-                ? t("Fin de votre partie", "End of your game")
+                ? t(
+                    "Fin de votre partie",
+                    "End of your game",
+                    "Bạn đã kết thúc ván",
+                  )
                 : selectedAction && "level" in selectedAction
                   ? resort
-                    ? t("Plage", "Beach")
+                    ? t("Plage", "Beach", "Bãi biển")
                     : levelName(selectedAction.level)
                   : selectedAction
                     ? actionLabel(selectedAction, state)
-                    : t("Votre choix", "Your choice")}
+                    : t("Votre choix", "Your choice", "Lựa chọn của bạn")}
             </span>
             <dl className="decision-ledger">
               {pending?.kind === "rent-card" ? (
                 <>
                   <div>
                     <dt>
-                      {t("Loyer avant protection", "Rent before protection")}
+                      {t(
+                        "Loyer avant protection",
+                        "Rent before protection",
+                        "Tiền thuê trước bảo vệ",
+                      )}
                     </dt>
                     <dd>{money(pending.amount)}</dd>
                   </div>
                   <div className="ledger-main">
-                    <dt>{t("À payer", "Amount due")}</dt>
+                    <dt>{t("À payer", "Amount due", "Cần thanh toán")}</dt>
                     <dd>{money(cost)}</dd>
                   </div>
                 </>
               ) : refund !== null ? (
                 <div className="ledger-main">
-                  <dt>{t("Revente à la banque", "Sell back to the bank")}</dt>
+                  <dt>
+                    {t(
+                      "Revente à la banque",
+                      "Sell back to the bank",
+                      "Bán lại cho ngân hàng",
+                    )}
+                  </dt>
                   <dd>+{money(refund)}</dd>
                 </div>
               ) : selectedAction && cost > 0 ? (
                 <div className="ledger-main">
                   <dt>
                     {pending?.kind === "buy"
-                      ? t("Prix total", "Total price")
+                      ? t("Prix total", "Total price", "Tổng giá")
                       : pending?.kind === "build"
-                        ? t("Coût des travaux", "Building cost")
-                        : t("À payer", "Amount due")}
+                        ? t("Coût des travaux", "Building cost", "Chi phí xây")
+                        : t("À payer", "Amount due", "Cần thanh toán")}
                   </dt>
                   <dd>{money(cost)}</dd>
                 </div>
               ) : (
                 <div className="ledger-main">
-                  <dt>{t("Votre argent", "Your cash")}</dt>
+                  <dt>{t("Votre argent", "Your cash", "Tiền của bạn")}</dt>
                   <dd>{money(active?.cash ?? 0)}</dd>
                 </div>
               )}
@@ -1356,21 +1664,37 @@ export default function DecisionPanel({
                   <div>
                     <dt>
                       {construction || pending?.kind === "buyout" || hosting
-                        ? t("Nouveau loyer", "New rent")
-                        : t("Loyer actuel", "Current rent")}
+                        ? t("Nouveau loyer", "New rent", "Tiền thuê mới")
+                        : t(
+                            "Loyer actuel",
+                            "Current rent",
+                            "Tiền thuê hiện tại",
+                          )}
                     </dt>
                     <dd>{money(rent)}</dd>
                   </div>
                 )}
               {salary > 0 && !bankruptcy && (
                 <div>
-                  <dt>{t("Salaire au départ", "Salary at Start")}</dt>
+                  <dt>
+                    {t(
+                      "Salaire au départ",
+                      "Salary at Start",
+                      "Lương ở ô Xuất phát",
+                    )}
+                  </dt>
                   <dd>+{money(salary)}</dd>
                 </div>
               )}
               {construction && decisionTile !== undefined && !bankruptcy && (
                 <div className="ledger-buyout">
-                  <dt>{t("Rachat par un adversaire", "Opponent buyout")}</dt>
+                  <dt>
+                    {t(
+                      "Rachat par un adversaire",
+                      "Opponent buyout",
+                      "Đối thủ mua lại",
+                    )}
+                  </dt>
                   <dd>
                     {(() => {
                       const price = buyoutPriceAt(
@@ -1379,7 +1703,7 @@ export default function DecisionPanel({
                         selectedLevel,
                       );
                       return price === null
-                        ? t("Protégé", "Protected")
+                        ? t("Protégé", "Protected", "Được bảo vệ")
                         : money(price);
                     })()}
                   </dd>
@@ -1395,10 +1719,15 @@ export default function DecisionPanel({
                       ? t(
                           "Disponible pour la dette",
                           "Available to settle the debt",
+                          "Có thể dùng trả nợ",
                         )
                       : pending?.kind === "travel"
-                        ? t("Après le voyage", "After the trip")
-                        : t("Argent restant", "Cash remaining")}
+                        ? t(
+                            "Après le voyage",
+                            "After the trip",
+                            "Sau chuyến đi",
+                          )
+                        : t("Argent restant", "Cash remaining", "Tiền còn lại")}
                   </dt>
                   <dd>{money(projectedCash)}</dd>
                 </div>
@@ -1416,6 +1745,7 @@ export default function DecisionPanel({
                 aria-label={t(
                   "Choisir une construction",
                   "Choose a building level",
+                  "Chọn cấp công trình",
                 )}
               >
                 {levelSteps.map(({ action, legal }) => {
@@ -1444,6 +1774,7 @@ export default function DecisionPanel({
                           ? t(
                               `${actionLabel(action, state)} · loyer futur ${money(futureRent)}`,
                               `${actionLabel(action, state)} · future rent ${money(futureRent)}`,
+                              `${actionLabel(action, state)} · tiền thuê mới ${money(futureRent)}`,
                             )
                           : `${levelName(action.level)} · ${lockedReason(action.level)}`
                       }
@@ -1464,7 +1795,7 @@ export default function DecisionPanel({
                         {money(actionCost(state, action))}
                       </strong>
                       <span className="construction-rent">
-                        {t("Loyer", "Rent")} {money(futureRent)}
+                        {t("Loyer", "Rent", "Tiền thuê")} {money(futureRent)}
                       </span>
                       <span
                         className="construction-selected"
@@ -1485,10 +1816,18 @@ export default function DecisionPanel({
             <div className="destination-choice">
               <label htmlFor="destination">
                 {pending?.kind === "sell"
-                  ? t("Propriété à vendre", "Property to sell")
+                  ? t(
+                      "Propriété à vendre",
+                      "Property to sell",
+                      "Tài sản cần bán",
+                    )
                   : pending?.kind === "host"
-                    ? t("Ville hôte", "Host city")
-                    : t("Destination", "Destination")}
+                    ? t(
+                        "Ville hôte",
+                        "Host city",
+                        isVietnamBoard() ? "Nơi tổ chức" : "Nơi đăng cai",
+                      )
+                    : t("Destination", "Destination", "Điểm đến")}
               </label>
               <select
                 id="destination"
@@ -1523,6 +1862,7 @@ export default function DecisionPanel({
                   aria-label={t(
                     "Choisir le lancer ou le voyage",
                     "Choose rolling or travel",
+                    "Chọn gieo hoặc đi du lịch",
                   )}
                 >
                   <ActionButton
@@ -1531,13 +1871,14 @@ export default function DecisionPanel({
                     aria-label={t(
                       "Choisir le lancer gratuit",
                       "Choose a free roll",
+                      "Chọn gieo miễn phí",
                     )}
                     aria-pressed={selectedAction?.type === "Roll"}
                     disabled={blocked}
                     disabledReason={unavailableReason}
                     onClick={() => choose(freeRoll)}
                   >
-                    {t("Lancer gratuitement", "Roll for free")}
+                    {t("Lancer gratuitement", "Roll for free", "Gieo miễn phí")}
                   </ActionButton>
                   {destinationChoice && (
                     <ActionButton
@@ -1546,13 +1887,14 @@ export default function DecisionPanel({
                       aria-label={t(
                         `Choisir le voyage vers ${tileName(destinationChoice.tile, state.config)}`,
                         `Choose travel to ${tileName(destinationChoice.tile, state.config)}`,
+                        `Chọn đến ${tileName(destinationChoice.tile, state.config)}`,
                       )}
                       aria-pressed={selectedAction?.type === "Travel"}
                       disabled={blocked}
                       disabledReason={unavailableReason}
                       onClick={() => choose(destinationChoice)}
                     >
-                      {t("Voyager ici", "Travel here")} ·{" "}
+                      {t("Voyager ici", "Travel here", "Đến đây")} ·{" "}
                       {money(actionCost(state, destinationChoice))}
                     </ActionButton>
                   )}
@@ -1565,6 +1907,7 @@ export default function DecisionPanel({
               aria-label={t(
                 "Choisir comment quitter l’île",
                 "Choose how to leave the Island",
+                isVietnamBoard() ? "Chọn cách ra tù" : "Chọn cách rời đảo",
               )}
             >
               {islandChoices.map((action) => {
@@ -1578,17 +1921,28 @@ export default function DecisionPanel({
                       ? t(
                           "Cette carte ne peut pas être utilisée maintenant.",
                           "This card cannot be used right now.",
+                          "Chưa thể dùng thẻ này.",
                         )
                       : state.config.escapeCard === true
                         ? t(
                             "Vous n’avez pas de carte d’évasion. Obtenez-la sur une case Surprise.",
                             "You do not have an escape card. Draw one on a Chance space.",
+                            isVietnamBoard()
+                              ? "Bạn chưa có thẻ ra tù. Hãy rút thẻ cơ hội."
+                              : "Bạn chưa có thẻ thoát đảo. Hãy rút thẻ cơ hội.",
                           )
                         : t(
                             "Les cartes d’évasion ne font pas partie des règles de cette salle.",
                             "Escape cards are not part of this room’s rules.",
+                            isVietnamBoard()
+                              ? "Phòng này không có thẻ ra tù."
+                              : "Phòng này không có thẻ thoát đảo.",
                           )
-                    : t("Pas assez d’argent", "Not enough cash");
+                    : t(
+                        "Pas assez d’argent",
+                        "Not enough cash",
+                        "Thiếu tiền mặt",
+                      );
                 return (
                   <ActionButton
                     type="button"
@@ -1611,7 +1965,11 @@ export default function DecisionPanel({
           ) : choices.length > 1 && !bankruptcy ? (
             <fieldset
               className="decision-other-choices"
-              aria-label={t("Choisir une action", "Choose an action")}
+              aria-label={t(
+                "Choisir une action",
+                "Choose an action",
+                "Chọn hành động",
+              )}
             >
               {choices.map((action) => (
                 <ActionButton
@@ -1647,7 +2005,11 @@ export default function DecisionPanel({
               }}
             >
               {bankruptcy
-                ? t("Revenir aux ventes", "Back to property sales")
+                ? t(
+                    "Revenir aux ventes",
+                    "Back to property sales",
+                    "Quay lại bán đất",
+                  )
                 : actionLabel(decline, state)}
             </ActionButton>
           )}
@@ -1659,10 +2021,10 @@ export default function DecisionPanel({
             onClick={confirm}
           >
             {blocked
-              ? t("Veuillez patienter…", "Please wait…")
+              ? t("Veuillez patienter…", "Please wait…", "Vui lòng đợi…")
               : selectedAction
                 ? confirmLabel(selectedAction, state)
-                : t("Choisir une option", "Choose an option")}
+                : t("Choisir une option", "Choose an option", "Chọn phương án")}
             <Icon name="arrow" size={20} />
           </ActionButton>
         </div>

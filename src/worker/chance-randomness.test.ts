@@ -18,16 +18,16 @@ describe("server Chance context", () => {
     const dice = [2, 5] as const;
     const first = createEngineContext(10, dice);
     const second = createEngineContext(20);
-    expect(first).toEqual({ now: 10, dice, chanceEntropy: Array(8).fill(1) });
+    expect(first).toEqual({ now: 10, dice, chanceEntropy: Array(32).fill(1) });
     expect(second).toEqual({
       now: 20,
       dice: undefined,
-      chanceEntropy: Array(8).fill(2),
+      chanceEntropy: Array(32).fill(2),
     });
     expect(getRandomValues).toHaveBeenCalledTimes(2);
     expect(buffers[0]).not.toBe(buffers[1]);
     buffers[0]?.fill(99);
-    expect(first.chanceEntropy).toEqual(Array(8).fill(1));
+    expect(first.chanceEntropy).toEqual(Array(32).fill(1));
   });
 
   it("fails closed if Web Crypto cannot provide entropy", () => {

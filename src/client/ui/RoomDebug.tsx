@@ -16,23 +16,23 @@ const REGIONS_FR: Readonly<Record<string, string>> = {
 
 export function translatedRegion(
   region: string | null,
-  t: (fr: string, en: string) => string,
+  t: (fr: string, en: string, vi?: string) => string,
 ) {
   return region && Object.hasOwn(REGIONS_FR, region)
     ? t(REGIONS_FR[region] ?? region, region)
-    : t("Indisponible", "Unavailable");
+    : t("Indisponible", "Unavailable", "Không khả dụng");
 }
 
 function socketEntry(
   worker: RoomDiagnostics["worker"],
-  t: (fr: string, en: string) => string,
+  t: (fr: string, en: string, vi?: string) => string,
 ) {
-  if (worker.runtime === "local") return t("Local", "Local");
+  if (worker.runtime === "local") return t("Local", "Local", "Nội bộ");
   return worker.cloudflare
     ? [worker.cloudflare.colo, worker.cloudflare.location]
         .filter(Boolean)
         .join(" · ")
-    : t("Indisponible", "Unavailable");
+    : t("Indisponible", "Unavailable", "Không khả dụng");
 }
 
 export default function RoomDebug({
@@ -71,8 +71,13 @@ export default function RoomDebug({
     ? t(
         `${samples.length} mesures. Minimum ${minimum} ms, moyenne ${average} ms, maximum ${maximum} ms.`,
         `${samples.length} samples. Minimum ${minimum} ms, average ${average} ms, maximum ${maximum} ms.`,
+        `${samples.length} mẫu. Thấp nhất ${minimum} ms, trung bình ${average} ms, cao nhất ${maximum} ms.`,
       )
-    : t("Aucune mesure pour le moment.", "No measurements yet.");
+    : t(
+        "Aucune mesure pour le moment.",
+        "No measurements yet.",
+        "Chưa có số liệu.",
+      );
   const first = samples[0];
   const last = samples.at(-1);
   const span = Math.max(
@@ -93,32 +98,52 @@ export default function RoomDebug({
   }
   const pingState =
     value.pingStatus === "timeout"
-      ? t("Délai de réponse dépassé", "Response timed out")
+      ? t(
+          "Délai de réponse dépassé",
+          "Response timed out",
+          "Hết thời gian phản hồi",
+        )
       : value.pingStatus === "measuring"
-        ? t("Mesure en cours…", "Measuring…")
+        ? t("Mesure en cours…", "Measuring…", "Đang đo…")
         : value.pingStatus === "success"
-          ? t("Toutes les 5 s", "Every 5 s")
-          : t("En attente de connexion", "Waiting for connection");
+          ? t("Toutes les 5 s", "Every 5 s", "Mỗi 5 giây")
+          : t(
+              "En attente de connexion",
+              "Waiting for connection",
+              "Chờ kết nối",
+            );
   const roomState =
     value.status === "loading"
-      ? t("Chargement des informations de la salle…", "Loading room details…")
+      ? t(
+          "Chargement des informations de la salle…",
+          "Loading room details…",
+          "Đang tải thông tin phòng…",
+        )
       : value.status === "unavailable"
         ? t(
             "Informations de la salle indisponibles.",
             "Room details unavailable.",
+            "Không có thông tin phòng.",
           )
         : t(
             "En attente de connexion à la salle.",
             "Waiting for the room connection.",
+            "Đang chờ kết nối phòng.",
           );
   const clock = (at: number) =>
-    new Date(at).toLocaleTimeString(locale === "fr" ? "fr-CH" : "en-GB");
+    new Date(at).toLocaleTimeString(
+      locale === "vi" ? "vi-VN" : locale === "fr" ? "fr-CH" : "en-GB",
+    );
 
   return (
     <>
       <section className="room-debug-route" aria-labelledby={`${id}-route`}>
         <h3 id={`${id}-route`}>
-          {t("Trajet des joueurs connectés", "Connected player routes")}
+          {t(
+            "Trajet des joueurs connectés",
+            "Connected player routes",
+            "Tuyến kết nối người chơi",
+          )}
         </h3>
         {diagnostics ? (
           <>
@@ -126,15 +151,22 @@ export default function RoomDebug({
               {diagnostics.peers.map((peer) => (
                 <li key={peer.seat} data-own={peer.seat === ownSeat}>
                   <span className="room-debug-player">
-                    {t(`Joueur ${peer.seat + 1}`, `Player ${peer.seat + 1}`)}
-                    {peer.seat === ownSeat && <small>{t("Vous", "You")}</small>}
+                    {t(
+                      `Joueur ${peer.seat + 1}`,
+                      `Player ${peer.seat + 1}`,
+                      `Người chơi ${peer.seat + 1}`,
+                    )}
+                    {peer.seat === ownSeat && (
+                      <small>{t("Vous", "You", "Bạn")}</small>
+                    )}
                   </span>
                   <span
                     className="room-debug-ingress"
                     title={peer.location ?? undefined}
                   >
                     <strong>
-                      {peer.colo ?? t("Non exposé", "Not exposed")}
+                      {peer.colo ??
+                        t("Non exposé", "Not exposed", "Không công khai")}
                     </strong>
                     <small>{translatedRegion(peer.region, t)}</small>
                   </span>
@@ -146,25 +178,41 @@ export default function RoomDebug({
             </ul>
             {!diagnostics.peers.length && (
               <p className="room-debug-note">
-                {t("Aucun joueur connecté.", "No connected players.")}
+                {t(
+                  "Aucun joueur connecté.",
+                  "No connected players.",
+                  "Chưa có ai kết nối.",
+                )}
               </p>
             )}
             <div className="room-debug-object">
               <strong>{diagnostics.room.className}</strong>
               <span>
-                {t("SQLite dans cet objet", "SQLite inside this object")}
+                {t(
+                  "SQLite dans cet objet",
+                  "SQLite inside this object",
+                  "SQLite trong đối tượng này",
+                )}
               </span>
             </div>
             <dl className="room-debug-host">
               <div>
-                <dt>{t("Endpoint Worker", "Worker endpoint")}</dt>
+                <dt>
+                  {t("Endpoint Worker", "Worker endpoint", "Địa chỉ Worker")}
+                </dt>
                 <dd>
                   {diagnostics.worker.hostname}
                   <small>{diagnostics.worker.worker}</small>
                 </dd>
               </div>
               <div>
-                <dt>{t("Votre entrée WebSocket", "Your WebSocket entry")}</dt>
+                <dt>
+                  {t(
+                    "Votre entrée WebSocket",
+                    "Your WebSocket entry",
+                    "Điểm vào WebSocket",
+                  )}
+                </dt>
                 <dd>{socketEntry(diagnostics.worker, t)}</dd>
               </div>
             </dl>
@@ -175,13 +223,16 @@ export default function RoomDebug({
       </section>
       <section className="room-debug-latency" aria-labelledby={`${id}-latency`}>
         <div className="room-debug-latency-heading">
-          <h3 id={`${id}-latency`}>{t("Ping de la partie", "Game ping")}</h3>
+          <h3 id={`${id}-latency`}>
+            {t("Ping de la partie", "Game ping", "Ping trò chơi")}
+          </h3>
           <strong>{formatMs(value.latencyMs)}</strong>
         </div>
         <p className="room-debug-note">
           {t(
             "Aller-retour WebSocket vers GameRoom",
             "WebSocket round trip to GameRoom",
+            "Thời gian khứ hồi WebSocket đến GameRoom",
           )}
           {" · "}
           {pingState}
@@ -194,7 +245,11 @@ export default function RoomDebug({
             aria-labelledby={`${id}-chart-title ${id}-chart-description`}
           >
             <title id={`${id}-chart-title`}>
-              {t("Historique du ping de la partie", "Game ping history")}
+              {t(
+                "Historique du ping de la partie",
+                "Game ping history",
+                "Lịch sử ping",
+              )}
             </title>
             <desc id={`${id}-chart-description`}>{chartSummary}</desc>
             <line
@@ -252,14 +307,18 @@ export default function RoomDebug({
         )}
         <dl
           className="room-debug-statistics"
-          aria-label={t("Résumé du ping de la partie", "Game ping summary")}
+          aria-label={t(
+            "Résumé du ping de la partie",
+            "Game ping summary",
+            "Thống kê ping",
+          )}
         >
           <div>
             <dt>Min</dt>
             <dd>{formatMs(minimum)}</dd>
           </div>
           <div>
-            <dt>{t("Moyenne", "Average")}</dt>
+            <dt>{t("Moyenne", "Average", "Trung bình")}</dt>
             <dd>{formatMs(average)}</dd>
           </div>
           <div>

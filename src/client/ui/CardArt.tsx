@@ -85,7 +85,134 @@ const ARROW = {
 } as const;
 
 /** One flat subject per card on a plain colour, readable at thumbnail size. */
+function Gavel() {
+  return (
+    <g fill="#714637">
+      <path d="M22 89h49l5 9H17z" />
+      <g transform="rotate(-38 60 55)">
+        <rect x="53" y="38" width="10" height="65" rx="5" />
+        <rect x="32" y="25" width="52" height="28" rx="6" />
+        <path d="M41 25v28m34-28v28" stroke="#ffd36d" strokeWidth="6" />
+      </g>
+    </g>
+  );
+}
+function Waves() {
+  return <path d="M19 85q10 10 20 0t20 0 20 0 20 0" {...ARROW} />;
+}
 const ART: Record<ChanceCard, (roll?: number) => [string, ReactNode]> = {
+  "City Auction": () => [
+    "#fac469",
+    <>
+      <House x={64} roof="#e85947" />
+      <Gavel />
+    </>,
+  ],
+  "Beach Auction": () => [
+    "#29a7b5",
+    <>
+      <circle cx="88" cy="31" r="13" fill="#ffdb6e" />
+      <Gavel />
+      <Waves />
+    </>,
+  ],
+  "Lucky Envelope": (roll) => [
+    "#ef9b48",
+    <>
+      <rect x="31" y="17" width="58" height="84" rx="7" fill="#d0343b" />
+      <path d="M31 23l29 26 29-26" fill="#fa6750" />
+      <circle cx="60" cy="43" r="10" fill="#ffde72" />
+      <Die value={roll} />
+    </>,
+  ],
+  "Night Market": () => [
+    "#41558b",
+    <>
+      <circle cx="83" cy="27" r="11" fill="#ffe488" />
+      <path d="M30 48v43h60V48" fill="#fcd283" />
+      <path d="M36 56h48v20H36z" fill="#723c4a" />
+      <path d="M19 55l12-22h58l12 22Z" fill="#ec5962" />
+      <path d="M47 33l-6 22m26-22 6 22" stroke="#fff4c3" strokeWidth="11" />
+    </>,
+  ],
+  "Bank Dividend": () => [
+    "#178d85",
+    <>
+      <path
+        d="M17 45 60 19l43 26zm4 40h78v10H21zM30 51h12v28H30zm24 0h12v28H54zm24 0h12v28H78z"
+        fill="#fff2ce"
+      />
+      <circle cx="60" cy="34" r="6" fill="#f9bd45" />
+    </>,
+  ],
+  "Tourist Season": () => [
+    "#42bbbd",
+    <>
+      <circle cx="60" cy="50" r="23" fill="#ffd756" />
+      <path
+        d="M60 15v5M27 50h-6m78 0h-6M34 24l5 5m42 0 5-5M25 70h70"
+        {...ARROW}
+      />
+      <Waves />
+    </>,
+  ],
+  "Express Train": () => [
+    "#4179b7",
+    <>
+      <path d="M45 76 29 99m46-23 16 23" {...ARROW} />
+      <rect x="29" y="19" width="62" height="66" rx="13" fill="#ffce61" />
+      <rect x="36" y="30" width="48" height="27" rx="6" fill="#214267" />
+      <circle cx="43" cy="71" r="6" fill="#fff" />
+      <circle cx="77" cy="71" r="6" fill="#fff" />
+    </>,
+  ],
+  "Beach Break": () => [
+    "#4fbed0",
+    <>
+      <path d="M60 45 49 86" {...ARROW} />
+      <path d="M22 42q51-53 77 20Z" fill="#f15f50" />
+      <path d="M44 48q8-22 26-24L75 56Z" fill="#ffe39b" />
+      <Waves />
+    </>,
+  ],
+  "Heritage Fund": () => [
+    "#509a7d",
+    <>
+      <House x={25} roof="#ffbd54" />
+      <path d="M78 85V32M61 49l17-17 17 17" {...ARROW} />
+    </>,
+  ],
+  "Street Repairs": () => [
+    "#526d86",
+    <>
+      <path d="M54 24h12l23 62H31Z" fill="#ff7943" />
+      <path d="M47 44h26l5 13H42zM37 70h46l4 11H33Z" fill="#fff" />
+      <rect x="22" y="84" width="76" height="11" rx="5" fill="#ff7943" />
+    </>,
+  ],
+  Monsoon: () => [
+    "#5271a0",
+    <>
+      <path
+        d="M33 65a17 17 0 0 1 0-34 24 24 0 0 1 45 5 15 15 0 1 1 8 29Z"
+        fill="#fff"
+      />
+      <path
+        d="M41 77 32 91m32-14L55 91m32-14L78 91"
+        {...ARROW}
+        stroke="#95e8ff"
+      />
+    </>,
+  ],
+  "Lantern Festival": () => [
+    "#613a74",
+    <>
+      <path d="M60 10v100" stroke="#ffce6c" strokeWidth="5" />
+      <ellipse cx="60" cy="56" rx="37" ry="32" fill="#fa534e" />
+      <ellipse cx="60" cy="56" rx="17" ry="32" fill="#ff9e4c" />
+      <path d="M44 24h32M44 87h32" {...ARROW} stroke="#ffe485" />
+    </>,
+  ],
   "Grand Tour": () => [
     "#8fd48a",
     <>

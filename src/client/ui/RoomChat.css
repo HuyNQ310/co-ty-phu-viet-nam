@@ -1,0 +1,283 @@
+.room-chat {
+  position: fixed;
+  z-index: 24;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  color: #193d4a;
+  font:
+    600 14px / 1.4 system-ui,
+    sans-serif;
+  pointer-events: none;
+}
+.room-chat > * {
+  pointer-events: auto;
+}
+.room-chat button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  border-radius: 10px;
+  min-height: 34px;
+  min-width: 32px;
+}
+.room-chat button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.room-chat button:enabled:hover {
+  filter: brightness(1.13);
+  box-shadow: inset 0 0 0 2px #6fcbcc77;
+}
+.room-chat section,
+.room-chat .chat-trigger {
+  box-shadow: 0 6px 24px #12384a33;
+  border: 2px solid #fff;
+}
+.room-chat .chat-trigger,
+.room-chat header,
+.room-chat form button {
+  background: #15566a;
+  color: #fff;
+}
+.room-chat .chat-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 24px;
+}
+.chat-trigger b {
+  background: #ffcf6d;
+  color: #372810;
+  border-radius: 15px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.room-chat section {
+  width: min(318px, calc(100vw - 32px));
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fffdf7;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 92px);
+}
+.room-chat header,
+.room-chat form,
+.chat-quick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  gap: 6px;
+}
+.room-chat header button {
+  font-size: 23px;
+  line-height: 1;
+}
+.chat-log {
+  height: min(275px, 39dvh);
+  min-height: 30px;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #f2f7f5;
+}
+.chat-log p {
+  text-align: center;
+  color: #53727d;
+  padding: 24px 16px;
+}
+.chat-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.chat-line b {
+  font-size: 11px;
+  margin: 0 5px 3px;
+  color: #476577;
+}
+.chat-line span {
+  max-width: 90%;
+  background: white;
+  border-radius: 3px 13px 13px;
+  padding: 7px 11px;
+  font-weight: 500;
+}
+.chat-line[data-mine="true"] {
+  align-items: flex-end;
+}
+.chat-line[data-mine="true"] span {
+  background: #176679;
+  color: white;
+  border-radius: 13px 3px 13px 13px;
+}
+.room-chat form {
+  padding: 0 10px 11px;
+}
+.room-chat input {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #b4cdd1;
+  color: #143d49;
+  background: white;
+  font: 400 16px system-ui;
+}
+.room-chat form button {
+  padding: 9px 12px;
+}
+.room-chat .chat-quick button {
+  font-size: 19px;
+}
+.room-chat small {
+  padding: 0 12px 8px;
+  color: #944311;
+}
+@media (max-height: 470px) {
+  .room-chat {
+    bottom: 6px;
+  }
+  .room-chat section {
+    max-height: calc(100dvh - 70px);
+  }
+  .chat-quick {
+    display: none;
+  }
+  .room-chat form {
+    padding-top: 6px;
+  }
+}
+
+.room-chat[data-game="true"] {
+  z-index: 5;
+  right: 16px;
+  bottom: clamp(115px, 15.5vh, 150px);
+  gap: 4px;
+  width: clamp(216px, 20vw, 288px);
+}
+.room-chat[data-game="true"] form,
+.room-chat[data-game="true"] .chat-quick,
+.room-chat[data-game="true"] small {
+  border-radius: 20px;
+  background: #fffdf6f5;
+  box-shadow: 0 3px 10px #12344129;
+  padding: 4px;
+  width: 100%;
+}
+.room-chat[data-game="true"] small {
+  padding: 6px 12px;
+}
+.room-chat[data-game="true"] .chat-quick {
+  display: none;
+}
+.room-chat[data-game="true"]:focus-within .chat-quick {
+  display: flex;
+  gap: 0;
+}
+.room-chat[data-game="true"] input {
+  background: transparent;
+  border: 0;
+  padding: 7px 10px;
+  font-size: 14px;
+  border-radius: 20px;
+}
+.room-chat[data-game="true"] form button {
+  padding: 5px 13px;
+  border-radius: 18px;
+}
+.player-speech {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+  border: 2px solid var(--player-color);
+  padding: 9px 14px;
+  background: #fffdf6;
+  color: #143a4b;
+  border-radius: 16px;
+  box-shadow: 0 5px 15px #12274330;
+  font: 650 15px / 1.38 system-ui;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  pointer-events: none;
+  animation: chat-pop 0.17s ease-out;
+}
+.player-speech::after {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: 100%;
+  height: 10px;
+  width: 10px;
+  background: #fffdf6;
+  border: solid var(--player-color);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-45%) rotate(45deg);
+}
+.player-card:is([data-seat="1"], [data-seat="2"]) .player-speech {
+  top: calc(100% + 12px);
+  bottom: auto;
+}
+.player-card:is([data-seat="1"], [data-seat="2"]) .player-speech::after {
+  top: 0;
+  transform: translateY(-55%) rotate(225deg);
+}
+.player-card:is([data-seat="2"], [data-seat="3"]) .player-speech {
+  left: auto;
+  right: 0;
+}
+.player-card:is([data-seat="2"], [data-seat="3"]) .player-speech::after {
+  left: auto;
+  right: 26px;
+}
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-speech {
+    animation: none;
+  }
+}
+.player-card[data-seat="3"] .player-speech {
+  bottom: calc(100% + 70px);
+}
+.game-shell:has(.room-chat:focus-within)
+  .player-card[data-seat="3"]
+  .player-speech {
+  bottom: calc(100% + 120px);
+}
+@media (max-width: 850px) {
+  .room-chat[data-game="true"] {
+    right: 6px;
+    width: min(210px, 44vw);
+    bottom: 96px;
+  }
+  .player-speech {
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+  .room-chat[data-game="true"] .chat-quick button {
+    min-width: 0;
+    flex: 1;
+  }
+}

@@ -6,6 +6,7 @@ import {
   subscribeReducedMotion,
   updateSettings,
 } from "../settings/store.js";
+import { soundCue } from "../sound.js";
 
 type SalaryPaid = Extract<GameEvent, { type: "SalaryPaid" }>;
 export type AnimationContext = {
@@ -144,12 +145,14 @@ class Director {
         this.update({ viewState: moved });
         this.animator?.snap(moved);
       }
+      if (!behind) soundCue(event.type);
       const next = salary ? applyEvent(moved, salary) : moved;
       let settled = false;
       const settle = () => {
         const view = this.value.viewState;
         if (!salary || settled || !view) return;
         settled = true;
+        if (!behind) soundCue("SalaryPaid");
         this.update({ viewState: applyEvent(view, salary) });
       };
       if (this.animator || this.presenters.size) {

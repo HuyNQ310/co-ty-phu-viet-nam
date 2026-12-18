@@ -1,7 +1,11 @@
 import { z } from "zod";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import type { ServerMessage } from "../../shared/protocol/index.js";
-import { RoomConfigSchema } from "../../shared/protocol/index.js";
+import {
+  ChatTextSchema,
+  ReactionSchema,
+  RoomConfigSchema,
+} from "../../shared/protocol/index.js";
 import { RoomDiagnosticsSchema } from "../../shared/protocol/room-diagnostics.js";
 
 const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
@@ -27,6 +31,7 @@ const pause = z
 const pending = z
   .object({
     kind: z.enum([
+      "auction",
       "roll",
       "island",
       "travel",
@@ -66,6 +71,7 @@ const publicState = z.object({
       seat,
       control: z.enum(["human", "bot"]),
       botDifficulty: botDifficulty.optional(),
+      account: z.enum(["savings", "loan"]).nullable().optional(),
       cash: integer,
       position: tile,
       laps: integer,
@@ -129,6 +135,7 @@ const eventTypes = new Set([
   "PlayerMoved",
   "SalaryPaid",
   "TurnPhaseChanged",
+  "WorldEventChanged",
   "TurnAdvanced",
   "SentToIsland",
   "IslandEscapeFailed",
@@ -181,6 +188,8 @@ const event = z.custom<GameEvent>((value) => {
   if ("tile" in value && !tile.safeParse(value.tile).success) return false;
   if (value.type === "DiceRolled")
     return (
+      (!("power" in value) ||
+        integer.min(0).max(100).safeParse(value.power).success) &&
       "dice" in value &&
       z
         .tuple([integer.min(1).max(6), integer.min(1).max(6)])
@@ -207,6 +216,7 @@ const lobby = z.object({
   boardRule: z.enum(["country", "legacy"]).default("country"),
   economyRule: z.enum(["reference", "prototype"]).default("reference"),
   sellBackPercent: z.union([z.literal(50), z.literal(100)]).default(100),
+  marketEvents: z.boolean().optional(),
   sellBeyondDebt: z.boolean().optional(),
   hotelPurchaseRule: z
     .enum(["staged-hotels", "legacy-lap"])
@@ -276,6 +286,22 @@ const envelope = z.discriminatedUnion("type", [
     proofs: z.array(z.object({ seq: integer, proof })).optional(),
   }),
   z.object({ type: z.literal("lobby"), lobby }),
+  z.object({
+    type: z.literal("reaction"),
+    id: z.string(),
+    seat,
+    target: seat,
+    kind: ReactionSchema,
+  }),
+  z.object({
+    type: z.literal("chat"),
+    id: z.string(),
+    seat,
+    name: z.string(),
+    text: ChatTextSchema,
+    mine: z.boolean(),
+  }),
+  z.object({ type: z.literal("chat-limited") }),
   z.object({ type: z.literal("ack"), id: z.string() }),
   z.object({
     type: z.literal("reject"),

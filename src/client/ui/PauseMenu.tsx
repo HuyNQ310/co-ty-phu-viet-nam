@@ -103,9 +103,10 @@ export default function PauseMenu({
     ? t(
         "La partie est en pause. Les tours et les chronomètres sont arrêtés.",
         "The game is paused. Turns and clocks are stopped.",
+        "Ván chơi đang tạm dừng. Lượt và đồng hồ đã dừng.",
       )
     : willPause && solo && eligible.length > 0 && game?.status === "active"
-      ? t("Mise en pause de la partie…", "Pausing the game…")
+      ? t("Mise en pause de la partie…", "Pausing the game…", "Đang tạm dừng…")
       : null;
   const cooldown = Math.max(
     0,
@@ -215,10 +216,10 @@ export default function PauseMenu({
   };
   const title =
     page === "settings"
-      ? t("Réglages", "Settings")
+      ? t("Réglages", "Settings", "Cài đặt")
       : page === "confirm-leave"
-        ? t("Quitter la partie ?", "Leave the game?")
-        : t("Menu pause", "Pause menu");
+        ? t("Quitter la partie ?", "Leave the game?", "Rời ván chơi?")
+        : t("Menu pause", "Pause menu", "Menu tạm dừng");
 
   return createPortal(
     <dialog
@@ -251,7 +252,11 @@ export default function PauseMenu({
             <button
               type="button"
               className="pause-back"
-              aria-label={t("Retour au menu pause", "Back to pause menu")}
+              aria-label={t(
+                "Retour au menu pause",
+                "Back to pause menu",
+                "Về menu tạm dừng",
+              )}
               onClick={backToMenu}
             >
               <Icon name="arrow" size={21} />
@@ -265,8 +270,8 @@ export default function PauseMenu({
             className="pause-close"
             aria-label={
               game
-                ? t("Revenir au plateau", "Back to the board")
-                : t("Fermer les réglages", "Close settings")
+                ? t("Revenir au plateau", "Back to the board", "Trở lại bàn cờ")
+                : t("Fermer les réglages", "Close settings", "Đóng cài đặt")
             }
             onClick={closePanel}
           >
@@ -287,10 +292,18 @@ export default function PauseMenu({
           {game && vote && (
             <section
               className="pause-vote"
-              aria-label={t("Vote de pause", "Pause vote")}
+              aria-label={t(
+                "Vote de pause",
+                "Pause vote",
+                "Biểu quyết tạm dừng",
+              )}
             >
               <p role="status">
-                {t("Pause demandée par ", "Pause requested by ")}
+                {t(
+                  "Pause demandée par ",
+                  "Pause requested by ",
+                  "Yêu cầu tạm dừng từ ",
+                )}
                 <strong>
                   {
                     game.players.find(
@@ -304,6 +317,7 @@ export default function PauseMenu({
                 {t(
                   "Tous les joueurs humains doivent accepter. La partie continue pendant le vote.",
                   "Every human player must agree. Play continues during the vote.",
+                  "Tất cả người chơi thật phải đồng ý. Ván chơi tiếp tục trong khi bỏ phiếu.",
                 )}
               </p>
               <ul>
@@ -317,8 +331,8 @@ export default function PauseMenu({
                       <span>{player?.name}</span>
                       <strong>
                         {accepted
-                          ? t("D’accord", "Agreed")
-                          : t("En attente", "Waiting")}
+                          ? t("D’accord", "Agreed", "Đồng ý")
+                          : t("En attente", "Waiting", "Đang chờ")}
                       </strong>
                       {mySeats.includes(seat) && !accepted && (
                         <div className="pause-vote-actions">
@@ -329,10 +343,11 @@ export default function PauseMenu({
                             aria-label={t(
                               `Accepter la pause pour ${player?.name}`,
                               `Accept pause for ${player?.name}`,
+                              `Đồng ý tạm dừng cho ${player?.name}`,
                             )}
                             onClick={() => onVote(seat, true)}
                           >
-                            {t("Accepter", "Accept")}
+                            {t("Accepter", "Accept", "Đồng ý")}
                           </button>
                           <button
                             type="button"
@@ -341,10 +356,11 @@ export default function PauseMenu({
                             aria-label={t(
                               `Refuser la pause pour ${player?.name}`,
                               `Decline pause for ${player?.name}`,
+                              `Từ chối tạm dừng cho ${player?.name}`,
                             )}
                             onClick={() => onVote(seat, false)}
                           >
-                            {t("Refuser", "Decline")}
+                            {t("Refuser", "Decline", "Từ chối")}
                           </button>
                         </div>
                       )}
@@ -367,17 +383,19 @@ export default function PauseMenu({
                   onClick={onRequestPause}
                 >
                   <Icon name="pause" size={18} />
-                  {t("Demander une pause", "Request pause")}
+                  {t("Demander une pause", "Request pause", "Xin tạm dừng")}
                 </button>
                 <p>
                   {cooldown > 0
                     ? t(
                         `Nouvelle demande dans ${countdown(cooldown)}.`,
                         `Next request in ${countdown(cooldown)}.`,
+                        `Yêu cầu lại sau ${countdown(cooldown)}.`,
                       )
                     : t(
                         "Une demande toutes les 5 minutes pour la salle.",
                         "One request every 5 minutes for the room.",
+                        "Cả phòng chỉ được yêu cầu một lần mỗi 5 phút.",
                       )}
                 </p>
               </div>
@@ -392,20 +410,20 @@ export default function PauseMenu({
                 disabled={canResume && blocked}
               >
                 {canResume
-                  ? t("Reprendre la partie", "Resume game")
-                  : t("Continuer", "Continue")}
+                  ? t("Reprendre la partie", "Resume game", "Chơi tiếp")
+                  : t("Continuer", "Continue", "Tiếp tục")}
                 <Icon name="arrow" size={20} />
               </button>
               <button
                 ref={settingsRef}
                 type="button"
                 className="pause-action pause-secondary pause-settings"
-                aria-label={t("Réglages", "Settings")}
-                title={t("Réglages", "Settings")}
+                aria-label={t("Réglages", "Settings", "Cài đặt")}
+                title={t("Réglages", "Settings", "Cài đặt")}
                 onClick={() => setPage("settings")}
               >
                 <Icon name="settings" size={20} />
-                <span>{t("Réglages", "Settings")}</span>
+                <span>{t("Réglages", "Settings", "Cài đặt")}</span>
               </button>
               <button
                 ref={leaveRef}
@@ -414,7 +432,7 @@ export default function PauseMenu({
                 onClick={() => setPage("confirm-leave")}
               >
                 <Icon name="exit" size={20} />
-                {t("Quitter", "Leave")}
+                {t("Quitter", "Leave", "Rời phòng")}
               </button>
             </div>
           )}
@@ -424,6 +442,7 @@ export default function PauseMenu({
                 {t(
                   "Vous reviendrez à l’accueil. La partie continuera pour les autres joueurs.",
                   "You will return to the lobby. The game will continue for the other players.",
+                  "Bạn sẽ về phòng chờ. Những người khác vẫn tiếp tục chơi.",
                 )}
               </p>
               <button
@@ -432,7 +451,7 @@ export default function PauseMenu({
                 className="pause-action pause-primary"
                 onClick={backToMenu}
               >
-                {t("Rester dans la partie", "Stay in the game")}
+                {t("Rester dans la partie", "Stay in the game", "Ở lại")}
               </button>
               <button
                 type="button"
@@ -440,7 +459,7 @@ export default function PauseMenu({
                 onClick={onLeave}
               >
                 <Icon name="exit" size={20} />
-                {t("Quitter la partie", "Leave the game")}
+                {t("Quitter la partie", "Leave the game", "Rời ván")}
               </button>
             </div>
           )}

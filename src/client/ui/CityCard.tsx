@@ -7,7 +7,6 @@ import {
   getBoard,
   getTileBaseRent,
   getTileBuildCost,
-  getTileLandPrice,
   ruleEconomy,
   startLandingSalary,
 } from "../../shared/board/index.js";
@@ -28,7 +27,7 @@ import {
   worldTourRule,
 } from "../../shared/engine/index.js";
 import { useDirector } from "../director/director.js";
-import { translate as t, useLocale } from "../i18n.js";
+import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
 import {
   levelName,
   money,
@@ -41,6 +40,8 @@ import {
 } from "./board-display.js";
 import CityIllustration from "./CityIllustration.js";
 import Icon from "./Icon.js";
+import ModelGallery from "./ModelGallery.js";
+import { sites } from "./vietnam-sites.js";
 import "./CityCard.css";
 
 const LEVELS: readonly BuildLevel[] = [0, 1, 2, 3, 4, 5];
@@ -85,6 +86,7 @@ export default function CityCard({
       ?.position ??
     0;
   const tile = getBoard(state.config)[index];
+  const landmark = sites[tileName(index, state.config)];
   const property = getProperty(state, index);
   const owner =
     property?.owner != null
@@ -93,10 +95,10 @@ export default function CityCard({
   const ownerColor = owner ? PLAYER_COLORS[owner.seat] : "#8fa38c";
   const kind =
     tile.kind === "city"
-      ? t("Ville", "City")
+      ? t("Ville", "City", "Thành phố")
       : tile.kind === "resort"
-        ? t("Plage", "Beach")
-        : t("Case spéciale", "Special space");
+        ? t("Plage", "Beach", "Bãi biển")
+        : t("Case spéciale", "Special space", "Ô đặc biệt");
 
   return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
@@ -134,14 +136,22 @@ export default function CityCard({
               >
                 {TILE_ICONS[tile.kind]}
               </span>
-              {t(`Case ${index + 1} / 32`, `Space ${index + 1} / 32`)}
+              {t(
+                `Case ${index + 1} / 32`,
+                `Space ${index + 1} / 32`,
+                `Ô ${index + 1} / 32`,
+              )}
             </span>
             <span className="city-card-kind-name">{kind}</span>
           </div>
           <button
             type="button"
             className="icon-button city-card-close"
-            aria-label={t("Fermer l’inspection", "Close inspection")}
+            aria-label={t(
+              "Fermer l’inspection",
+              "Close inspection",
+              "Đóng chi tiết",
+            )}
             onClick={onClose}
           >
             <Icon name="close" size={17} />
@@ -157,6 +167,17 @@ export default function CityCard({
                 resort={tile.kind === "resort"}
                 flag={Boolean(owner)}
               />
+              {landmark && (
+                <strong style={{ textAlign: "center", fontSize: "15px" }}>
+                  {landmark}
+                </strong>
+              )}
+              {landmark && (
+                <ModelGallery
+                  key={index}
+                  place={tileName(index, state.config)}
+                />
+              )}
               <p className="city-card-owner" data-owned={Boolean(owner)}>
                 {owner ? (
                   <>
@@ -168,7 +189,11 @@ export default function CityCard({
                     <span>
                       <strong>
                         {owner.seat === seat
-                          ? t(`${owner.name} (vous)`, `${owner.name} (you)`)
+                          ? t(
+                              `${owner.name} (vous)`,
+                              `${owner.name} (you)`,
+                              `${owner.name} (bạn)`,
+                            )
                           : owner.name}
                       </strong>
                       <small>
@@ -184,9 +209,15 @@ export default function CityCard({
                       {TILE_ICONS[tile.kind]}
                     </span>
                     <span>
-                      <strong>{t("Sans propriétaire", "No owner yet")}</strong>
+                      <strong>
+                        {t("Sans propriétaire", "No owner yet", "Chưa có chủ")}
+                      </strong>
                       <small>
-                        {t("Disponible à l’achat", "Available to buy")}
+                        {t(
+                          "Disponible à l’achat",
+                          "Available to buy",
+                          "Có thể mua",
+                        )}
                       </small>
                     </span>
                   </>
@@ -211,19 +242,27 @@ export default function CityCard({
 
 function resortTotal(count: number) {
   return count === 1
-    ? t("1 plage en tout", "1 beach in all")
-    : t(`${count} plages en tout`, `${count} beaches in all`);
+    ? t("1 plage en tout", "1 beach in all", "Tổng cộng 1 bãi biển")
+    : t(
+        `${count} plages en tout`,
+        `${count} beaches in all`,
+        `Tổng cộng ${count} bãi biển`,
+      );
 }
 
 function boostLabel(boost: RentBoost) {
   const source =
     boost.source === "country"
-      ? t("Pays complet", "Full country")
+      ? t("Pays complet", "Full country", "Trọn nhóm")
       : boost.source === "championship"
-        ? t("Championnat", "Championship")
+        ? t(
+            "Championnat",
+            "Championship",
+            isVietnamBoard() ? "Concert" : "Giải đấu",
+          )
         : boost.source === "combined"
-          ? t("Bonus cumulés", "Combined bonuses")
-          : t("Festival", "Festival");
+          ? t("Bonus cumulés", "Combined bonuses", "Thưởng cộng dồn")
+          : t("Festival", "Festival", "Lễ hội");
   return `${source} · ×${boost.multiplier}`;
 }
 
@@ -257,8 +296,8 @@ function Ledger({
 
 function rentLabel(owner: Seat | null, seat: Seat | null) {
   return owner !== null && owner === seat
-    ? t("Loyer que vous touchez", "Rent you collect")
-    : t("Loyer à payer ici", "Rent due here");
+    ? t("Loyer que vous touchez", "Rent you collect", "Tiền thuê bạn thu")
+    : t("Loyer à payer ici", "Rent due here", "Tiền thuê phải trả");
 }
 
 function CityDeed({
@@ -282,12 +321,16 @@ function CityDeed({
     owner === null
       ? [
           {
-            label: t("Prix d’achat du terrain", "Land price"),
-            value: money(getTileLandPrice(index, rule, board)),
+            label: t("Prix d’achat du terrain", "Land price", "Giá đất"),
+            value: money(tilePrice(index, state) ?? 0),
             main: true,
           },
           {
-            label: t("Loyer juste après l’achat", "Rent right after buying"),
+            label: t(
+              "Loyer juste après l’achat",
+              "Rent right after buying",
+              "Tiền thuê sau khi mua",
+            ),
             value: money(
               previewPropertyRent(state, index, seat ?? state.activeSeat, 0),
             ),
@@ -302,10 +345,16 @@ function CityDeed({
           {
             label:
               owner === seat
-                ? t("Rachat par un adversaire", "Buyout by a rival")
-                : t("Prix de rachat", "Buyout price"),
+                ? t(
+                    "Rachat par un adversaire",
+                    "Buyout by a rival",
+                    "Đối thủ mua lại",
+                  )
+                : t("Prix de rachat", "Buyout price", "Giá mua lại"),
             value:
-              buyout === null ? t("Impossible", "Not allowed") : money(buyout),
+              buyout === null
+                ? t("Impossible", "Not allowed", "Không cho phép")
+                : money(buyout),
           },
         ];
   return (
@@ -319,19 +368,25 @@ function CityDeed({
         }}
       >
         <caption>
-          {t("Loyer selon les constructions", "Rent by building level")}
+          {t(
+            "Loyer selon les constructions",
+            "Rent by building level",
+            "Tiền thuê theo cấp",
+          )}
         </caption>
         <thead>
           <tr>
-            <th scope="col">{t("Construction", "Building")}</th>
-            <th scope="col">{t("Coût", "Cost")}</th>
-            <th scope="col">{t("Loyer de base", "Base rent")}</th>
+            <th scope="col">{t("Construction", "Building", "Công trình")}</th>
+            <th scope="col">{t("Coût", "Cost", "Chi phí")}</th>
+            <th scope="col">
+              {t("Loyer de base", "Base rent", "Tiền thuê gốc")}
+            </th>
             <th scope="col" className="city-card-boosted">
               {owner === null
-                ? t("Après achat", "After buying")
+                ? t("Après achat", "After buying", "Sau khi mua")
                 : boost
                   ? boostLabel(boost)
-                  : t("Loyer actuel", "Current rent")}
+                  : t("Loyer actuel", "Current rent", "Tiền thuê hiện tại")}
             </th>
           </tr>
         </thead>
@@ -348,7 +403,9 @@ function CityDeed({
                 <th scope="row">
                   {levelName(level)}
                   {current && (
-                    <span className="city-card-now">{t("actuel", "now")}</span>
+                    <span className="city-card-now">
+                      {t("actuel", "now", "hiện tại")}
+                    </span>
                   )}
                 </th>
                 <td>{level === 0 ? money(cost) : `+${money(cost)}`}</td>
@@ -377,10 +434,16 @@ function CityDeed({
           ? t(
               `Rachat : deux fois l’investissement, sauf les hôtels protégés. Festival, pays complet et championnat additionnent leurs bonus, jusqu’à ×${rules.maxRentMultiplier}.`,
               `Buyout: twice the investment, except protected Hotels. Festival, full-country and Championship bonuses add together, up to ×${rules.maxRentMultiplier}.`,
+              isVietnamBoard()
+                ? `Giá mua lại gấp đôi vốn đầu tư, trừ khách sạn được bảo vệ. Thưởng lễ hội, trọn nhóm và Concert cộng dồn tối đa ×${rules.maxRentMultiplier}.`
+                : `Giá mua lại gấp đôi vốn đầu tư, trừ khách sạn được bảo vệ. Thưởng lễ hội, trọn nhóm và giải đấu cộng dồn tối đa ×${rules.maxRentMultiplier}.`,
             )
           : t(
               "Rachat : deux fois l’investissement. Seul le plus grand bonus de festival, de pays complet ou de championnat s’applique. Les monuments sont protégés et ne reçoivent aucun bonus.",
               "Buyout: twice the investment. Only the largest Festival, full-country or Championship bonus applies. Landmarks are protected and receive no bonus.",
+              isVietnamBoard()
+                ? "Giá mua lại gấp đôi vốn. Chỉ tính thưởng cao nhất giữa lễ hội, trọn nhóm và Concert. Công trình biểu tượng được bảo vệ và không nhận thưởng."
+                : "Giá mua lại gấp đôi vốn. Chỉ tính thưởng cao nhất giữa lễ hội, trọn nhóm và giải đấu. Công trình biểu tượng được bảo vệ và không nhận thưởng.",
             )}
       </p>
     </div>
@@ -409,12 +472,16 @@ function ResortDeed({
     owner === null
       ? [
           {
-            label: t("Prix d’achat", "Price"),
+            label: t("Prix d’achat", "Price", "Giá"),
             value: money(tilePrice(index, state) ?? 0),
             main: true,
           },
           {
-            label: t("Loyer juste après l’achat", "Rent right after buying"),
+            label: t(
+              "Loyer juste après l’achat",
+              "Rent right after buying",
+              "Tiền thuê sau khi mua",
+            ),
             value: money(
               previewPropertyRent(state, index, seat ?? state.activeSeat, 0),
             ),
@@ -427,8 +494,8 @@ function ResortDeed({
             main: true,
           },
           {
-            label: t("Prix de rachat", "Buyout price"),
-            value: t("Impossible", "Not allowed"),
+            label: t("Prix de rachat", "Buyout price", "Giá mua lại"),
+            value: t("Impossible", "Not allowed", "Không cho phép"),
           },
         ];
   return (
@@ -439,12 +506,17 @@ function ResortDeed({
           {t(
             "Loyer selon les plages du propriétaire",
             "Rent by beaches the owner holds",
+            "Tiền thuê theo số bãi biển",
           )}
         </caption>
         <thead>
           <tr>
-            <th scope="col">{t("Plages possédées", "Beaches owned")}</th>
-            <th scope="col">{t("Loyer de base", "Base rent")}</th>
+            <th scope="col">
+              {t("Plages possédées", "Beaches owned", "Bãi biển sở hữu")}
+            </th>
+            <th scope="col">
+              {t("Loyer de base", "Base rent", "Tiền thuê gốc")}
+            </th>
             {boost && (
               <th scope="col" className="city-card-boosted">
                 {boostLabel(boost)}
@@ -463,16 +535,22 @@ function ResortDeed({
               >
                 <th scope="row">
                   {resorts === 1
-                    ? t("1 plage", "1 beach")
+                    ? t("1 plage", "1 beach", "1 bãi biển")
                     : resorts === 2
-                      ? t("2 plages", "2 beaches")
+                      ? t("2 plages", "2 beaches", "2 bãi biển")
                       : resorts === 3 && top === 3
-                        ? t("3 plages ou plus", "3 beaches or more")
+                        ? t(
+                            "3 plages ou plus",
+                            "3 beaches or more",
+                            "Từ 3 bãi biển",
+                          )
                         : resorts === 3
-                          ? t("3 plages", "3 beaches")
-                          : t("4 plages", "4 beaches")}
+                          ? t("3 plages", "3 beaches", "3 bãi biển")
+                          : t("4 plages", "4 beaches", "4 bãi biển")}
                   {current && (
-                    <span className="city-card-now">{t("actuel", "now")}</span>
+                    <span className="city-card-now">
+                      {t("actuel", "now", "hiện tại")}
+                    </span>
                   )}
                 </th>
                 <td>{money(rules.resortRents[resorts])}</td>
@@ -491,10 +569,12 @@ function ResortDeed({
           ? t(
               "Les plages n’ont ni constructions ni rachat. Leur loyer dépend du nombre de plages du propriétaire ; un festival peut le multiplier.",
               "Beaches have no buildings or buyout. Rent depends on the owner’s beach count; a Festival can multiply it.",
+              "Bãi biển không thể xây dựng hay mua lại.",
             )
           : t(
               "Les plages n’ont ni constructions, ni festival, ni rachat. Leur loyer dépend du nombre de plages du propriétaire.",
               "Beaches have no buildings, Festival or buyout. Rent depends on the owner’s beach count.",
+              "Bãi biển không thể xây dựng, tổ chức lễ hội hay mua lại.",
             )}
       </p>
     </div>
@@ -511,55 +591,72 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
           ? t(
               `Recevez ${money(state.config.startSalary)} en passant par le départ, et ${money(startLandingSalary(state.config.startSalary))} en vous y arrêtant.`,
               `Receive ${money(state.config.startSalary)} when passing Start, and ${money(startLandingSalary(state.config.startSalary))} for landing on it.`,
+              `Qua Xuất phát nhận ${money(state.config.startSalary)}, dừng đúng ô nhận ${money(startLandingSalary(state.config.startSalary))}.`,
             )
           : t(
               `Recevez ${money(state.config.startSalary)} en passant par le départ.`,
               `Receive ${money(state.config.startSalary)} when passing Start.`,
+              `Nhận ${money(state.config.startSalary)} khi qua ô Xuất phát.`,
             );
       case "island":
         return state.config.escapeCard === true
           ? t(
               `Faites un double, utilisez votre carte d’évasion ou payez ${money(rules.islandReleaseFee)} pour repartir. Vous êtes libéré après ${rules.islandMaxFailedEscapes} lancers ratés.`,
               `Roll doubles, use your escape card or pay ${money(rules.islandReleaseFee)} to leave. You are released after ${rules.islandMaxFailedEscapes} failed rolls.`,
+              isVietnamBoard()
+                ? `Gieo đôi, dùng thẻ ra tù hoặc trả ${money(rules.islandReleaseFee)}. Bạn được thả sau ${rules.islandMaxFailedEscapes} lần gieo hụt.`
+                : `Gieo đôi, dùng thẻ thoát đảo hoặc trả ${money(rules.islandReleaseFee)}. Bạn được thả sau ${rules.islandMaxFailedEscapes} lần gieo hụt.`,
             )
           : t(
               `Un double ou le paiement de ${money(rules.islandReleaseFee)} vous permet de repartir. Vous êtes libéré après ${rules.islandMaxFailedEscapes} lancers ratés.`,
               `Roll doubles or pay ${money(rules.islandReleaseFee)} to leave. You are released after ${rules.islandMaxFailedEscapes} failed rolls.`,
+              `Gieo đôi hoặc trả ${money(rules.islandReleaseFee)}. Bạn được thả sau ${rules.islandMaxFailedEscapes} lần gieo hụt.`,
             );
       case "championship":
         return rules.championshipFee > 0
           ? t(
               `Organisez le championnat dans une de vos villes : ${money(rules.championshipFee)} pour le déplacer, gratuit pour le renouveler. Chaque édition augmente son multiplicateur, jusqu’à ×${rules.maxHostMultiplier}.`,
               `Host the Championship in one of your cities: ${money(rules.championshipFee)} to move it, free to renew. Each edition increases its multiplier, up to ×${rules.maxHostMultiplier}.`,
+              isVietnamBoard()
+                ? `Tổ chức tại thành phố của bạn. Chuyển địa điểm tốn ${money(rules.championshipFee)}, gia hạn miễn phí. Hệ số tăng mỗi kỳ, tối đa ×${rules.maxHostMultiplier}.`
+                : `Đăng cai tại thành phố của bạn. Chuyển địa điểm tốn ${money(rules.championshipFee)}, gia hạn miễn phí. Hệ số tăng mỗi kỳ, tối đa ×${rules.maxHostMultiplier}.`,
             )
           : t(
               `Organisez gratuitement le championnat dans une de vos villes éligibles pour multiplier son loyer jusqu’à ×${rules.maxHostMultiplier}.`,
               `Host the Championship for free in an eligible city to multiply its rent up to ×${rules.maxHostMultiplier}.`,
+              isVietnamBoard()
+                ? `Tổ chức miễn phí tại thành phố hợp lệ để tăng tiền thuê tối đa ×${rules.maxHostMultiplier}.`
+                : `Đăng cai miễn phí tại thành phố hợp lệ để tăng tiền thuê tối đa ×${rules.maxHostMultiplier}.`,
             );
       case "world-tour":
         if (!rules.travelToFreeProperties)
           return t(
             `Au prochain tour, voyagez pour ${money(ECONOMY.worldTourFee)} vers une case libre, une de vos propriétés ou le départ, ou lancez les dés gratuitement.`,
             `On your next turn, travel for ${money(ECONOMY.worldTourFee)} to an unowned space, one of your properties or Start, or roll for free.`,
+            `Lượt sau trả ${money(ECONOMY.worldTourFee)} để đến ô vô chủ, đất của bạn hoặc Xuất phát, hoặc gieo miễn phí.`,
           );
         return worldTourRule(state.config) === "free-and-own"
           ? t(
               `Au prochain tour, voyagez pour ${money(ECONOMY.worldTourFee)} vers une propriété libre ou l’une des vôtres. Vous pouvez aussi lancer les dés gratuitement.`,
               `On your next turn, travel for ${money(ECONOMY.worldTourFee)} to an unowned property or one of your own. You may also roll for free.`,
+              `Lượt sau trả ${money(ECONOMY.worldTourFee)} để đến đất vô chủ hoặc đất của bạn, hoặc gieo miễn phí.`,
             )
           : t(
               `Au prochain tour, voyagez pour ${money(ECONOMY.worldTourFee)} vers une propriété libre, ou vers vos propriétés si aucune n’est libre. Vous pouvez aussi lancer les dés gratuitement.`,
               `On your next turn, travel for ${money(ECONOMY.worldTourFee)} to an unowned property, or one of your properties when none is free. You may also roll for free.`,
+              `Lượt sau trả ${money(ECONOMY.worldTourFee)} để đến đất vô chủ. Nếu hết đất trống, chọn đất của bạn. Bạn cũng có thể gieo miễn phí.`,
             );
       case "chance":
         return t(
           "Piochez une carte. Fortune, voyage ou surprise au programme.",
           "Draw a card and follow its instructions.",
+          "Rút thẻ và làm theo hướng dẫn.",
         );
       default:
         return t(
           `La taxe représente ${ECONOMY.taxPercent} % du montant investi dans vos propriétés${rules.minimumTax > 0 ? `, avec un minimum de ${money(rules.minimumTax)}` : ""}.`,
           `Tax is ${ECONOMY.taxPercent}% of the amount invested in your properties${rules.minimumTax > 0 ? `, with a ${money(rules.minimumTax)} minimum` : ""}.`,
+          `Thuế bằng ${ECONOMY.taxPercent}% vốn đầu tư vào tài sản${rules.minimumTax > 0 ? `, with a ${money(rules.minimumTax)} minimum` : ""}.`,
         );
     }
   })();
@@ -579,6 +676,9 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
           {t(
             `En ce moment : ${tileName(host.tile, state.config)} · loyer ×${host.multiplier}`,
             `Now hosting: ${tileName(host.tile, state.config)} · rent ×${host.multiplier}`,
+            isVietnamBoard()
+              ? `Đang tổ chức Concert · ${tileName(host.tile, state.config)} · tiền thuê ×${host.multiplier}`
+              : `Đang đăng cai · ${tileName(host.tile, state.config)} · tiền thuê ×${host.multiplier}`,
           )}
         </p>
       )}

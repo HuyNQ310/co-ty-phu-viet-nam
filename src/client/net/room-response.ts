@@ -61,15 +61,18 @@ function unavailableMessage(status: number): string {
     return translate(
       "Le service reçoit trop de demandes (HTTP 429). Attendez un moment puis réessayez.",
       "The service is receiving too many requests (HTTP 429). Wait a moment and try again.",
+      "Quá nhiều yêu cầu. Hãy thử lại sau.",
     );
   if (status >= 500)
     return translate(
       `Le serveur de jeu est temporairement indisponible (HTTP ${status}). Patientez un instant puis réessayez.`,
       `The game server is temporarily unavailable (HTTP ${status}). Wait a moment and try again.`,
+      `Máy chủ tạm thời không khả dụng (HTTP ${status}). Hãy thử lại sau.`,
     );
   return translate(
     `Impossible d’ouvrir la salle (HTTP ${status}). Réessayez.`,
     `Unable to open the room (HTTP ${status}). Try again.`,
+    `Không mở được phòng (HTTP ${status}). Hãy thử lại.`,
   );
 }
 
@@ -102,6 +105,7 @@ export async function parseRoomResponse(
       translate(
         "Le serveur a envoyé une réponse de salle incompatible. Actualisez la page puis réessayez.",
         "The server sent an incompatible room response. Refresh the page and try again.",
+        "Máy chủ trả về dữ liệu phòng không tương thích. Hãy tải lại trang.",
       ),
       response.status,
     );

@@ -139,10 +139,11 @@ export default function CardMoment({
     event.type === "CardDrawn"
       ? describeCard(event, context.next)
       : {
-          title: t("Paiement des impôts", "Tax payment"),
+          title: t("Paiement des impôts", "Tax payment", "Nộp thuế"),
           short: t(
             `${money(event.amount)} versés à la banque.`,
             `${money(event.amount)} paid to the bank.`,
+            `Đã trả ngân hàng ${money(event.amount)}.`,
           ),
         };
   const player = context.next.players.find((entry) => entry.seat === seat);
@@ -179,8 +180,13 @@ export default function CardMoment({
             {tax ? <Icon name="bank" size={24} /> : "?"}
           </span>
           <span>
-            {tax ? t("Impôts", "Taxes") : t("Carte Surprise", "Chance card")} ·{" "}
-            <strong>{player?.name ?? t("Joueur", "Player")}</strong>
+            {tax
+              ? t("Impôts", "Taxes", "Thuế")
+              : t("Carte Surprise", "Chance card", "Thẻ cơ hội")}{" "}
+            ·{" "}
+            <strong>
+              {player?.name ?? t("Joueur", "Player", "Người chơi")}
+            </strong>
           </span>
         </header>
         <div className="chance-copy">
@@ -204,7 +210,8 @@ export default function CardMoment({
             className="button blue chance-continue"
             onClick={() => finish.current()}
           >
-            {t("Continuer", "Continue")} <span aria-hidden="true">↗</span>
+            {t("Continuer", "Continue", "Tiếp tục")}{" "}
+            <span aria-hidden="true">↗</span>
           </button>
         </div>
         <div className="chance-reading" aria-hidden="true">

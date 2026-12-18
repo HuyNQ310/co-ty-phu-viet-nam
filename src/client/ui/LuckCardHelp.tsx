@@ -44,12 +44,13 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
     <>
       <section className="help-cards" aria-labelledby={`${id}-catalogue`}>
         <h3 id={`${id}-catalogue`} tabIndex={-1}>
-          {t("Cartes Surprise", "Luck cards")}
+          {t("Cartes Surprise", "Luck cards", "Thẻ cơ hội")}
         </h3>
         <p>
           {t(
             "Sur une case Surprise, piochez une de ces cartes. Sélectionnez une carte pour lire son effet.",
             "Draw one of these cards when you land on a Chance space. Select a card to read its effect.",
+            "Rút một trong các thẻ này khi dừng ở ô Cơ hội.",
           )}
         </p>
         <ul className="luck-card-list">
@@ -124,11 +125,15 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
               transition={{ duration: reducedMotion ? 0 : 0.24 }}
             >
               <header>
-                <span>{t("Carte Surprise", "Luck card")}</span>
+                <span>{t("Carte Surprise", "Luck card", "Thẻ cơ hội")}</span>
                 <button
                   type="button"
                   className="icon-button luck-card-close"
-                  aria-label={t("Retour aux cartes", "Back to cards")}
+                  aria-label={t(
+                    "Retour aux cartes",
+                    "Back to cards",
+                    "Quay lại bộ thẻ",
+                  )}
                   onClick={() => setSelected(null)}
                 >
                   <Icon name="close" />
@@ -155,7 +160,7 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
                   className="button blue luck-card-back"
                   onClick={() => setSelected(null)}
                 >
-                  {t("Retour aux cartes", "Back to cards")}
+                  {t("Retour aux cartes", "Back to cards", "Quay lại bộ thẻ")}
                 </button>
               </div>
             </motion.article>

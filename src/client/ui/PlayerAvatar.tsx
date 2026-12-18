@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { PLAYER_COLORS } from "./board-display.js";
+import { Portrait, useCharacter } from "./Characters.js";
 import "./PlayerAvatar.css";
 
 /** Cosmetic appearance is independent of the player's seat and room role. */
@@ -18,6 +19,7 @@ export default function PlayerAvatar({
   appearance?: AvatarAppearance;
 }) {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
+  const character = useCharacter(seat);
   const portrait = appearance?.kind === "portrait" ? appearance.src : null;
   const showPortrait = Boolean(portrait && portrait !== failedPortrait);
   return (
@@ -35,13 +37,7 @@ export default function PlayerAvatar({
           onError={() => setFailedPortrait(portrait)}
         />
       ) : (
-        <>
-          <i className="avatar-head">
-            <i className="avatar-cap" />
-            <i className="avatar-eyes" />
-          </i>
-          <i className="avatar-body" />
-        </>
+        <Portrait seat={seat} {...character} />
       )}
     </div>
   );

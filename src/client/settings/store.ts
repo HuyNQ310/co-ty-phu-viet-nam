@@ -3,12 +3,15 @@ import { BOARD_ZOOM, clampBoardZoom } from "../board-view.js";
 
 export type ClientSettings = {
   version: 1;
+  lighting?: "auto" | "day" | "night";
+  sound?: boolean;
+  boardMap?: "world" | "vietnam";
   graphics: "high" | "low";
   boardZoom: number;
   /** Keeps the board still: no orbit, pan or zoom while it is on. */
   boardViewLocked: boolean;
   reducedMotion: "system" | "on" | "off";
-  locale: "fr" | "en";
+  locale: "fr" | "en" | "vi";
 };
 
 export const SETTINGS_KEY = "polytour.settings.v1";
@@ -20,7 +23,8 @@ function browserLocale(): ClientSettings["locale"] {
     return "fr";
   for (const language of [...(navigator.languages ?? []), navigator.language]) {
     const supported = language?.toLowerCase().split("-")[0];
-    if (supported === "fr" || supported === "en") return supported;
+    if (supported === "fr" || supported === "en" || supported === "vi")
+      return supported;
   }
   return "fr";
 }
@@ -32,7 +36,11 @@ function defaults(): ClientSettings {
     boardZoom: BOARD_ZOOM.default,
     boardViewLocked: false,
     reducedMotion: "system",
-    locale: browserLocale(),
+    locale:
+      import.meta.env.VITE_VIETNAM_EDITION === "1" ? "vi" : browserLocale(),
+    ...(import.meta.env.VITE_VIETNAM_EDITION === "1"
+      ? { boardMap: "vietnam" as const }
+      : {}),
   };
 }
 
@@ -43,6 +51,15 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
   const record = value as Record<string, unknown>;
   return {
     version: 1,
+    ...(record.lighting === "auto" ||
+    record.lighting === "day" ||
+    record.lighting === "night"
+      ? { lighting: record.lighting }
+      : {}),
+    ...(typeof record.sound === "boolean" ? { sound: record.sound } : {}),
+    ...(record.boardMap === "vietnam" || record.boardMap === "world"
+      ? { boardMap: record.boardMap }
+      : {}),
     graphics:
       record.graphics === "high" || record.graphics === "low"
         ? record.graphics
@@ -62,7 +79,7 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
         ? record.reducedMotion
         : fallback.reducedMotion,
     locale:
-      record.locale === "fr" || record.locale === "en"
+      record.locale === "fr" || record.locale === "en" || record.locale === "vi"
         ? record.locale
         : fallback.locale,
   };
@@ -90,7 +107,10 @@ function read(): ClientSettings {
       graphics: graphics === "true" ? "low" : "high",
       reducedMotion:
         motion === "true" ? "on" : motion === "false" ? "off" : "system",
-      locale: locale === "fr" || locale === "en" ? locale : fallback.locale,
+      locale:
+        locale === "fr" || locale === "en" || locale === "vi"
+          ? locale
+          : fallback.locale,
     };
     save(migrated);
     return migrated;
@@ -106,6 +126,12 @@ const systemMotion =
     : null;
 let systemReducedMotion = systemMotion?.matches ?? false;
 
+export function nightAt(lighting: ClientSettings["lighting"], round = 1) {
+  return (
+    lighting === "night" ||
+    (lighting !== "day" && Math.floor((Math.max(1, round) - 1) / 3) % 2 === 1)
+  );
+}
 export function getSettings(): ClientSettings {
   return settings;
 }
@@ -127,6 +153,9 @@ function notifyMotion(previous: boolean) {
 
 function apply(next: ClientSettings) {
   if (
+    next.lighting === settings.lighting &&
+    next.sound === settings.sound &&
+    next.boardMap === settings.boardMap &&
     next.graphics === settings.graphics &&
     next.boardZoom === settings.boardZoom &&
     next.boardViewLocked === settings.boardViewLocked &&

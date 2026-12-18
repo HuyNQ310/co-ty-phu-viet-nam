@@ -8,17 +8,19 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 
 /**
  * Whether the board's idle life plays: the town's traffic and rides, the
- * stadium's trophy and the airport. It only plays during a match; lobby
- * previews, low graphics, reduced motion and hidden tabs keep the board still,
+ * stadium, airport and the live Concert preview. Low graphics,
+ * reduced motion and hidden tabs keep the board still,
  * so an idle page never keeps rendering. While it plays, this one driver keeps
  * the demand-rendered canvas ticking for every ambient component.
  */
 export function useAmbientMotion({
   state,
+  concertPreview = false,
   preview = false,
   lowGraphics = false,
 }: {
   state: PublicState | null;
+  concertPreview?: boolean;
   preview?: boolean;
   lowGraphics?: boolean;
 }) {
@@ -35,9 +37,8 @@ export function useAmbientMotion({
   const animated =
     !reducedMotion &&
     !lowGraphics &&
-    !preview &&
-    state?.status === "active" &&
-    state.pause?.kind !== "paused" &&
+    (concertPreview || (!preview && state?.status === "active")) &&
+    state?.pause?.kind !== "paused" &&
     visible;
   useEffect(() => {
     if (!animated) {

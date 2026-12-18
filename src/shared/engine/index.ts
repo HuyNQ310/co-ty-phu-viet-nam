@@ -28,6 +28,7 @@ export {
   expirePauseVote,
   getPlayer,
   getProperty,
+  landPrice,
   legalActions,
   maxBuildLevel,
   netWorth,

@@ -1,4 +1,12 @@
 const LOCALE_METADATA = {
+  vi: {
+    title: "Polytour - Cờ tỷ phú trực tuyến",
+    description:
+      "Chơi cờ tỷ phú cùng bạn bè hoặc máy. Mua đất, xây nhà và thu tiền thuê.",
+    imageAlt: "Bàn cờ tỷ phú Polytour",
+    socialLocale: "vi_VN",
+    alternateLocale: "en_GB",
+  },
   fr: {
     title: "Polytour - Jeu de plateau multijoueur en ligne",
     description:

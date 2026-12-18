@@ -121,6 +121,12 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
       return { ...state, pending: event.pending };
     case "DecisionClosed":
       return { ...state, pending: null };
+    case "WorldEventChanged":
+      return {
+        ...state,
+        worldEvent: event.event,
+        nextEventRound: event.nextEventRound,
+      };
     case "TurnAdvanced":
       return {
         ...state,
@@ -213,6 +219,12 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
       if (event.from !== null)
         next = cashChange(next, event.from, -event.amount);
       if (event.to !== null) next = cashChange(next, event.to, event.amount);
+      const customer = event.from ?? event.to;
+      if (customer !== null && event.account !== undefined)
+        next = updatePlayer(next, customer, (p) => ({
+          ...p,
+          account: event.account,
+        }));
       if (event.from === event.to) return next;
       if (event.to === null)
         return { ...next, ...bankReceives(state, event.amount) };
@@ -288,6 +300,7 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...player,
         cash: 0,
         bankrupt: true,
+        ...(player.account ? { account: null } : {}),
         heldCards: [],
         onIsland: false,
         islandTurns: 0,

@@ -7,10 +7,13 @@ import {
 } from "react";
 import type { Action, BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type {
+  ChatLine,
   ClientMessage,
   LobbyOp,
   LobbyState,
   RandomnessStatus,
+  Reaction,
+  ReactionEvent,
   RoomConfig,
   RoomCredentials,
   ServerMessage,
@@ -57,6 +60,7 @@ export async function enterRoom(
       translate(
         "Impossible de joindre le serveur de jeu. Vérifiez votre connexion puis réessayez.",
         "Unable to reach the game server. Check your connection and try again.",
+        "Không thể kết nối máy chủ. Hãy kiểm tra mạng.",
       ),
     );
   }
@@ -69,6 +73,25 @@ export async function enterRoom(
 export type RoomIdentity = { seat: Seat | null; member: string | null };
 
 export function useRoom(credentials: RoomCredentials | null) {
+  const [reactions, setReactions] = useState<ReactionEvent[]>([]);
+  const finishReaction = useCallback(
+    (id: string) => setReactions((events) => events.filter((e) => e.id !== id)),
+    [],
+  );
+  const [chat, setChat] = useState<(ChatLine & { received: number })[]>([]);
+  const [chatLimited, setChatLimited] = useState(false);
+  useEffect(() => {
+    if (!credentials) {
+      setReactions([]);
+      setChat([]);
+      setChatLimited(false);
+    }
+  }, [credentials]);
+  useEffect(() => {
+    if (!chatLimited) return;
+    const timer = setTimeout(() => setChatLimited(false), 5000);
+    return () => clearTimeout(timer);
+  }, [chatLimited]);
   const [lobby, setLobby] = useState<LobbyState | null>(null);
   const [you, setYou] = useState<RoomIdentity | null>(null);
   const [connection, setConnection] = useState<Connection>("offline");
@@ -193,6 +216,7 @@ export function useRoom(credentials: RoomCredentials | null) {
             translate(
               "La salle a envoyé une réponse incompatible. Actualisez la page pour reprendre votre place.",
               "The room sent an incompatible response. Refresh the page to return to your seat.",
+              "Phòng trả về dữ liệu không tương thích. Hãy tải lại trang.",
             ),
           );
           ws.close(1002, "Invalid room response");
@@ -207,6 +231,7 @@ export function useRoom(credentials: RoomCredentials | null) {
                 translate(
                   "Le jeu a été mis à jour. Actualisez la page pour retrouver votre salle.",
                   "The game has been updated. Refresh the page to return to your room.",
+                  "Trò chơi đã cập nhật. Hãy tải lại trang.",
                 ),
               );
               ws.close();
@@ -374,9 +399,22 @@ export function useRoom(credentials: RoomCredentials | null) {
                       translate(
                         "Ce choix n’est plus disponible. Réessayez.",
                         "This choice is no longer available. Try again.",
+                        "Lựa chọn đã hết hiệu lực. Hãy thử lại.",
                       )),
               );
             }
+            break;
+          case "reaction":
+            setReactions((list) => [...list.slice(-11), message]);
+            break;
+          case "chat":
+            setChat((lines) => [
+              ...lines.slice(-49),
+              { ...message, received: Date.now() },
+            ]);
+            break;
+          case "chat-limited":
+            setChatLimited(true);
             break;
           case "presence":
             setLobby((current) =>
@@ -426,20 +464,24 @@ export function useRoom(credentials: RoomCredentials | null) {
               ? translate(
                   "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
                   "You left this room from another tab. Return to the home screen to join a room.",
+                  "Bạn đã rời phòng từ thẻ trình duyệt khác.",
                 )
               : event.reason === "Room expired"
                 ? translate(
                     "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
                     "This room has expired. Return to the home screen to create a game.",
+                    "Phòng đã hết hạn. Hãy về trang chủ.",
                   )
                 : event.code === 4003
                   ? translate(
                       "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
                       "The room leader did not let you in. Return to the home screen to join another game.",
+                      "Chủ phòng đã từ chối yêu cầu tham gia.",
                     )
                   : translate(
                       "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
                       "The room refused the connection. Refresh the page or return to the home screen.",
+                      "Phòng từ chối kết nối. Hãy tải lại trang.",
                     ),
           );
           return;
@@ -456,6 +498,7 @@ export function useRoom(credentials: RoomCredentials | null) {
             translate(
               "La salle ne répond pas. Reconnectez-vous ou revenez à l’accueil.",
               "The room is not responding. Reconnect or return to the home screen.",
+              "Phòng không phản hồi. Đang kết nối lại…",
             ),
           );
       });
@@ -520,6 +563,7 @@ export function useRoom(credentials: RoomCredentials | null) {
         translate(
           "Votre départ n’a pas été confirmé. Vérifiez votre connexion puis réessayez.",
           "Your departure was not confirmed. Check your connection and try again.",
+          "Chưa xác nhận được việc rời phòng. Kiểm tra mạng rồi thử lại.",
         ),
       );
       return false;
@@ -540,6 +584,7 @@ export function useRoom(credentials: RoomCredentials | null) {
         translate(
           "Connexion en cours. Attendez le retour de la salle.",
           "Connecting. Wait for the room to reconnect.",
+          "Đang kết nối. Hãy chờ phòng kết nối lại.",
         ),
       );
       return;
@@ -559,6 +604,7 @@ export function useRoom(credentials: RoomCredentials | null) {
           translate(
             "Votre choix n’a pas été confirmé. La salle est actualisée ; vérifiez le plateau avant de rejouer.",
             "Your choice was not confirmed. The room is being refreshed; check the board before playing again.",
+            "Chưa xác nhận được lựa chọn. Hãy kiểm tra lại trạng thái phòng.",
           ),
         );
         requestSync.current?.();
@@ -579,17 +625,25 @@ export function useRoom(credentials: RoomCredentials | null) {
     leaving,
     leave,
     roomDebug,
+    reactions,
+    finishReaction,
+    reactTo: (target: Seat, kind: Reaction) =>
+      send({ type: "reaction", target, kind }),
+    chat,
+    chatLimited,
+    sendChat: (text: string) => send({ type: "chat", text }),
     setDebugActive,
     clearError: () => setError(null),
     reconnect: () => {
       if (!leavingRequest.current) setRetry((value) => value + 1);
     },
     /** A local player's seat acts on this device's behalf when given. */
-    act: (action: Action, seat?: Seat) =>
+    act: (action: Action, seat?: Seat, power?: number) =>
       send({
         type: "intent",
         id: crypto.randomUUID(),
         atSeq: sequence.current,
+        ...(action.type === "Roll" && power !== undefined ? { power } : {}),
         action,
         ...(seat === undefined ? {} : { seat }),
       }),
