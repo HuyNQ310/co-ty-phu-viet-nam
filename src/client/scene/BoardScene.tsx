@@ -1696,6 +1696,7 @@ function Die({
   position: readonly [number, number, number];
 }) {
   const pips = useRef<THREE.InstancedMesh>(null);
+  const pipColor = useSettings().boardMap === "vietnam" ? "#ffd34d" : "#fffaf0";
   useEffect(() => {
     const mesh = pips.current;
     if (!mesh) return;
@@ -1730,7 +1731,7 @@ function Die({
       </mesh>
       <instancedMesh ref={pips} args={[undefined, undefined, 21]}>
         <circleGeometry args={[0.05, 14]} />
-        <meshBasicMaterial color="#fffaf0" toneMapped={false} />
+        <meshBasicMaterial color={pipColor} toneMapped={false} />
       </instancedMesh>
     </group>
   );
