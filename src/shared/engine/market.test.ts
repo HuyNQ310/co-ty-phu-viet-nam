@@ -299,9 +299,7 @@ describe("countdown helpers", () => {
       tile: 1,
       amount: 200_000,
     });
-    expect(powerCutRemainingLaps(boughtOut, prop(boughtOut, 1))).toBe(
-      0,
-    );
+    expect(powerCutRemainingLaps(boughtOut, prop(boughtOut, 1))).toBe(0);
 
     const sold = applyEvent(cut, {
       type: "PropertySold",
@@ -358,6 +356,9 @@ describe("countdown helpers", () => {
       roundSeatsRemaining: [1, 3] as const,
     };
     expect(worldEventTurnsRemaining(staleSeats)).toBe(1);
+
+    const finished = { ...oneLeft, status: "finished" as const };
+    expect(worldEventTurnsRemaining(finished)).toBe(0);
 
     const afterRound = finish(oneLeft, []);
     expect(afterRound.worldEvent).toBeNull();
@@ -427,21 +428,17 @@ describe("countdown helpers", () => {
       11,
       { now: 0 },
     ).state;
-    let protoJailed = applyEvent(protoGame, {
+    let jailed = applyEvent(protoGame, {
       type: "SentToIsland",
       seat: 0,
       reason: "tile",
     });
-    expect(islandTurnsRemaining(protoJailed, getPlayer(protoJailed, 0))).toBe(
-      2,
-    );
-    protoJailed = applyEvent(protoJailed, {
+    expect(islandTurnsRemaining(jailed, getPlayer(jailed, 0))).toBe(2);
+    jailed = applyEvent(jailed, {
       type: "IslandEscapeFailed",
       seat: 0,
       islandTurns: 1,
     });
-    expect(islandTurnsRemaining(protoJailed, getPlayer(protoJailed, 0))).toBe(
-      1,
-    );
+    expect(islandTurnsRemaining(jailed, getPlayer(jailed, 0))).toBe(1);
   });
 });

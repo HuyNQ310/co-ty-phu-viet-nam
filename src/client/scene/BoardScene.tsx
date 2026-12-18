@@ -105,8 +105,6 @@ import { monumentFlagSpot } from "./town-layout.js";
 import { Fireworks, Transit } from "./Transit.js";
 import { useBoardView } from "./use-board-view.js";
 
-export { monumentFlagSpot };
-
 const DEFAULT_BOARD_ROTATION = new THREE.Quaternion();
 type BoardHitTest = (x: number, y: number) => boolean;
 type BoardProps = {
@@ -957,7 +955,7 @@ function Towns({
           dummy.updateMatrix();
           details.current.setMatrixAt(detailCount, dummy.matrix);
           details.current.setColorAt(detailCount++, color.set(roofColor));
-          if (owner != null) {
+          if (!preview && owner != null) {
             const { localX, localZ } = monumentFlagSpot(
               tile.index,
               resort,
@@ -1348,13 +1346,21 @@ function ShieldMarkers({ state }: { state: PublicState | null }) {
   );
 }
 
-function PowerCutMarker({ tile, laps }: { tile: number; laps: number }) {
+function PowerCutMarker({
+  tile,
+  laps,
+  shielded,
+}: {
+  tile: number;
+  laps: number;
+  shielded: boolean;
+}) {
   const texture = useMemo(() => powerCutTexture(laps), [laps]);
   useEffect(() => () => texture.dispose(), [texture]);
   const [x, z] = tileCenter(tile);
   return (
     <sprite
-      position={[x, LOT_TOP + 0.72, z]}
+      position={[x, LOT_TOP + (shielded ? 1.16 : 0.72), z]}
       scale={[0.58, 0.29, 1]}
       renderOrder={4}
     >
@@ -1376,10 +1382,16 @@ function PowerCutMarkers({ state }: { state: PublicState | null }) {
         .map((property) => ({
           tile: property.tile,
           laps: powerCutRemainingLaps(state, property),
+          shielded: Boolean(property.shielded),
         }))
         .filter(({ laps }) => laps > 0)
-        .map(({ tile, laps }) => (
-          <PowerCutMarker key={tile} tile={tile} laps={laps} />
+        .map(({ tile, laps, shielded }) => (
+          <PowerCutMarker
+            key={tile}
+            tile={tile}
+            laps={laps}
+            shielded={shielded}
+          />
         ))}
     </>
   );

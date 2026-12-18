@@ -1447,9 +1447,7 @@ export function powerCutTexture(laps: number) {
     context.stroke();
 
     // Lightning bolt icon on the left of the pill.
-    const bolt = new Path2D(
-      "M72 22 46 50h16l-6 22 28-30H68Z",
-    );
+    const bolt = new Path2D("M72 22 46 50h16l-6 22 28-30H68Z");
     context.lineJoin = "round";
     context.lineWidth = 6;
     context.strokeStyle = "#0d2230";

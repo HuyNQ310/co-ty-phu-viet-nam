@@ -106,7 +106,7 @@ export function WorldNotice({ state }: { state: PublicState }) {
             `Vòng ${state.round} · hiệu lực 1 vòng · còn ${turnsLeft} lượt`,
           )}
         </div>
-        <div>{description}</div>
+        <div className="world-notice-desc">{description}</div>
       </div>
     </div>
   );

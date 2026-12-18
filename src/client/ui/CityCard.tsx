@@ -249,7 +249,7 @@ export default function CityCard({
                   </strong>
                   <small>
                     {t(
-                      `Loyer = 0 jusqu'à ${powerCutLaps} ${powerCutLaps === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
+                      `Loyer = 0 jusqu’à ${powerCutLaps} ${powerCutLaps === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
                       `Rent = 0 until the owner passes Start ${powerCutLaps} ${powerCutLaps === 1 ? "time" : "times"} or ownership changes.`,
                       `Tiền thuê = 0 cho tới khi chủ qua Xuất phát ${powerCutLaps} lần hoặc đổi chủ.`,
                     )}
@@ -725,7 +725,7 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
             {t(
               isVietnamBoard()
                 ? "Détenus actuellement :"
-                : "Actuellement sur l'île :",
+                : "Actuellement sur l’île :",
               isVietnamBoard()
                 ? "Currently detained:"
                 : "Currently on the Island:",
