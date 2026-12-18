@@ -47,13 +47,20 @@ export async function enterRoom(
   config?: RoomConfig,
   code?: string,
   bots = 0,
+  spectate = false,
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
     response = await fetch(code ? `/api/rooms/${code}/join` : "/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(code ? { name } : { name, config, bots }),
+      body: JSON.stringify(
+        code
+          ? spectate
+            ? { name, spectate: true }
+            : { name }
+          : { name, config, bots },
+      ),
     });
   } catch {
     throw new Error(
@@ -70,7 +77,11 @@ export async function enterRoom(
 }
 
 /** Who this browser is in the room, as the server last welcomed it. */
-export type RoomIdentity = { seat: Seat | null; member: string | null };
+export type RoomIdentity = {
+  seat: Seat | null;
+  member: string | null;
+  spectator?: boolean;
+};
 
 export function useRoom(credentials: RoomCredentials | null) {
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
@@ -474,9 +485,9 @@ export function useRoom(credentials: RoomCredentials | null) {
                   )
                 : event.code === 4003
                   ? translate(
-                      "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
-                      "The room leader did not let you in. Return to the home screen to join another game.",
-                      "Chủ phòng đã từ chối yêu cầu tham gia.",
+                      "Le chef de salle n’a pas accepté votre demande. Revenez à l’accueil pour rejoindre une autre salle.",
+                      "The room leader did not let you in. Return to the home screen to join another room.",
+                      "Chủ phòng đã từ chối yêu cầu vào phòng.",
                     )
                   : translate(
                       "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",

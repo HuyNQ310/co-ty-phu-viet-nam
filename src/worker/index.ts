@@ -151,6 +151,7 @@ app.post("/api/rooms/:roomCode/join", async (context) => {
     return context.json({ error: "invalid-room" }, 400);
   const result = await context.env.GAME_ROOM.getByName(code.data).join(
     parsed.data.name,
+    parsed.data.spectate === true,
   );
   if ("error" in result)
     return context.json(result, result.error === "room-not-found" ? 404 : 409);

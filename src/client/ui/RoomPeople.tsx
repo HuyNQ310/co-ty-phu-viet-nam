@@ -476,18 +476,22 @@ export function WaitingRoom({
               <strong>{member.name}</strong>
               <small>
                 {!member.approved
-                  ? t("Demande à entrer", "Asks to join", "Xin tham gia")
-                  : lobby.status === "lobby"
-                    ? t(
-                        "Attend une place libre",
-                        "Waiting for an open seat",
-                        "Chờ ghế trống",
-                      )
-                    : t(
-                        "Attend la prochaine partie",
-                        "Waiting for the next game",
-                        "Chờ ván tiếp theo",
-                      )}
+                  ? member.spectator
+                    ? t("Demande à observer", "Asks to watch", "Xin vào xem")
+                    : t("Demande à entrer", "Asks to join", "Xin tham gia")
+                  : member.spectator
+                    ? t("Spectateur", "Spectator", "Khán giả")
+                    : lobby.status === "lobby"
+                      ? t(
+                          "Attend une place libre",
+                          "Waiting for an open seat",
+                          "Chờ ghế trống",
+                        )
+                      : t(
+                          "Attend la prochaine partie",
+                          "Waiting for the next game",
+                          "Chờ ván tiếp theo",
+                        )}
                 {!member.online && t(" · absent", " · away", " · vắng mặt")}
               </small>
             </span>
@@ -524,27 +528,28 @@ export function WaitingRoom({
                   </>
                 ) : (
                   <>
-                    {bots.map((bot) => (
-                      <ActionButton
-                        type="button"
-                        key={bot.seat}
-                        className="button secondary"
-                        disabled={disabled}
-                        aria-label={t(
-                          `Donner la place de ${bot.name} à ${member.name}`,
-                          `Give ${bot.name}’s seat to ${member.name}`,
-                          `Nhường ghế của ${bot.name} cho ${member.name}`,
-                        )}
-                        onClick={() => onReplaceBot(member.id, bot.seat)}
-                      >
-                        <Icon name="bot" size={15} />
-                        {t(
-                          `Place de ${bot.name}`,
-                          `${bot.name}’s seat`,
-                          `Ghế của ${bot.name}`,
-                        )}
-                      </ActionButton>
-                    ))}
+                    {!member.spectator &&
+                      bots.map((bot) => (
+                        <ActionButton
+                          type="button"
+                          key={bot.seat}
+                          className="button secondary"
+                          disabled={disabled}
+                          aria-label={t(
+                            `Donner la place de ${bot.name} à ${member.name}`,
+                            `Give ${bot.name}’s seat to ${member.name}`,
+                            `Nhường ghế của ${bot.name} cho ${member.name}`,
+                          )}
+                          onClick={() => onReplaceBot(member.id, bot.seat)}
+                        >
+                          <Icon name="bot" size={15} />
+                          {t(
+                            `Place de ${bot.name}`,
+                            `${bot.name}’s seat`,
+                            `Ghế của ${bot.name}`,
+                          )}
+                        </ActionButton>
+                      ))}
                     <ActionButton
                       type="button"
                       className="icon-button"
@@ -641,22 +646,40 @@ export function WaitingNotice({
     <p className="waiting-notice" role="status">
       <span className="spinner" />
       {!entry?.approved
-        ? t(
-            `${leaderName ?? "Le chef de salle"} doit accepter votre entrée.`,
-            `${leaderName ?? "The room leader"} needs to let you in.`,
-            `Cần ${leaderName ?? "The room leader"} cho phép bạn vào.`,
-          )
-        : lobby?.status === "lobby"
+        ? entry?.spectator
           ? t(
-              "Toutes les places sont prises. Vous prendrez la prochaine qui se libère.",
-              "Every seat is taken. You will get the next one that opens.",
-              "Đã hết ghế. Hãy chờ ghế trống tiếp theo.",
+              `${leaderName ?? "Le chef de salle"} doit accepter votre accès en spectateur.`,
+              `${leaderName ?? "The room leader"} needs to let you watch.`,
+              `Cần ${leaderName ?? "chủ phòng"} cho phép bạn vào xem.`,
             )
           : t(
-              "Vous regardez la partie. Le chef de salle peut vous donner la place d’un bot, sinon vous jouerez à la suivante.",
-              "You are watching this game. The room leader can give you a bot’s seat; otherwise you play in the next one.",
-              "Bạn đang xem ván chơi. Hãy đợi chủ phòng đưa mọi người về phòng chờ.",
-            )}
+              `${leaderName ?? "Le chef de salle"} doit accepter votre entrée.`,
+              `${leaderName ?? "The room leader"} needs to let you in.`,
+              `Cần ${leaderName ?? "chủ phòng"} cho phép bạn vào.`,
+            )
+        : entry?.spectator
+          ? lobby?.status === "lobby"
+            ? t(
+                "Vous êtes en mode spectateur. Vous regarderez la partie dès qu’elle commence.",
+                "You are spectating. You will watch the game as soon as it starts.",
+                "Bạn đang ở chế độ khán giả. Bạn sẽ xem ván đấu ngay khi bắt đầu.",
+              )
+            : t(
+                "Vous regardez cette partie en tant que spectateur.",
+                "You are watching this game as a spectator.",
+                "Bạn đang xem ván đấu với tư cách khán giả.",
+              )
+          : lobby?.status === "lobby"
+            ? t(
+                "Toutes les places sont prises. Vous prendrez la prochaine qui se libère.",
+                "Every seat is taken. You will get the next one that opens.",
+                "Đã hết ghế. Hãy chờ ghế trống tiếp theo.",
+              )
+            : t(
+                "Vous regardez la partie. Le chef de salle peut vous donner la place d’un bot, sinon vous jouerez à la suivante.",
+                "You are watching this game. The room leader can give you a bot’s seat; otherwise you play in the next one.",
+                "Bạn đang xem ván chơi. Hãy đợi chủ phòng đưa mọi người về phòng chờ.",
+              )}
     </p>
   );
 }

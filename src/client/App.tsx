@@ -66,16 +66,12 @@ import {
 } from "./ui/board-pick.js";
 import { botDifficultyName } from "./ui/bot-display.js";
 import CardMoment from "./ui/CardMoment.js";
-import Changelog from "./ui/Changelog.js";
-import CityCard from "./ui/CityCard.js";
 import { cardName } from "./ui/chance-display.js";
 import DecisionPanel from "./ui/DecisionPanel.js";
-import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
 import HeldCardHand from "./ui/HeldCardHand.js";
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
-import LuckCardHelp from "./ui/LuckCardHelp.js";
 import { eventCopy, WorldNotice } from "./ui/Market.js";
 import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
 import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
@@ -96,6 +92,10 @@ import StreamerToggle from "./ui/StreamerToggle.js";
 import "./App.css";
 
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+const Changelog = lazy(() => import("./ui/Changelog.js"));
+const DiceExplanation = lazy(() => import("./ui/DiceExplanation.js"));
+const LuckCardHelp = lazy(() => import("./ui/LuckCardHelp.js"));
+const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
@@ -1056,13 +1056,19 @@ function Help({
           </span>
         </li>
       </ol>
-      {open && <LuckCardHelp config={config} />}
+      {open && (
+        <Suspense fallback={null}>
+          <LuckCardHelp config={config} />
+        </Suspense>
+      )}
       <section className="help-dice" aria-labelledby="help-dice-heading">
         <h3 id="help-dice-heading">
           {t("Le tirage des dés", "How dice are rolled", "Cách gieo xúc xắc")}
         </h3>
         {mode === "secure" ? (
-          <DiceExplanation />
+          <Suspense fallback={null}>
+            <DiceExplanation />
+          </Suspense>
         ) : (
           <p>
             {t(
@@ -1762,7 +1768,10 @@ function MatchView({
           const active =
             decidingSeat === player.seat && game.status === "active";
           const speech = room.chat.findLast(
-            (line) => line.seat === player.seat && line.name === player.name,
+            (line) =>
+              line.seat !== null &&
+              line.seat === player.seat &&
+              line.name === player.name,
           );
           const presence = room.lobby?.seats.find(
             (entry) => entry.seat === player.seat,
@@ -1938,12 +1947,14 @@ function MatchView({
       </AnimatePresence>
 
       {inspectorOpen && (
-        <CityCard
-          state={game}
-          seat={controlSeat}
-          selected={selected}
-          onClose={closeTools}
-        />
+        <Suspense fallback={null}>
+          <CityCard
+            state={game}
+            seat={controlSeat}
+            selected={selected}
+            onClose={closeTools}
+          />
+        </Suspense>
       )}
       <AnimatePresence>
         {tool && (
@@ -2275,8 +2286,10 @@ function App() {
   const settingsDirty =
     serverConfigKey !== null && JSON.stringify(config) !== serverConfigKey;
   // Play opens a lobby with three bots; a code joins a friend's room instead.
-  async function enter(join = false) {
+  async function enter(mode: "create" | "join" | "spectate" = "create") {
     if (entering.current) return;
+    const join = mode !== "create";
+    const spectate = mode === "spectate";
     const cleanName = name.trim();
     const code = (invitationCode ?? joinCode).trim().toUpperCase();
     if (!cleanName) {
@@ -2309,6 +2322,7 @@ function App() {
         join ? config : { ...config, randomnessMode: "secure" },
         join ? code : undefined,
         join ? 0 : 3,
+        spectate,
       );
       try {
         localStorage.setItem("polytour-name", cleanName);
@@ -2456,7 +2470,8 @@ function App() {
             <InvitationEntry
               name={name}
               onName={setName}
-              onJoin={() => void enter(true)}
+              onJoin={() => void enter("join")}
+              onSpectate={() => void enter("spectate")}
               loading={loading}
               error={formError}
               invalid={invalidInvitation}
@@ -2541,17 +2556,26 @@ function App() {
                         setJoinCode(event.target.value.toUpperCase())
                       }
                       onKeyDown={(event) => {
-                        if (event.key === "Enter") void enter(true);
+                        if (event.key === "Enter") void enter("join");
                       }}
                     />
                     <ActionButton
                       type="button"
                       className="button ink"
                       disabled={loading}
-                      onClick={() => void enter(true)}
+                      onClick={() => void enter("join")}
                     >
                       {t("Rejoindre", "Join", "Tham gia")}
                       <Icon name="arrow" size={18} />
+                    </ActionButton>
+                    <ActionButton
+                      type="button"
+                      className="button secondary join-spectate"
+                      disabled={loading}
+                      onClick={() => void enter("spectate")}
+                    >
+                      <Icon name="eye" size={18} />
+                      {t("Observer", "Watch", "Vào xem")}
                     </ActionButton>
                   </div>
                 </div>
@@ -2839,16 +2863,21 @@ function App() {
           finish={room.finishReaction}
         />
       ))}
-      {credentials && room.you?.seat != null && (
-        <RoomChat
-          key={credentials.roomCode}
-          lines={room.chat}
-          online={room.connection === "online" && !room.leaving}
-          limited={room.chatLimited}
-          send={room.sendChat}
-          inGame={Boolean(isGame)}
-        />
-      )}
+      {credentials &&
+        (room.you?.seat != null ||
+          (room.you?.spectator === true &&
+            room.lobby?.waiting.some(
+              (member) => member.id === room.you?.member && member.approved,
+            ) === true)) && (
+          <RoomChat
+            key={credentials.roomCode}
+            lines={room.chat}
+            online={room.connection === "online" && !room.leaving}
+            limited={room.chatLimited}
+            send={room.sendChat}
+            inGame={Boolean(isGame)}
+          />
+        )}
       {credentials && !game && (
         <div className="lobby-connection" role="status">
           <span className="connection-dot" data-state={room.connection} />
@@ -2968,7 +2997,9 @@ function App() {
           >
             {t("Voir sur GitHub", "View on GitHub", "Xem trên GitHub")}
           </a>
-          <Changelog />
+          <Suspense fallback={null}>
+            <Changelog />
+          </Suspense>
         </footer>
       )}
     </main>

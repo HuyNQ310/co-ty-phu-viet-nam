@@ -69,11 +69,7 @@ describe("Unavailable room service", () => {
   });
   it.each([
     { path: "/api/rooms", method: "POST", body: { name: "Alex" } },
-    {
-      path: "/api/rooms/ABC234/join",
-      method: "POST",
-      body: { name: "Alex" },
-    },
+    { path: "/api/rooms/ABC234/join", method: "POST", body: { name: "Alex" } },
     { path: "/api/rooms/ABC234", method: "GET", body: undefined },
   ])("returns safe JSON when $path fails", async ({ path, method, body }) => {
     const internalError = new Error(
@@ -316,5 +312,30 @@ describe("Room creation admission and allocation-free health", () => {
     expect(join).toHaveBeenCalledOnce();
     expect(admission.ROOM_CREATION_RATE_LIMIT.limit).not.toHaveBeenCalled();
     expect(admission.MATCHMAKER.getByName).not.toHaveBeenCalled();
+  });
+
+  it("forwards spectate flag on room join as boolean", async () => {
+    const admission = allowedAdmissionBindings();
+    const join = vi.fn().mockResolvedValue({
+      roomCode: "ABC234",
+      seat: null,
+      token: "a".repeat(64),
+    });
+    const envWithRoom = {
+      ...admission,
+      GAME_ROOM: { getByName: vi.fn().mockReturnValue({ join }) },
+    } as unknown as Env;
+
+    const defaultResp = await request(envWithRoom, "/api/rooms/ABC234/join", {
+      body: JSON.stringify({ name: "Alex" }),
+    });
+    expect(defaultResp.status).toBe(200);
+    expect(join).toHaveBeenLastCalledWith("Alex", false);
+
+    const specResp = await request(envWithRoom, "/api/rooms/ABC234/join", {
+      body: JSON.stringify({ name: "Watcher", spectate: true }),
+    });
+    expect(specResp.status).toBe(200);
+    expect(join).toHaveBeenLastCalledWith("Watcher", true);
   });
 });

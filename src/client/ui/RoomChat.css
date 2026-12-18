@@ -102,9 +102,22 @@
   overflow-wrap: anywhere;
 }
 .chat-line b {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
   font-size: 11px;
   margin: 0 5px 3px;
   color: #476577;
+}
+.chat-role-badge {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #d9ece8;
+  color: #174c5b;
 }
 .chat-line span {
   max-width: 90%;
@@ -182,7 +195,7 @@
 .room-chat[data-game="true"] .chat-quick {
   display: none;
 }
-.room-chat[data-game="true"]:focus-within .chat-quick {
+.room-chat[data-game="true"]:has(form:focus-within) .chat-quick {
   display: flex;
   gap: 0;
 }
@@ -196,6 +209,19 @@
 .room-chat[data-game="true"] form button {
   padding: 5px 13px;
   border-radius: 18px;
+}
+.room-chat[data-game="true"] .chat-game-toggle {
+  padding: 4px 11px;
+  min-height: 28px;
+  font-size: 12px;
+  border-radius: 16px;
+}
+.room-chat[data-game="true"] section {
+  width: 100%;
+  max-height: min(290px, 42dvh);
+}
+.room-chat[data-game="true"] .chat-log {
+  height: min(200px, 28dvh);
 }
 .player-speech {
   position: absolute;

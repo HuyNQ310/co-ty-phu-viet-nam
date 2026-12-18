@@ -85,7 +85,12 @@ for (const locale of ["fr", "en"] as const) {
     await expect(page.locator("#room-code")).toHaveCount(0);
     await expect(page.locator(".welcome-quick-settings")).toHaveCount(0);
     await expect(invitation.getByRole("slider")).toHaveCount(0);
-    await expect(invitation.getByRole("button")).toHaveCount(1);
+    const watch = invitation.getByRole("button", {
+      name: locale === "fr" ? "Observer" : "Watch",
+      exact: true,
+    });
+    await expect(invitation.getByRole("button")).toHaveCount(2);
+    await expect(watch).toBeVisible();
     await expect(invitation).not.toContainText(/ABCD23|bots|Créer|Create/);
     // Room codes stay in the link and the request, never in invitation text,
     // tooltips, accessibility labels, hidden fields, or data attributes.
@@ -94,6 +99,9 @@ for (const locale of ["fr", "en"] as const) {
     ).not.toContain(invitedRoom);
     await page.keyboard.press("Tab");
     await expect(join).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(watch).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(name).toBeFocused();
     for (const size of [

@@ -529,3 +529,56 @@ describe("room people at the client boundary", () => {
     expect(message.lobby.seats[0].controller).toBeNull();
   });
 });
+
+describe("spectator boundary parsing", () => {
+  it("preserves optional spectator on welcome.you and lobby.waiting without defaulting to false", () => {
+    const msg = parseServerMessage(
+      JSON.stringify({
+        type: "welcome",
+        protocolVersion: 11,
+        you: { seat: null, member: "0123456789abcdef", spectator: true },
+        seq: 0,
+        snapshot: null,
+        lobby: {
+          ...lobby(),
+          waiting: [
+            {
+              id: "0123456789abcdef",
+              name: "Khan gia",
+              approved: true,
+              online: true,
+              spectator: true,
+            },
+            {
+              id: "fedcba9876543210",
+              name: "Cho ghe",
+              approved: false,
+              online: true,
+            },
+          ],
+        },
+        randomness: null,
+      }),
+    );
+    if (msg.type !== "welcome") throw new Error("Expected welcome");
+    expect(msg.you).toEqual({
+      seat: null,
+      member: "0123456789abcdef",
+      spectator: true,
+    });
+    expect(msg.lobby.waiting[0]).toEqual({
+      id: "0123456789abcdef",
+      name: "Khan gia",
+      approved: true,
+      online: true,
+      spectator: true,
+    });
+    expect(msg.lobby.waiting[1]).toEqual({
+      id: "fedcba9876543210",
+      name: "Cho ghe",
+      approved: false,
+      online: true,
+    });
+    expect("spectator" in msg.lobby.waiting[1]).toBe(false);
+  });
+});

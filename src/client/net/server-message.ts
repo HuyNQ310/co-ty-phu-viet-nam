@@ -208,6 +208,7 @@ const lobby = z.object({
         name: z.string(),
         approved: z.boolean(),
         online: z.boolean(),
+        spectator: z.boolean().optional(),
       }),
     )
     .default([]),
@@ -271,6 +272,7 @@ const envelope = z.discriminatedUnion("type", [
     you: z.object({
       seat: seat.nullable(),
       member: z.string().nullable().default(null),
+      spectator: z.boolean().optional(),
     }),
     seq: integer.nonnegative(),
     snapshot: state.nullable(),
@@ -296,7 +298,8 @@ const envelope = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("chat"),
     id: z.string(),
-    seat,
+    seat: seat.nullable(),
+    spectator: z.boolean().optional(),
     name: z.string(),
     text: ChatTextSchema,
     mine: z.boolean(),

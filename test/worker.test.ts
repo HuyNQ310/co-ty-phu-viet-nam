@@ -5046,3 +5046,491 @@ describe("Room leader, waiting room and shared screens", () => {
     expect(timers).toEqual(["grace:0", "grace:1"]);
   });
 });
+
+async function joinSpectator(
+  code: string,
+  name: string,
+): Promise<RoomCredentials> {
+  const response = await exports.default.fetch(
+    new Request(`${origin}/api/rooms/${code}/join`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ name, spectate: true }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  return response.json<RoomCredentials>();
+}
+
+describe("Spectator mode", () => {
+  it("lets spectators join full rooms in lobby, playing and finished states with separate capacity from waiting seats", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    for (const n of ["Bo", "Cam", "Dee"]) await joinSeated(host.roomCode, n);
+
+    // 4 seats are full: normal join fails with room-full in lobby,
+    // while spectators can join without taking a seat.
+    const fullPlay = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "LatePlayer" }),
+      }),
+    );
+    expect(fullPlay.status).toBe(409);
+
+    const spec1 = await joinSpectator(host.roomCode, "Spec 1");
+    expect(spec1.seat).toBeNull();
+    const specSocket1 = await connect(spec1);
+    const w1 = await specSocket1.next("welcome");
+    expect(w1.you).toEqual({
+      seat: null,
+      member: expect.any(String),
+      spectator: true,
+    });
+    expect(w1.lobby.waiting).toEqual([
+      {
+        id: w1.you.member,
+        name: "Spec 1",
+        approved: true,
+        online: true,
+        spectator: true,
+      },
+    ]);
+
+    // Start match and fill MAX_WAITING (6) + remaining 5 spectators (total 6)
+    expect(
+      await roomOp(hostSocket, "start-4p", { type: "start", fillBots: false }),
+    ).toBe("ack");
+    await eventsWith(specSocket1, "GameCreated");
+
+    // Lock room, add 6 non-spectator waiters (MAX_WAITING=6), 7th fails,
+    // yet 5 more spectators still fit (MAX_SPECTATORS=6).
+    expect(
+      await roomOp(hostSocket, "lock-cap", { type: "lock", locked: true }),
+    ).toBe("ack");
+    // Wait: 4 humans already hold seats, so non-spectator join returns room-full.
+    // Unlock and verify capacity on a 2-player room with 2 empty seats.
+    await closeInbox(hostSocket);
+    await closeInbox(specSocket1);
+
+    const room2 = await create();
+    const s2 = await connect(room2);
+    await s2.next("welcome");
+    await joinSeated(room2.roomCode, "P2");
+    expect(
+      await roomOp(s2, "start-2p", { type: "start", fillBots: false }),
+    ).toBe("ack");
+    for (let i = 1; i <= 6; i++) await join(room2.roomCode, `Waiter ${i}`);
+    const extraWaiter = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${room2.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Waiter 7" }),
+      }),
+    );
+    expect(extraWaiter.status).toBe(409);
+    for (let i = 1; i <= 6; i++) {
+      const sp = await joinSpectator(room2.roomCode, `Spec ${i}`);
+      expect(sp.seat).toBeNull();
+    }
+    const extraSpec = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${room2.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Spec 7", spectate: true }),
+      }),
+    );
+    expect(extraSpec.status).toBe(409);
+
+    // Finished state also allows spectator join
+    const finishedRoom = await create(undefined, 1);
+    const fSocket = await connect(finishedRoom);
+    await fSocket.next("welcome");
+    expect(
+      await roomOp(fSocket, "start-fin", { type: "start", fillBots: false }),
+    ).toBe("ack");
+    await eventsWith(fSocket, "GameCreated");
+    await runInDurableObject(
+      env.GAME_ROOM.getByName(finishedRoom.roomCode),
+      (_instance, durableState) => {
+        const row = durableState.storage.sql
+          .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
+          .toArray()[0];
+        const st = JSON.parse(row.json);
+        st.status = "finished";
+        st.result = {
+          winner: 0,
+          kind: "last-standing",
+          standings: [
+            { seat: 0, netWorth: 2_000_000 },
+            { seat: 1, netWorth: 0 },
+          ],
+        };
+        durableState.storage.sql.exec(
+          "UPDATE state SET json=? WHERE id=1",
+          JSON.stringify(st),
+        );
+      },
+    );
+    const finSpec = await joinSpectator(finishedRoom.roomCode, "FinSpec");
+    expect(finSpec.seat).toBeNull();
+    const finSocket = await connect(finSpec);
+    const finWelcome = await finSocket.next("welcome");
+    expect(finWelcome.you.spectator).toBe(true);
+    expect(finWelcome.snapshot?.status).toBe("finished");
+  });
+
+  it("never promotes spectators to seats on lobby leave or return-to-lobby, and rejects replace-bot", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    const guest = await joinSeated(host.roomCode, "Guest");
+    const guestSocket = await connect(guest);
+    await guestSocket.next("welcome");
+
+    // Join as spectator in lobby even though seats 2 and 3 are open
+    const spec = await joinSpectator(host.roomCode, "Watcher");
+    const specSocket = await connect(spec);
+    const sw = await specSocket.next("welcome");
+    expect(sw.you).toEqual({
+      seat: null,
+      member: expect.any(String),
+      spectator: true,
+    });
+    expect(sw.lobby.seats.map((s) => [s.seat, s.control])).toEqual([
+      [0, "human"],
+      [1, "human"],
+      [2, null],
+      [3, null],
+    ]);
+
+    // When a seated player leaves in lobby, spectator stays unseated
+    const guestClose = waitForClose(guestSocket);
+    expect((await leave(guest)).status).toBe(200);
+    await guestClose;
+    const afterLeaveLobby = await lobbyOf(host.roomCode);
+    expect(afterLeaveLobby.seats[1].control).toBeNull();
+    expect(afterLeaveLobby.waiting).toHaveLength(1);
+    expect(afterLeaveLobby.waiting[0].spectator).toBe(true);
+
+    // Add a bot, start game, add a non-spectator waiter, then replace-bot & return-to-lobby
+    expect(
+      await roomOp(hostSocket, "add-b", { type: "add-bot", seat: 1 }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "start-m", { type: "start", fillBots: false }),
+    ).toBe("ack");
+    await eventsWith(hostSocket, "GameCreated");
+
+    expect(
+      await roomOp(hostSocket, "bad-replace", {
+        type: "replace-bot",
+        member: sw.you.member,
+        seat: 1,
+      }),
+    ).toBe("member-not-found");
+
+    // Seat 2 and 3 are empty, but wait: during match a non-spectator joins waiting list
+    const waiter = await join(host.roomCode, "NextPlayer");
+    const waiterSocket = await connect(waiter);
+    await waiterSocket.next("welcome");
+
+    expect(await roomOp(hostSocket, "rtl", { type: "return-to-lobby" })).toBe(
+      "ack",
+    );
+
+    // Waiter takes a seat; spectator stays in waiting
+    const waiterMoved = await waiterSocket.next("welcome");
+    expect(waiterMoved.you.seat).toBe(2);
+    const specStill = await specSocket.next("welcome");
+    expect(specStill.you).toEqual({
+      seat: null,
+      member: sw.you.member,
+      spectator: true,
+    });
+    expect(specStill.lobby.waiting).toHaveLength(1);
+    expect(specStill.lobby.waiting[0].spectator).toBe(true);
+  });
+
+  it("blocks spectator intents and reactions and does not keep unattended matches awake", async () => {
+    const host = await create(undefined, 1);
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    const spec = await joinSpectator(host.roomCode, "Watcher");
+    const specSocket = await connect(spec);
+    await specSocket.next("welcome");
+
+    expect(
+      await roomOp(hostSocket, "start-sleep", {
+        type: "start",
+        fillBots: false,
+      }),
+    ).toBe("ack");
+    const created = await eventsWith(specSocket, "GameCreated");
+
+    specSocket.send({
+      type: "intent",
+      id: "spec-roll",
+      atSeq: created.toSeq,
+      action: { type: "Roll" },
+    });
+    expect(await answer(specSocket, "spec-roll")).toBe("not-seated");
+
+    specSocket.send({
+      type: "intent",
+      id: "spec-pause",
+      atSeq: created.toSeq,
+      action: { type: "RequestPause" },
+    });
+    expect(await answer(specSocket, "spec-pause")).toBe("not-seated");
+
+    specSocket.send({ type: "reaction", target: 0, kind: "tomato" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(hostSocket.messages.some((m) => m.type === "reaction")).toBe(false);
+
+    // Host disconnects while spectator stays connected: bot/decision timers must clear
+    await closeInbox(hostSocket);
+    const timers = await runInDurableObject(
+      env.GAME_ROOM.getByName(host.roomCode),
+      (_instance, durableState) =>
+        durableState.storage.sql
+          .exec<{ kind: string }>(
+            "SELECT kind FROM timers WHERE kind IN ('bot','decision')",
+          )
+          .toArray(),
+    );
+    expect(timers).toEqual([]);
+  });
+
+  it("migrates legacy members table lazily on write without altering on read", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    expect(
+      await roomOp(hostSocket, "lock-legacy", { type: "lock", locked: true }),
+    ).toBe("ack");
+    const oldWaiter = await join(host.roomCode, "OldWaiter");
+    const stub = env.GAME_ROOM.getByName(host.roomCode);
+    await runInDurableObject(stub, (_instance, durableState) => {
+      durableState.storage.sql.exec(
+        "ALTER TABLE members DROP COLUMN spectator",
+      );
+    });
+    await evictDurableObject(stub);
+
+    const readLobby = await lobbyOf(host.roomCode);
+    expect(readLobby.waiting).toHaveLength(1);
+    expect("spectator" in readLobby.waiting[0]).toBe(false);
+
+    // Read path must not have added the column
+    const colsBeforeWrite = await runInDurableObject(
+      stub,
+      (_instance, durableState) =>
+        durableState.storage.sql
+          .exec<{ name: string }>("PRAGMA table_info(members)")
+          .toArray()
+          .map((c) => c.name),
+    );
+    expect(colsBeforeWrite).not.toContain("spectator");
+
+    // Old waiter can still connect on read path without ALTER TABLE
+    const oldSocket = await connect(oldWaiter);
+    const oldWelcome = await oldSocket.next("welcome");
+    expect(oldWelcome.you.spectator).toBeUndefined();
+
+    // Now write path (spectator join) adds the column
+    const spec = await joinSpectator(host.roomCode, "NewSpec");
+    expect(spec.seat).toBeNull();
+    const colsAfterWrite = await runInDurableObject(
+      stub,
+      (_instance, durableState) =>
+        durableState.storage.sql
+          .exec<{ name: string }>("PRAGMA table_info(members)")
+          .toArray()
+          .map((c) => c.name),
+    );
+    expect(colsAfterWrite).toContain("spectator");
+    const lobbyAfter = await lobbyOf(host.roomCode);
+    expect(lobbyAfter.waiting.map((m) => [m.name, m.spectator])).toEqual([
+      ["OldWaiter", undefined],
+      ["NewSpec", true],
+    ]);
+  });
+
+  it("enforces locked room privacy for unapproved spectators, updates on admit/unlock/deny, and supports two-way chat with rate limit", async () => {
+    const host = await create(undefined, 1);
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    expect(
+      await roomOp(hostSocket, "lock-privacy", { type: "lock", locked: true }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "start-privacy", {
+        type: "start",
+        fillBots: false,
+      }),
+    ).toBe("ack");
+    const started = await eventsWith(hostSocket, "GameCreated");
+
+    const specA = await joinSpectator(host.roomCode, "Spec A");
+    const specB = await joinSpectator(host.roomCode, "Spec B");
+    const sockA = await connect(specA);
+    const sockB = await connect(specB);
+
+    const wA = await sockA.next("welcome");
+    const wB = await sockB.next("welcome");
+    expect(wA).toMatchObject({
+      seq: 0,
+      snapshot: null,
+      randomness: null,
+      you: { seat: null, spectator: true },
+    });
+    expect(wA.you.member).toBeTruthy();
+    expect(wB.you.member).toBeTruthy();
+
+    // Unapproved spectators cannot send chat and do not receive game events, reactions or chat
+    sockA.send({ type: "chat", text: "Hello?" });
+    hostSocket.send({ type: "chat", text: "Secret move" });
+    hostSocket.send({ type: "reaction", target: 1, kind: "egg" });
+    expect(await hostSocket.next("chat")).toMatchObject({
+      text: "Secret move",
+      mine: true,
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(sockA.messages.some((m) => m.type === "chat")).toBe(false);
+    expect(sockA.messages.some((m) => m.type === "reaction")).toBe(false);
+    expect(sockA.messages.some((m) => m.type === "events")).toBe(false);
+    expect(
+      hostSocket.messages.some((m) => m.type === "chat" && m.seat === null),
+    ).toBe(false);
+
+    // Admit Spec A: receives fresh welcome with snapshot without taking a seat
+    expect(
+      await roomOp(hostSocket, "admit-a", {
+        type: "admit",
+        member: wA.you.member,
+      }),
+    ).toBe("ack");
+    const admittedWelcome = await sockA.next("welcome");
+    expect(admittedWelcome.you).toEqual({
+      seat: null,
+      member: wA.you.member,
+      spectator: true,
+    });
+    expect(admittedWelcome.seq).toBe(started.toSeq);
+    expect(admittedWelcome.snapshot).not.toBeNull();
+    // Spec B still unapproved: got lobby update, not snapshot welcome
+    expect(sockB.messages.some((m) => m.type === "welcome")).toBe(false);
+
+    // Two-way chat between host and approved Spec A (while Spec B stays excluded)
+    hostSocket.send({ type: "chat", text: "Welcome A" });
+    const hostHeardSelf = await hostSocket.next("chat");
+    const specHeardHost = await sockA.next("chat");
+    expect(hostHeardSelf).toMatchObject({
+      type: "chat",
+      seat: 0,
+      name: "Alex",
+      text: "Welcome A",
+      mine: true,
+    });
+    expect("spectator" in hostHeardSelf).toBe(false);
+    expect(specHeardHost).toMatchObject({
+      type: "chat",
+      seat: 0,
+      name: "Alex",
+      text: "Welcome A",
+      mine: false,
+    });
+    expect("spectator" in specHeardHost).toBe(false);
+
+    sockA.send({ type: "chat", text: "Hi Alex!" });
+    const specHeardSelf = await sockA.next("chat");
+    const hostHeardSpec = await hostSocket.next("chat");
+    expect(specHeardSelf).toMatchObject({
+      type: "chat",
+      seat: null,
+      spectator: true,
+      name: "Spec A",
+      text: "Hi Alex!",
+      mine: true,
+    });
+    expect(hostHeardSpec).toMatchObject({
+      type: "chat",
+      seat: null,
+      spectator: true,
+      name: "Spec A",
+      text: "Hi Alex!",
+      mine: false,
+    });
+
+    // Approved Spec A receives reactions too, Spec B does not
+    hostSocket.send({ type: "reaction", target: 1, kind: "flowers" });
+    expect(await sockA.next("reaction")).toMatchObject({
+      seat: 0,
+      target: 1,
+      kind: "flowers",
+    });
+    expect(sockB.messages.some((m) => m.type === "chat")).toBe(false);
+    expect(sockB.messages.some((m) => m.type === "reaction")).toBe(false);
+
+    // Spectator rate limit: 5 messages per 5s, 6th returns chat-limited without blocking host
+    for (let i = 0; i < 4; i++) {
+      sockA.send({ type: "chat", text: `Burst ${i}` });
+      await sockA.next("chat");
+      await hostSocket.next("chat");
+    }
+    sockA.send({ type: "chat", text: "Burst 5" });
+    expect(await sockA.next("chat-limited")).toEqual({ type: "chat-limited" });
+    hostSocket.send({ type: "chat", text: "Host still fine" });
+    expect(await hostSocket.next("chat")).toMatchObject({
+      seat: 0,
+      text: "Host still fine",
+    });
+
+    // Reload / DO eviction preserves spectator identity and snapshot
+    await closeInbox(sockA);
+    const stub = env.GAME_ROOM.getByName(host.roomCode);
+    await evictDurableObject(stub);
+    const sockAReloaded = await connect(specA);
+    const reloadedWelcome = await sockAReloaded.next("welcome");
+    expect(reloadedWelcome.you).toEqual({
+      seat: null,
+      member: wA.you.member,
+      spectator: true,
+    });
+    expect(reloadedWelcome.snapshot).not.toBeNull();
+
+    // Deny Spec B closes with 4003
+    const bClosed = waitForClose(sockB);
+    expect(
+      await roomOp(hostSocket, "deny-b", {
+        type: "deny",
+        member: wB.you.member,
+      }),
+    ).toBe("ack");
+    expect(await bClosed).toEqual({ code: 4003, reason: "Not admitted" });
+
+    // Lock room again, join Spec C, then unlock -> Spec C gets welcome with snapshot
+    expect(
+      await roomOp(hostSocket, "relock", { type: "lock", locked: true }),
+    ).toBe("ack");
+    const specC = await joinSpectator(host.roomCode, "Spec C");
+    const sockC = await connect(specC);
+    const wC = await sockC.next("welcome");
+    expect(wC.snapshot).toBeNull();
+    expect(
+      await roomOp(hostSocket, "unlock", { type: "lock", locked: false }),
+    ).toBe("ack");
+    const unlockedWelcome = await sockC.next("welcome");
+    expect(unlockedWelcome.you.spectator).toBe(true);
+    expect(unlockedWelcome.snapshot).not.toBeNull();
+
+    // Leave revokes spectator token and closes socket
+    const aClosed = waitForClose(sockAReloaded);
+    expect((await leave(specA)).status).toBe(200);
+    expect(await aClosed).toEqual({ code: 1008, reason: "Left room" });
+    await expectRevoked(specA);
+  });
+});

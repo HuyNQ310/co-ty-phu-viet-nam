@@ -1506,11 +1506,12 @@ input::placeholder {
 }
 .join-form > div {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .join-form input {
-  flex: 1;
-  width: 50%;
+  flex: 1 1 108px;
+  min-width: 96px;
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -1518,6 +1519,7 @@ input::placeholder {
 .join-form .button {
   flex-shrink: 0;
   min-height: 46px;
+  padding: 12px 14px;
 }
 .settings-disclosure {
   margin-top: 22px;

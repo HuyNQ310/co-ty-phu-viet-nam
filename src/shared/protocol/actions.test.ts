@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionSchema, RoomConfigSchema } from "./index.js";
+import { ActionSchema, JoinRoomSchema, RoomConfigSchema } from "./index.js";
 
 describe("Game duration settings", () => {
   it("defaults to 120 minutes and accepts exact durations or explicit unlimited duration", () => {
@@ -31,5 +31,26 @@ describe("Escape card intents", () => {
     expect(RoomConfigSchema.safeParse({ escapeCard: true }).success).toBe(
       false,
     );
+  });
+});
+
+describe("JoinRoomSchema", () => {
+  it("accepts default join and optional spectate flag, rejecting wrong types or extra fields", () => {
+    expect(JoinRoomSchema.parse({ name: "  Lan  " })).toEqual({ name: "Lan" });
+    expect(JoinRoomSchema.parse({ name: "Lan", spectate: true })).toEqual({
+      name: "Lan",
+      spectate: true,
+    });
+    expect(JoinRoomSchema.parse({ name: "Lan", spectate: false })).toEqual({
+      name: "Lan",
+      spectate: false,
+    });
+    expect(
+      JoinRoomSchema.safeParse({ name: "Lan", spectate: "true" }).success,
+    ).toBe(false);
+    expect(
+      JoinRoomSchema.safeParse({ name: "Lan", spectate: true, extra: 1 })
+        .success,
+    ).toBe(false);
   });
 });

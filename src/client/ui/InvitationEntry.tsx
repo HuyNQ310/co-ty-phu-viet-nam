@@ -7,6 +7,7 @@ export default function InvitationEntry({
   name,
   onName,
   onJoin,
+  onSpectate,
   loading,
   error,
   invalid,
@@ -14,6 +15,7 @@ export default function InvitationEntry({
   name: string;
   onName: (name: string) => void;
   onJoin: () => void;
+  onSpectate: () => void;
   loading: boolean;
   error: string | null;
   invalid: boolean;
@@ -83,6 +85,15 @@ export default function InvitationEntry({
                 ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
                 : t("Rejoindre", "Join", "Tham gia")}
               <Icon name="arrow" />
+            </ActionButton>
+            <ActionButton
+              type="button"
+              className="button secondary invitation-spectate"
+              disabled={loading}
+              onClick={onSpectate}
+            >
+              <Icon name="eye" />
+              {t("Observer", "Watch", "Vào xem")}
             </ActionButton>
             {error && (
               <p id="invitation-error" className="error-message" role="alert">

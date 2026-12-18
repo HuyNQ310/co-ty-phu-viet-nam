@@ -15,9 +15,9 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 10 adds the public PurchaseUnaffordable notice; version 9 added
-// per-bot lobby choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 10;
+// Version 11 adds spectator mode (join-to-watch, spectator lobby flags and
+// spectator chat); version 10 added PurchaseUnaffordable. Stale clients reload.
+export const PROTOCOL_VERSION = 11;
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -51,7 +51,9 @@ export const CreateRoomSchema = z
     bots: z.number().int().min(0).max(3).default(0),
   })
   .strict();
-export const JoinRoomSchema = z.object({ name: NameSchema }).strict();
+export const JoinRoomSchema = z
+  .object({ name: NameSchema, spectate: z.boolean().optional() })
+  .strict();
 
 const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 /** A waiting member's public id: random, and never a capability. */
@@ -237,6 +239,7 @@ export type LobbyMember = {
   name: string;
   approved: boolean;
   online: boolean;
+  spectator?: boolean;
 };
 export type LobbyState = {
   roomCode: string;
@@ -279,7 +282,8 @@ export type RandomnessStatus = {
 export type ChatLine = {
   type: "chat";
   id: string;
-  seat: Seat;
+  seat: Seat | null;
+  spectator?: boolean;
   name: string;
   text: string;
   mine: boolean;
@@ -293,7 +297,7 @@ export type ServerMessage =
       protocolVersion: number;
       roomDebugVersion?: number;
       /** A seated device has a seat; a waiting member has an id instead. */
-      you: { seat: Seat | null; member: string | null };
+      you: { seat: Seat | null; member: string | null; spectator?: boolean };
       seq: number;
       snapshot: PublicState | null;
       lobby: LobbyState;
