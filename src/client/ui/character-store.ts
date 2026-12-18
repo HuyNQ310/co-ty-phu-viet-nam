@@ -14,7 +14,6 @@ export type LocalAppearance = AppearanceInput & {
 const STORAGE_KEY = "polytour.appearance.v3";
 const LEGACY_STYLE_KEY = "polytour.style.v2";
 const LEGACY_CHAR_KEY = "polytour.characters.v1";
-const DEFAULT_CLASSIC_IDS = [4, 1, 10, 15] as const;
 
 function pickAppearanceInput(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;
@@ -40,31 +39,31 @@ function sanitizeFaceDataUrl(raw: unknown): string | null {
   return raw.length <= 65_000 ? raw : null;
 }
 
-function makeDefaultList(): [
+export function makeDefaultList(): [
   LocalAppearance,
   LocalAppearance,
   LocalAppearance,
   LocalAppearance,
 ] {
   return [
-    { ...defaultAppearanceInput(DEFAULT_CLASSIC_IDS[0]), faceDataUrl: null },
-    { ...defaultAppearanceInput(DEFAULT_CLASSIC_IDS[1]), faceDataUrl: null },
-    { ...defaultAppearanceInput(DEFAULT_CLASSIC_IDS[2]), faceDataUrl: null },
-    { ...defaultAppearanceInput(DEFAULT_CLASSIC_IDS[3]), faceDataUrl: null },
+    { ...defaultAppearanceInput(0), faceDataUrl: null },
+    { ...defaultAppearanceInput(1), faceDataUrl: null },
+    { ...defaultAppearanceInput(2), faceDataUrl: null },
+    { ...defaultAppearanceInput(3), faceDataUrl: null },
   ];
 }
 
 const SERVER_DEFAULTS = makeDefaultList();
 
-function loadAppearances(): [
-  LocalAppearance,
-  LocalAppearance,
-  LocalAppearance,
-  LocalAppearance,
-] {
+export function loadAppearances(
+  storage: Pick<Storage, "getItem"> | null = typeof localStorage !== "undefined"
+    ? localStorage
+    : null,
+): [LocalAppearance, LocalAppearance, LocalAppearance, LocalAppearance] {
   const result = makeDefaultList();
+  if (!storage) return result;
   try {
-    const rawV3 = localStorage.getItem(STORAGE_KEY);
+    const rawV3 = storage.getItem(STORAGE_KEY);
     if (rawV3) {
       const parsed: unknown = JSON.parse(rawV3);
       if (Array.isArray(parsed) && parsed.length === 4) {
@@ -82,7 +81,7 @@ function loadAppearances(): [
         return result;
       }
     }
-    const rawV2 = localStorage.getItem(LEGACY_STYLE_KEY);
+    const rawV2 = storage.getItem(LEGACY_STYLE_KEY);
     if (rawV2) {
       const parsed: unknown = JSON.parse(rawV2);
       if (
@@ -91,20 +90,26 @@ function loadAppearances(): [
         parsed.every((v) => Number.isInteger(v) && v >= 0 && v < 48)
       ) {
         for (let i = 0; i < 4; i += 1) {
+          const classicId = parsed[i] as number;
           result[i] = {
-            ...defaultAppearanceInput(parsed[i] as number),
+            ...defaultAppearanceInput(i),
+            classicId,
+            showHeadgear: Math.floor(classicId / 4) % 4 > 0,
             faceDataUrl: null,
           };
         }
         return result;
       }
     }
-    const rawV1 = localStorage.getItem(LEGACY_CHAR_KEY);
+    const rawV1 = storage.getItem(LEGACY_CHAR_KEY);
     if (rawV1 && /^[0-3]{4}$/.test(rawV1)) {
       const digits = rawV1.split("").map(Number);
       for (let i = 0; i < 4; i += 1) {
+        const classicId = digits[i] ?? 0;
         result[i] = {
-          ...defaultAppearanceInput(digits[i] ?? DEFAULT_CLASSIC_IDS[i]),
+          ...defaultAppearanceInput(i),
+          classicId,
+          showHeadgear: false,
           faceDataUrl: null,
         };
       }

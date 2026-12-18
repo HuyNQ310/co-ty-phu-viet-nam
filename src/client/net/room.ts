@@ -680,28 +680,46 @@ export function useRoom(
     ): Promise<{ ok: true; seat: Seat; faceVersion: number } | null> => {
       if (!credentials) return null;
       const query = seat === undefined ? "" : `?seat=${seat}`;
-      const response = await fetch(
-        `/api/rooms/${credentials.roomCode}/avatar${query}`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${credentials.token}`,
-            "Content-Type": blob.type || "image/webp",
+      let response: Response;
+      let data: { ok: true; seat: Seat; faceVersion: number };
+      try {
+        response = await fetch(
+          `/api/rooms/${credentials.roomCode}/avatar${query}`,
+          {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${credentials.token}`,
+              "Content-Type": blob.type || "image/webp",
+            },
+            body: blob,
           },
-          body: blob,
-        },
-      );
-      if (response.status === 429) {
-        setError(
-          translate(
-            "Vous changez de photo trop vite. Patientez un instant.",
-            "You are changing your photo too quickly. Wait a moment.",
-            "Bạn đổi ảnh quá nhanh, vui lòng đợi một lát.",
-          ),
         );
-        return null;
-      }
-      if (!response.ok) {
+        if (response.status === 429) {
+          setError(
+            translate(
+              "Vous changez de photo trop vite. Patientez un instant.",
+              "You are changing your photo too quickly. Wait a moment.",
+              "Bạn đổi ảnh quá nhanh, vui lòng đợi một lát.",
+            ),
+          );
+          return null;
+        }
+        if (!response.ok) {
+          setError(
+            translate(
+              "Impossible d’envoyer la photo du personnage.",
+              "Could not upload the character photo.",
+              "Không tải được ảnh khuôn mặt lên phòng.",
+            ),
+          );
+          return null;
+        }
+        data = (await response.json()) as {
+          ok: true;
+          seat: Seat;
+          faceVersion: number;
+        };
+      } catch {
         setError(
           translate(
             "Impossible d’envoyer la photo du personnage.",
@@ -711,11 +729,6 @@ export function useRoom(
         );
         return null;
       }
-      const data = (await response.json()) as {
-        ok: true;
-        seat: Seat;
-        faceVersion: number;
-      };
       setLobby((current) =>
         current
           ? {
@@ -743,15 +756,20 @@ export function useRoom(
     async (seat?: Seat): Promise<boolean> => {
       if (!credentials) return false;
       const query = seat === undefined ? "" : `?seat=${seat}`;
-      const response = await fetch(
-        `/api/rooms/${credentials.roomCode}/avatar${query}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${credentials.token}`,
+      let response: Response;
+      try {
+        response = await fetch(
+          `/api/rooms/${credentials.roomCode}/avatar${query}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${credentials.token}`,
+            },
           },
-        },
-      );
+        );
+      } catch {
+        return false;
+      }
       if (!response.ok) return false;
       const targetSeat = seat ?? you?.seat;
       if (targetSeat !== null && targetSeat !== undefined) {

@@ -538,3 +538,16 @@ export async function exportBoundedFaceBlob(
 
   throw new Error("Encoded avatar exceeds 32 KiB limit");
 }
+
+export function releaseFaceSession(
+  session: PreparedFaceSession | null | undefined,
+): void {
+  if (!session) return;
+  session.originalCanvas.width = 0;
+  session.originalCanvas.height = 0;
+  if (session.cutoutCanvas) {
+    session.cutoutCanvas.width = 0;
+    session.cutoutCanvas.height = 0;
+    session.cutoutCanvas = null;
+  }
+}

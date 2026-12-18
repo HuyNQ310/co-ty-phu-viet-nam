@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractHeadMask } from "./face-segmenter.js";
+import { extractHeadMask, releaseFaceSession } from "./face-segmenter.js";
 
 describe("extractHeadMask", () => {
   it("keeps primary face, hair, and eyewear while removing background, neck body-skin, and clothes", () => {
@@ -73,5 +73,33 @@ describe("extractHeadMask", () => {
 
     const res = extractHeadMask(mask, w, h);
     expect(res).toEqual({ ok: false, reason: "no-face" });
+  });
+});
+
+describe("releaseFaceSession", () => {
+  it("zeroes backing canvas dimensions and clears cutoutCanvas reference", () => {
+    const originalCanvas = { width: 512, height: 512 } as HTMLCanvasElement;
+    const cutoutCanvas = { width: 512, height: 512 } as HTMLCanvasElement;
+    const session = {
+      width: 512,
+      height: 512,
+      originalCanvas,
+      cutoutCanvas,
+      aiAvailable: true,
+      fallbackReason: null,
+      defaultAdjustments: {
+        mode: "ai" as const,
+        offsetX: 0,
+        offsetY: 0,
+        zoom: 1,
+        rotationDeg: 0,
+      },
+    };
+    releaseFaceSession(session);
+    expect(originalCanvas.width).toBe(0);
+    expect(originalCanvas.height).toBe(0);
+    expect(cutoutCanvas.width).toBe(0);
+    expect(cutoutCanvas.height).toBe(0);
+    expect(session.cutoutCanvas).toBeNull();
   });
 });

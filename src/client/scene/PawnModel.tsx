@@ -32,9 +32,10 @@ export default function PawnModel({
   const invalidate = useThree((state) => state.invalidate);
   const [faceTexture, setFaceTexture] = useState<THREE.Texture | null>(null);
 
+  const { set, classicId } = appearance;
   const parts = useMemo(
-    () => mascotParts(appearance, color, expression),
-    [appearance.set, appearance.classicId, color, expression, appearance],
+    () => mascotParts({ set, classicId }, color, expression),
+    [set, classicId, color, expression],
   );
 
   useEffect(() => {

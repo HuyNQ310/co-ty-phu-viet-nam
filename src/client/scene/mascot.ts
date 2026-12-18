@@ -2,7 +2,6 @@ import * as THREE from "three";
 import type {
   AppearanceInput,
   CharacterSetId,
-  SeatAppearance,
 } from "../../shared/character.js";
 import { bake, type Part } from "./Landmarks.js";
 
@@ -968,7 +967,7 @@ function buildSetSpec(
 }
 
 export function mascotParts(
-  appearance: AppearanceInput | SeatAppearance,
+  appearance: Pick<AppearanceInput, "set" | "classicId">,
   color: string,
   expressionOverride?: number,
 ): MascotParts {
@@ -992,18 +991,7 @@ export function mascotParts(
 /** Legacy merged-geometry helper retained for existing mascot.test.ts compatibility. */
 export function mascot(kind: number, hat: number, mood: number, color: string) {
   const classicId = kind + hat * 4 + Math.min(2, mood) * 16;
-  const parts = mascotParts(
-    {
-      set: "classic",
-      classicId,
-      height: 100,
-      build: 100,
-      headScale: 100,
-      showHeadgear: hat > 0,
-    },
-    color,
-    mood,
-  );
+  const parts = mascotParts({ set: "classic", classicId }, color, mood);
   const toMerge: Part[] = [
     { geometry: parts.base, position: [0, 0, 0] },
     { geometry: parts.body, position: [0, FOOT_Y, 0] },

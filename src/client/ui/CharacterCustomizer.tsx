@@ -13,6 +13,7 @@ import {
   exportBoundedFaceBlob,
   type FaceAdjustments,
   type PreparedFaceSession,
+  releaseFaceSession,
   renderFaceToCanvas,
 } from "../ai/face-segmenter.js";
 import { useLocale } from "../i18n.js";
@@ -55,6 +56,14 @@ export default function CharacterCustomizer({
   const { t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const initialLocal = getLocalAppearance(seat);
   const startingLook: AppearanceInput = initialAppearance
@@ -96,6 +105,13 @@ export default function CharacterCustomizer({
     }
   }, []);
 
+  // Release backing canvas memory when session changes, clears, or modal unmounts.
+  useEffect(() => {
+    return () => {
+      releaseFaceSession(session);
+    };
+  }, [session]);
+
   // Re-render live face cutout whenever photo adjustments change.
   useEffect(() => {
     if (!session) {
@@ -136,6 +152,10 @@ export default function CharacterCustomizer({
     setFaceRemoved(false);
     try {
       const prepared = await analyzeFaceFile(file);
+      if (!mountedRef.current) {
+        releaseFaceSession(prepared);
+        return;
+      }
       setSession(prepared);
       setAdjustments(prepared.defaultAdjustments);
       if (prepared.fallbackReason === "no-face") {

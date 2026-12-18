@@ -1,7 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
+import { join } from "node:path";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
 
-const VERIFY_DIR =
-  "/home/huynq/.config/orca/antigravity-chat/antigravity-acp/brain/2843f60d-2636-411e-8e9a-2de4abdb3e53/verification-customizer";
+function screenshotPath(testInfo: TestInfo, filename: string): string {
+  const customDir = process.env.VERIFY_SCREENSHOT_DIR;
+  return customDir ? join(customDir, filename) : testInfo.outputPath(filename);
+}
 
 async function seedVi(page: Page) {
   await page.addInitScript(() => {
@@ -59,7 +62,7 @@ async function makeSamplePortraitPng(page: Page): Promise<Buffer> {
 
 test("welcome button, settings separation, 7 sets, live proportions, AI/Oval face, persistence, 2-client sync, and mobile landscape", async ({
   browser,
-}) => {
+}, testInfo) => {
   const hostContext = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
@@ -103,7 +106,7 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
     await expect(settingsDialog).not.toBeVisible();
 
     await hostPage.screenshot({
-      path: `${VERIFY_DIR}/01-welcome-button-desktop.png`,
+      path: screenshotPath(testInfo, "01-welcome-button-desktop.png"),
     });
 
     // Open standalone Character Customizer from Welcome
@@ -121,7 +124,7 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
     );
     await hostPage.waitForTimeout(250);
     await hostPage.screenshot({
-      path: `${VERIFY_DIR}/02-customizer-boss-baby-3d.png`,
+      path: screenshotPath(testInfo, "02-customizer-boss-baby-3d.png"),
     });
 
     // Pick Goku -> auto-applies 120 / 104 / 95
@@ -177,7 +180,7 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
     });
     await hostPage.waitForTimeout(300);
     await hostPage.screenshot({
-      path: `${VERIFY_DIR}/03-customizer-custom-face-luffy-3d.png`,
+      path: screenshotPath(testInfo, "03-customizer-custom-face-luffy-3d.png"),
     });
 
     // Apply & verify persistence across reload
@@ -229,7 +232,7 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
 
     await hostPage.waitForTimeout(300);
     await hostPage.screenshot({
-      path: `${VERIFY_DIR}/04-lobby-2clients-synced.png`,
+      path: screenshotPath(testInfo, "04-lobby-2clients-synced.png"),
     });
 
     // Start game & verify 3D board pawns render cleanly with custom sets/faces
@@ -248,7 +251,7 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
     }
     await hostPage.waitForTimeout(700);
     await hostPage.screenshot({
-      path: `${VERIFY_DIR}/05-board-3d-pawns-heights-faces.png`,
+      path: screenshotPath(testInfo, "05-board-3d-pawns-heights-faces.png"),
     });
 
     // Mobile landscape responsiveness for Character Customizer on a clean session
@@ -275,7 +278,10 @@ test("welcome button, settings separation, 7 sets, live proportions, AI/Oval fac
         if (vp.width === 844) {
           await mobilePage.waitForTimeout(250);
           await mobilePage.screenshot({
-            path: `${VERIFY_DIR}/06-customizer-mobile-landscape-844x390.png`,
+            path: screenshotPath(
+              testInfo,
+              "06-customizer-mobile-landscape-844x390.png",
+            ),
           });
         }
         await mobModal.getByRole("button", { name: "Hủy" }).click();
