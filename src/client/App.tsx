@@ -1722,7 +1722,7 @@ function MatchView({
                 updateSettings({ boardZoom: clampBoardZoom(zoom - 0.2) })
               }
             >
-              −
+              -
             </button>
           )}
           <div>
