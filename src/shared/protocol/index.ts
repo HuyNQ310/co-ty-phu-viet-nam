@@ -15,9 +15,10 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 10 adds the public PurchaseUnaffordable notice; version 9 added
-// per-bot lobby choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 10;
+// Version 11 adds read-only spectators, their chat lines and cheers; version 10
+// added the public PurchaseUnaffordable notice; version 9 added per-bot lobby
+// choices and frozen player difficulty. Stale clients reload.
+export const PROTOCOL_VERSION = 11;
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -99,6 +100,21 @@ export const ReactionSchema = z.enum([
   "tomato",
 ]);
 export type Reaction = z.infer<typeof ReactionSchema>;
+/** Applause from the stands: shown to everyone, never aimed at a seat. */
+export const CheerSchema = z.enum([
+  "applause",
+  "cheer",
+  "confetti",
+  "spotlight",
+  "gasp",
+  "boo",
+]);
+export type Cheer = z.infer<typeof CheerSchema>;
+/** WebSocket subprotocol that joins a room as a read-only spectator. */
+export const SPECTATOR_PROTOCOL = "spectator";
+export const MAX_SPECTATORS = 30;
+/** One cheer per spectator per interval. */
+export const CHEER_INTERVAL_MS = 3000;
 export type ReactionEvent = {
   type: "reaction";
   id: string;
@@ -163,6 +179,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
           })
           .strict(),
         z.object({ type: z.literal("return-to-lobby") }).strict(),
+        z
+          .object({ type: z.literal("spectators"), enabled: z.boolean() })
+          .strict(),
       ]),
     })
     .strict(),
@@ -171,6 +190,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("reaction"), target: seat, kind: ReactionSchema })
     .strict(),
   z.object({ type: z.literal("chat"), text: ChatTextSchema }).strict(),
+  z.object({ type: z.literal("cheer"), kind: CheerSchema }).strict(),
   z.object({ type: z.literal("debug-info") }).strict(),
 ]);
 /**
@@ -194,10 +214,12 @@ export type LobbyOp =
   | { type: "admit"; member: string }
   | { type: "deny"; member: string }
   | { type: "replace-bot"; member: string; seat: Seat }
-  | { type: "return-to-lobby" };
+  | { type: "return-to-lobby" }
+  | { type: "spectators"; enabled: boolean };
 export type ClientMessage =
   | Pick<ReactionEvent, "type" | "target" | "kind">
   | { type: "chat"; text: string }
+  | { type: "cheer"; kind: Cheer }
   | { type: "sync"; lastSeq: number | null }
   | {
       type: "intent";
@@ -269,6 +291,8 @@ export type LobbyState = {
   /** Omitted by older servers; those rooms retain their economy's festival rule. */
   readonly resortFestivals?: boolean;
   seats: LobbySeat[];
+  /** Omitted by older servers; those rooms cannot be watched. */
+  spectators?: { enabled: boolean; count: number };
 };
 export type RandomnessStatus = {
   status: "committed" | "waiting" | "error" | "resolved";
@@ -279,21 +303,36 @@ export type RandomnessStatus = {
 export type ChatLine = {
   type: "chat";
   id: string;
-  seat: Seat;
+  /** Null for a spectator, who holds no seat. */
+  seat: Seat | null;
   name: string;
   text: string;
+  mine: boolean;
+  spectator?: true;
+};
+export type CheerEvent = {
+  type: "cheer";
+  id: string;
+  kind: Cheer;
+  name: string;
   mine: boolean;
 };
 export type ServerMessage =
   | ReactionEvent
   | ChatLine
+  | CheerEvent
   | { type: "chat-limited" }
   | {
       type: "welcome";
       protocolVersion: number;
       roomDebugVersion?: number;
       /** A seated device has a seat; a waiting member has an id instead. */
-      you: { seat: Seat | null; member: string | null };
+      you: {
+        seat: Seat | null;
+        member: string | null;
+        /** Present for a read-only viewer; such a device never acts. */
+        spectator?: { id: string; name: string };
+      };
       seq: number;
       snapshot: PublicState | null;
       lobby: LobbyState;

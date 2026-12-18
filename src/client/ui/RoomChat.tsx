@@ -9,12 +9,17 @@ export function RoomChat({
   limited,
   send,
   inGame,
+  audienceHidden = false,
+  onToggleAudience,
 }: {
   lines: ChatLine[];
   online: boolean;
   limited: boolean;
   send: (text: string) => void;
   inGame: boolean;
+  /** Viewers' lines can be hidden on this device only. */
+  audienceHidden?: boolean;
+  onToggleAudience?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -62,6 +67,17 @@ export function RoomChat({
             {emoji}
           </button>
         ))}
+        {onToggleAudience && (
+          <button
+            type="button"
+            aria-pressed={audienceHidden}
+            onClick={onToggleAudience}
+          >
+            {audienceHidden
+              ? t("Spectateurs : masqués", "Viewers: hidden", "Khán giả: ẩn")
+              : t("Spectateurs : visibles", "Viewers: shown", "Khán giả: hiện")}
+          </button>
+        )}
       </div>
       {disabled && (
         <small role="status">
@@ -135,14 +151,21 @@ export function RoomChat({
                 )}
               </p>
             )}
-            {lines.map((l) => (
-              <div key={l.id} data-mine={l.mine} className="chat-line">
-                <b>
-                  <bdi>{l.name}</bdi>
-                </b>
-                <span dir="auto">{l.text}</span>
-              </div>
-            ))}
+            {lines
+              .filter((l) => !(audienceHidden && l.spectator))
+              .map((l) => (
+                <div key={l.id} data-mine={l.mine} className="chat-line">
+                  <b>
+                    <bdi>{l.name}</bdi>
+                  </b>
+                  {l.spectator && (
+                    <em className="chat-badge">
+                      {t("Spectateur", "Viewer", "Khán giả")}
+                    </em>
+                  )}
+                  <span dir="auto">{l.text}</span>
+                </div>
+              ))}
           </div>
           {composer}
         </section>

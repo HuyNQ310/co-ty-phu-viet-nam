@@ -1,0 +1,87 @@
+.cheer-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 15;
+}
+.cheer-burst {
+  position: absolute;
+  bottom: 18%;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  transform-origin: center bottom;
+}
+.cheer-icon {
+  font-size: 2.4rem;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
+}
+.cheer-burst small {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgb(20 24 38 / 0.75);
+  color: #fff;
+  font-size: 0.75rem;
+}
+.cheer-piece {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+}
+.cheer-spotlight {
+  position: absolute;
+  top: -10%;
+  width: 22vw;
+  height: 120%;
+  margin-left: -11vw;
+  transform-origin: top center;
+  background: linear-gradient(
+    to bottom,
+    rgb(255 244 200 / 0.7),
+    rgb(255 244 200 / 0)
+  );
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+}
+.spectator-bar {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border-radius: 999px;
+  background: rgb(20 24 38 / 0.85);
+  z-index: 25;
+}
+.spectator-bar button {
+  min-width: 2.6rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.spectator-bar button:hover:not(:disabled),
+.spectator-bar button:focus-visible {
+  background: rgb(255 255 255 / 0.28);
+}
+.spectator-bar button:disabled {
+  opacity: 0.4;
+  cursor: wait;
+}
+.audience-count {
+  position: fixed;
+  right: 1rem;
+  top: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(20 24 38 / 0.75);
+  color: #fff;
+  font-size: 0.8rem;
+  pointer-events: none;
+  z-index: 20;
+}

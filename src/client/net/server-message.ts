@@ -3,6 +3,7 @@ import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import type { ServerMessage } from "../../shared/protocol/index.js";
 import {
   ChatTextSchema,
+  CheerSchema,
   ReactionSchema,
   RoomConfigSchema,
 } from "../../shared/protocol/index.js";
@@ -230,6 +231,9 @@ const lobby = z.object({
   turnOrderRule: z.enum(["clockwise", "shuffled"]).optional(),
   festivalDistribution: z.enum(["spread", "random"]).optional(),
   resortFestivals: z.boolean().optional(),
+  spectators: z
+    .object({ enabled: z.boolean(), count: integer.nonnegative() })
+    .optional(),
   seats: z
     .array(
       z.object({
@@ -271,6 +275,7 @@ const envelope = z.discriminatedUnion("type", [
     you: z.object({
       seat: seat.nullable(),
       member: z.string().nullable().default(null),
+      spectator: z.object({ id: z.string(), name: z.string() }).optional(),
     }),
     seq: integer.nonnegative(),
     snapshot: state.nullable(),
@@ -296,9 +301,17 @@ const envelope = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("chat"),
     id: z.string(),
-    seat,
+    seat: seat.nullable(),
     name: z.string(),
     text: ChatTextSchema,
+    mine: z.boolean(),
+    spectator: z.literal(true).optional(),
+  }),
+  z.object({
+    type: z.literal("cheer"),
+    id: z.string(),
+    kind: CheerSchema,
+    name: z.string(),
     mine: z.boolean(),
   }),
   z.object({ type: z.literal("chat-limited") }),

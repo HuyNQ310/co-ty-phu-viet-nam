@@ -32,7 +32,11 @@ import type {
   RoomConfig,
   RoomCredentials,
 } from "../shared/protocol/index.js";
-import { RoomCodeSchema, RoomConfigSchema } from "../shared/protocol/index.js";
+import {
+  MAX_SPECTATORS,
+  RoomCodeSchema,
+  RoomConfigSchema,
+} from "../shared/protocol/index.js";
 import { BOARD_ZOOM } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
@@ -40,6 +44,7 @@ import {
   enterRoom,
   forgetCredentials,
   readCredentials,
+  spectatorCredentials,
   useRoom,
 } from "./net/room.js";
 import {
@@ -93,9 +98,22 @@ import {
 import { QuickSettings } from "./ui/RoomSettings.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
+import {
+  AudienceChat,
+  SpectatorControls,
+  WatchBanner,
+  WatchGate,
+} from "./ui/WatchBanner.js";
 import "./App.css";
 
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+// Viewer cheers load only when a cheer arrives or a viewer opens a room.
+const CheerBurst = lazy(() =>
+  import("./ui/CheerBurst.js").then((m) => ({ default: m.CheerBurst })),
+);
+const SpectatorBar = lazy(() =>
+  import("./ui/SpectatorBar.js").then((m) => ({ default: m.SpectatorBar })),
+);
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
@@ -1206,6 +1224,8 @@ function MatchView({
   onStreamerChange,
   copied,
   copyRoom,
+  copiedWatch,
+  copyWatch,
   onLeave,
   onHelp,
   debug,
@@ -1224,6 +1244,8 @@ function MatchView({
   onStreamerChange: (enabled: boolean) => void;
   copied: boolean;
   copyRoom: () => Promise<void>;
+  copiedWatch: boolean;
+  copyWatch: () => Promise<void>;
   onLeave: () => void;
   onHelp: () => void;
   debug: boolean;
@@ -1900,10 +1922,17 @@ function MatchView({
           >
             {own === null && (
               <div className="spectator-note">
-                <WaitingNotice
-                  lobby={room.lobby}
-                  member={room.you?.member ?? null}
-                />
+                {room.you?.spectator ? (
+                  <WatchBanner
+                    lobby={room.lobby}
+                    name={room.you.spectator.name}
+                  />
+                ) : (
+                  <WaitingNotice
+                    lobby={room.lobby}
+                    member={room.you?.member ?? null}
+                  />
+                )}
               </div>
             )}
             <DecisionPanel
@@ -2045,6 +2074,14 @@ function MatchView({
                         )}
                   </button>
                 </div>
+                <SpectatorControls
+                  lobby={room.lobby}
+                  leader={own !== null && own === room.lobby?.hostSeat}
+                  disabled={room.leaving || room.connection !== "online"}
+                  copied={copiedWatch}
+                  onToggle={room.allowSpectators}
+                  onCopy={() => void copyWatch()}
+                />
                 <WaitingRoom
                   lobby={room.lobby}
                   // The match knows the real bots: a seat a bot only covers
@@ -2193,7 +2230,17 @@ function App() {
   const invalidInvitation =
     invitationCode !== null &&
     !RoomCodeSchema.safeParse(invitationCode).success;
+  const [watchCode, setWatchCode] = useState<string | null>(
+    () =>
+      new URLSearchParams(window.location.search)
+        .get("watch")
+        ?.trim()
+        .toUpperCase() ?? null,
+  );
+  const [watchError, setWatchError] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<RoomCredentials | null>(() => {
+    // A watch link never reuses a saved seat; the page checks the room first.
+    if (watchCode !== null) return null;
     const saved = readCredentials();
     return invitationCode !== null && saved?.roomCode !== invitationCode
       ? null
@@ -2246,6 +2293,8 @@ function App() {
     null,
   );
   const [copied, setCopied] = useState(false);
+  const [copiedWatch, setCopiedWatch] = useState(false);
+  const [audienceHidden, setAudienceHidden] = useState(false);
   const {
     boardZoom: zoom,
     boardViewLocked: viewLocked,
@@ -2263,6 +2312,74 @@ function App() {
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials);
+  useEffect(() => {
+    if (watchCode === null || credentials) return;
+    if (!RoomCodeSchema.safeParse(watchCode).success) {
+      setWatchError(
+        t(
+          "Ce code de partie n’est pas valide.",
+          "This room code is not valid.",
+          "Mã phòng không hợp lệ.",
+        ),
+      );
+      return;
+    }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/rooms/${watchCode}`, {
+          signal: controller.signal,
+        });
+        if (response.status === 404) {
+          setWatchError(
+            t(
+              "Cette partie n’existe pas ou a expiré.",
+              "This match does not exist or has expired.",
+              "Trận này không tồn tại hoặc đã hết hạn.",
+            ),
+          );
+          return;
+        }
+        if (!response.ok) throw new Error("Room unavailable");
+        const body = (await response.json()) as {
+          lobby?: { spectators?: { enabled: boolean; count: number } };
+        };
+        const spectators = body.lobby?.spectators;
+        if (!spectators?.enabled) {
+          setWatchError(
+            t(
+              "Le chef de salle n’a pas ouvert l’accès spectateur.",
+              "The room leader has not opened this match for watching.",
+              "Chủ phòng chưa bật chế độ xem trận.",
+            ),
+          );
+          return;
+        }
+        if (spectators.count >= MAX_SPECTATORS) {
+          setWatchError(
+            t(
+              "Trop de spectateurs regardent déjà cette partie.",
+              "Too many people are already watching this match.",
+              "Trận này đã đủ khán giả.",
+            ),
+          );
+          return;
+        }
+        director.reset(null);
+        setCredentials(spectatorCredentials(watchCode));
+      } catch {
+        if (!controller.signal.aborted)
+          setWatchError(
+            t(
+              "Impossible d’ouvrir la partie. Réessayez.",
+              "Could not open the match. Try again.",
+              "Không mở được trận. Hãy thử lại.",
+            ),
+          );
+      }
+    })();
+    return () => controller.abort();
+  }, [watchCode, credentials]);
   const cloudflarePing = useCloudflarePing(debug, room.connection);
   const serverConfigKey = room.lobby ? JSON.stringify(room.lobby.config) : null;
   const activePosition = viewState?.players.find(
@@ -2340,9 +2457,13 @@ function App() {
     }
   }
   async function leave(): Promise<boolean> {
+    const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
-    forgetCredentials();
+    // A viewer never held a seat, so a saved seat in this tab stays.
+    if (!watching) forgetCredentials();
     setCredentials(null);
+    setWatchCode(null);
+    setWatchError(null);
     setInvitationCode(null);
     setJoinCode("");
     setFormError(null);
@@ -2362,6 +2483,18 @@ function App() {
       setTimeout(() => setCopied(false), 2500);
     } catch {
       setCopied(false);
+    }
+  }
+  async function copyWatch() {
+    if (!credentials) return;
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/?watch=${credentials.roomCode}`,
+      );
+      setCopiedWatch(true);
+      setTimeout(() => setCopiedWatch(false), 2500);
+    } catch {
+      setCopiedWatch(false);
     }
   }
   const game = viewState ?? serverState;
@@ -2433,7 +2566,7 @@ function App() {
               <Icon name="book" size={18} />
               <span>{t("Comment jouer", "How to play", "Cách chơi")}</span>
             </button>
-            {(credentials || invitationCode !== null) && (
+            {(credentials || invitationCode !== null || watchCode !== null) && (
               <ActionButton
                 type="button"
                 className="text-button"
@@ -2448,7 +2581,9 @@ function App() {
           </div>
         </header>
       )}
-      {!credentials ? (
+      {watchCode !== null && !credentials ? (
+        <WatchGate message={watchError} onHome={() => void leave()} />
+      ) : !credentials ? (
         <section
           className={`welcome-grid${invitationCode !== null ? " invitation-entry" : ""}`}
         >
@@ -2647,6 +2782,14 @@ function App() {
                   : t("Copier l’invitation", "Copy invite", "Sao chép lời mời")}
               </button>
             </div>
+            <SpectatorControls
+              lobby={room.lobby}
+              leader={leader}
+              disabled={roomOffline}
+              copied={copiedWatch}
+              onToggle={room.allowSpectators}
+              onCopy={() => void copyWatch()}
+            />
             <LobbySeats
               lobby={room.lobby}
               you={you}
@@ -2751,7 +2894,10 @@ function App() {
                 )}
               </p>
             )}
-            {you === null && room.you && (
+            {you === null && room.you && room.you.spectator && (
+              <WatchBanner lobby={room.lobby} name={room.you.spectator.name} />
+            )}
+            {you === null && room.you && !room.you.spectator && (
               <WaitingNotice lobby={room.lobby} member={room.you.member} />
             )}
             <button
@@ -2825,6 +2971,8 @@ function App() {
           onStreamerChange={changeStreamer}
           copied={copied}
           copyRoom={copyRoom}
+          copiedWatch={copiedWatch}
+          copyWatch={copyWatch}
           onLeave={() => void leave()}
           onHelp={() => setHelpOpen(true)}
           debug={debug}
@@ -2839,7 +2987,7 @@ function App() {
           finish={room.finishReaction}
         />
       ))}
-      {credentials && room.you?.seat != null && (
+      {credentials && (room.you?.seat != null || room.you?.spectator) && (
         <RoomChat
           key={credentials.roomCode}
           lines={room.chat}
@@ -2847,8 +2995,34 @@ function App() {
           limited={room.chatLimited}
           send={room.sendChat}
           inGame={Boolean(isGame)}
+          audienceHidden={audienceHidden}
+          onToggleAudience={() => setAudienceHidden((hidden) => !hidden)}
         />
       )}
+      {credentials && (
+        <AudienceChat lines={room.chat} hidden={audienceHidden} />
+      )}
+      {credentials && (
+        <Suspense fallback={null}>
+          <CheerBurst cheers={room.cheers} reducedMotion={reducedMotion} />
+        </Suspense>
+      )}
+      {credentials && room.you?.spectator && (
+        <Suspense fallback={null}>
+          <SpectatorBar
+            onCheer={room.cheer}
+            online={room.connection === "online"}
+          />
+        </Suspense>
+      )}
+      {credentials &&
+        !room.you?.spectator &&
+        (room.lobby?.spectators?.count ?? 0) > 0 && (
+          <div className="audience-count" role="status">
+            {t("Spectateurs", "Viewers", "Khán giả")}:{" "}
+            {room.lobby?.spectators?.count}
+          </div>
+        )}
       {credentials && !game && (
         <div className="lobby-connection" role="status">
           <span className="connection-dot" data-state={room.connection} />
