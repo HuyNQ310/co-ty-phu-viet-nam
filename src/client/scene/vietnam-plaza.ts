@@ -22,6 +22,50 @@ export function vietnamPlaza(ctx: CanvasRenderingContext2D) {
     ctx.stroke();
   }
   ctx.restore();
+  // A bronze-drum (dong son) rim: gold bands, a ring of triangles and dots.
+  ctx.save();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = "#c98b2b";
+  ctx.beginPath();
+  ctx.arc(0, 0, 112, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#6b3f12";
+  for (const r of [117, 107]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#6b3f12";
+  for (let i = 0; i < 36; i++) {
+    const a = (i * Math.PI) / 18;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(112, -4);
+    ctx.lineTo(112, 4);
+    ctx.lineTo(116, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6 + Math.PI / 12;
+    dot(Math.cos(a) * 112, Math.sin(a) * 112, 2.6, "#fff0b8");
+  }
+  ctx.restore();
+  // Lotus flowers floating on the water.
+  for (const [x, y, r] of [
+    [-70, 62, 9],
+    [-52, 78, 7],
+    [72, 70, 8],
+    [88, 52, 6],
+    [-92, 8, 6],
+  ]) {
+    dot(x, y, r + 3, "#3f9a4a");
+    dot(x, y, r, "#ff8fb8");
+    dot(x, y, r * 0.4, "#ffe135");
+  }
   const land = new Path2D(
     "M -93 -55 L -82 -68 -69 -63 -61 -75 -48 -70 -33 -83 -23 -73 -13 -75 -8 -64 8 -58 -6 -53 -15 -44 -24 -44 -30 -32 -22 -18 -6 -5 4 11 10 29 7 48 -2 59 -22 69 -30 82 -45 93 -54 92 -53 77 -61 68 -52 64 -44 65 -37 55 -30 54 -23 44 -20 29 -15 18 -18 6 -30 -7 -42 -20 -53 -26 -45 -30 -55 -40 -67 -38 -78 -49 -83 -44 Z",
   );

@@ -247,6 +247,8 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     }
     case "ChampionshipChanged":
       return { ...state, championshipHost: event.host };
+    case "TaiXiuRolled":
+      return state;
     case "CardDrawn":
       return {
         ...updatePlayer(state, event.seat, (player) => ({

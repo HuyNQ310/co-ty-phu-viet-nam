@@ -22,6 +22,7 @@ export type SeatInfo = {
   readonly seat?: Seat;
 };
 export type GameConfig = {
+  readonly taiXiuTile?: boolean;
   readonly roundPowerCut?: boolean;
   readonly marketEvents?: boolean;
   /**
@@ -247,6 +248,18 @@ export type PendingDecision = DecisionBase &
         readonly card: TargetCard;
         readonly targets: readonly number[];
         readonly sourceTile?: number;
+      }
+    | {
+        readonly kind: "tai-xiu";
+        readonly tile: number;
+        readonly bets: readonly number[];
+        readonly round: 1 | 2 | 3;
+        readonly lastRoll?: {
+          readonly side: "tai" | "xiu";
+          readonly dice: readonly [number, number, number];
+          readonly won: boolean;
+          readonly amount: number;
+        };
       }
     | {
         readonly kind: "sell";
@@ -567,6 +580,15 @@ export type GameEvent =
       readonly otherTile: number;
     }
   | {
+      readonly type: "TaiXiuRolled";
+      readonly seat: Seat;
+      readonly tile: number;
+      readonly side: "tai" | "xiu";
+      readonly dice: readonly [number, number, number];
+      readonly won: boolean;
+      readonly amount: number;
+    }
+  | {
       readonly type: "PlayerBankrupt";
       readonly seat: Seat;
       readonly creditor: Seat | null;
@@ -600,6 +622,11 @@ export type Action =
   | { readonly type: "Sell"; readonly tile: number }
   | { readonly type: "ChooseHost"; readonly tile: number }
   | { readonly type: "ChooseTarget"; readonly tile: number }
+  | {
+      readonly type: "PlayTaiXiu";
+      readonly side: "tai" | "xiu";
+      readonly amount: number;
+    }
   | { readonly type: "UseRentCard"; readonly card: RentCard }
   | { readonly type: "UseSkill" };
 export type RuleError = {
@@ -625,6 +652,7 @@ export type EngineContext = {
   /** Permanent human seats, including those under temporary disconnect takeover. */
   readonly pauseSeats?: readonly Seat[];
   readonly dice?: readonly [number, number];
+  readonly taiXiuDice?: readonly [number, number, number];
   /** Fresh server uint32 words for live Chance draws; omit for seeded simulation. */
   readonly chanceEntropy?: readonly number[];
 };
