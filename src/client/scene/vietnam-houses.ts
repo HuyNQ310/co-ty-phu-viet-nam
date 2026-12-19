@@ -138,3 +138,98 @@ export function hoiAnHouse(night = false) {
   block("#ffffff", 0, 0.217, -0.153, 0.245, 0.021, 0.02, paint);
   return { body: bake(fixed), trim: bake(paint) };
 }
+
+/** Two-story Hanoi Old Quarter tube house with balcony, shutters and shop awning. */
+export function oldQuarterTubeHouse(night = false) {
+  type Piece = Parameters<typeof bake>[0][number];
+  const parts: Piece[] = [];
+  const box = (
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) =>
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      color,
+      position: [x, y, z],
+    });
+  const wall = "#f5dfa0";
+  const wood = "#5c2e1c";
+  const win = night ? "#fff688" : "#1e5652";
+  // Stone base plinth
+  box("#cfc6b4", 0, 0.015, 0, 0.22, 0.03, 0.24);
+  // Ground floor shop + dark wood awning
+  box(wall, 0, 0.1, 0, 0.19, 0.14, 0.2);
+  box(wood, 0, 0.09, 0.104, 0.1, 0.11, 0.01);
+  box("#c4422c", 0, 0.172, 0.118, 0.21, 0.022, 0.05);
+  // Second floor + balcony + shuttered windows
+  box("#fae8b4", 0, 0.235, -0.01, 0.18, 0.13, 0.18);
+  box(wood, 0, 0.202, 0.102, 0.19, 0.028, 0.036);
+  for (const sx of [-1, 1]) {
+    box(win, sx * 0.045, 0.24, 0.082, 0.042, 0.065, 0.01);
+    box("#2d6e4e", sx * 0.075, 0.24, 0.084, 0.018, 0.065, 0.01);
+    box(win, sx * 0.098, 0.235, 0, 0.01, 0.06, 0.055);
+  }
+  // Curved terracotta roof
+  parts.push({
+    geometry: tiledRoof(),
+    position: [0, 0.305, -0.01],
+    scale: [0.24, 0.095, 0.25],
+    color: "#b9482e",
+  });
+  box("#f4c24f", 0, 0.398, -0.01, 0.14, 0.014, 0.016);
+  return bake(parts);
+}
+
+/** Open-pillar crimson & gold Old Quarter pavilion / tea house. */
+export function villagePavilionGeo(night = false) {
+  type Piece = Parameters<typeof bake>[0][number];
+  const parts: Piece[] = [];
+  const box = (
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) =>
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      color,
+      position: [x, y, z],
+    });
+  const lacquer = "#8c2a1f";
+  const gold = "#f4c24f";
+  box("#cfc6b4", 0, 0.018, 0, 0.24, 0.036, 0.24);
+  for (const sx of [-0.085, 0.085]) {
+    for (const sz of [-0.085, 0.085]) {
+      box(lacquer, sx, 0.1, sz, 0.02, 0.14, 0.02);
+    }
+  }
+  // Central altar/tea table and warm lantern
+  box("#6d4a30", 0, 0.055, 0, 0.08, 0.04, 0.08);
+  parts.push({
+    geometry: new THREE.SphereGeometry(0.022, 8, 6),
+    position: [0, 0.145, 0],
+    color: night ? "#fff688" : "#ff9f33",
+  });
+  parts.push({
+    geometry: tiledRoof(),
+    position: [0, 0.17, 0],
+    scale: [0.28, 0.105, 0.28],
+    color: "#a63a28",
+  });
+  parts.push({
+    geometry: tiledRoof(),
+    position: [0, 0.245, 0],
+    scale: [0.17, 0.075, 0.17],
+    color: "#c4422c",
+  });
+  box(gold, 0, 0.32, 0, 0.03, 0.03, 0.03);
+  return bake(parts);
+}

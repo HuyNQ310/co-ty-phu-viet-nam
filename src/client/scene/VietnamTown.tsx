@@ -16,7 +16,12 @@ import {
   POND,
   townCircuit,
 } from "./town-layout.js";
-import { tiledRoof } from "./vietnam-houses.js";
+import {
+  hoiAnHouse,
+  oldQuarterTubeHouse,
+  tiledRoof,
+  villagePavilionGeo,
+} from "./vietnam-houses.js";
 
 // The middle of the Vietnam board: a village gate and communal house, the One
 // Pillar Pagoda, a lotus pond with a basket boat, terraced rice fields, lantern
@@ -915,7 +920,13 @@ function NightFireflies({
 const FLOWER_COLORS = ["#ffbe3b", "#e8384f", "#ff7eb6"];
 
 /** Fills the inner park quadrants and roundabout rim with Vietnamese park life. */
-function InnerParkDecor({ animated }: { animated: boolean }) {
+function InnerParkDecor({
+  animated,
+  night,
+}: {
+  animated: boolean;
+  night: boolean;
+}) {
   const flowerBeds = useMemo(() => {
     const spots: { x: number; z: number; color: string }[] = [];
     // Continuous flowerbed strips along the roundabout rim (yellow, red, pink).
@@ -1007,30 +1018,47 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
   }, []);
 
   const oldQuarterSpots = useMemo(() => {
-    const list: {
+    const hoiAn: {
       x: number;
       z: number;
       rotY: number;
-      wallColor: string;
       roofColor: string;
+      scale: number;
     }[] = [];
-    const walls = ["#ffcb55", "#f6d88b", "#f4b942", "#ffe08a"];
-    const roofs = ["#c4422c", "#a63a28", "#b9482e", "#8f3624"];
+    const tubes: { x: number; z: number; rotY: number; scale: number }[] = [];
+    const pavilions: { x: number; z: number; rotY: number; scale: number }[] =
+      [];
+    const roofs = ["#c4422c", "#2d7d6f", "#c97a28", "#9e3a28"];
     for (let side = 0; side < 4; side++) {
+      const rotY =
+        side === 0
+          ? Math.PI
+          : side === 1
+            ? -Math.PI / 2
+            : side === 2
+              ? 0
+              : Math.PI / 2;
       for (const [idx, along] of [
         -1.85, -1.25, -0.58, 0, 0.58, 1.25, 1.85,
       ].entries()) {
         const [x, z] = lawnPoint(side, along, 0.2);
-        list.push({
-          x,
-          z,
-          rotY: side % 2 === 0 ? 0 : Math.PI / 2,
-          wallColor: walls[(side + idx) % walls.length],
-          roofColor: roofs[(side + idx) % roofs.length],
-        });
+        const kind = (side + idx) % 3;
+        if (kind === 0) {
+          hoiAn.push({
+            x,
+            z,
+            rotY,
+            roofColor: roofs[(side + idx) % roofs.length],
+            scale: 0.85 + ((side + idx) % 2) * 0.14,
+          });
+        } else if (kind === 1) {
+          tubes.push({ x, z, rotY, scale: 0.92 + (idx % 2) * 0.14 });
+        } else {
+          pavilions.push({ x, z, rotY, scale: 0.9 + (idx % 2) * 0.12 });
+        }
       }
     }
-    return list;
+    return { hoiAn, tubes, pavilions };
   }, []);
 
   const tamQuanGates = useMemo(() => {
@@ -1041,38 +1069,70 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
     });
   }, []);
 
-  const shophouseWalls = useRef<THREE.InstancedMesh>(null);
-  const shophouseRoofs = useRef<THREE.InstancedMesh>(null);
-  const shophouseRoofGeo = useMemo(tiledRoof, []);
-  useEffect(() => () => shophouseRoofGeo.dispose(), [shophouseRoofGeo]);
+  const hoiAnBodies = useRef<THREE.InstancedMesh>(null);
+  const hoiAnTrims = useRef<THREE.InstancedMesh>(null);
+  const tubeMesh = useRef<THREE.InstancedMesh>(null);
+  const pavilionMesh = useRef<THREE.InstancedMesh>(null);
+
+  const hoiAnGeo = useMemo(() => hoiAnHouse(night), [night]);
+  const tubeGeo = useMemo(() => oldQuarterTubeHouse(night), [night]);
+  const pavilionGeo = useMemo(() => villagePavilionGeo(night), [night]);
+
+  useEffect(
+    () => () => {
+      hoiAnGeo.body.dispose();
+      hoiAnGeo.trim.dispose();
+      tubeGeo.dispose();
+      pavilionGeo.dispose();
+    },
+    [hoiAnGeo, tubeGeo, pavilionGeo],
+  );
 
   useEffect(() => {
-    const wMesh = shophouseWalls.current;
-    const rMesh = shophouseRoofs.current;
-    if (!wMesh || !rMesh) return;
+    const hb = hoiAnBodies.current;
+    const ht = hoiAnTrims.current;
+    const tm = tubeMesh.current;
+    const pm = pavilionMesh.current;
     const obj = new THREE.Object3D();
     const col = new THREE.Color();
-    for (let i = 0; i < oldQuarterSpots.length; i++) {
-      const s = oldQuarterSpots[i];
-      obj.position.set(s.x, LAWN_TOP + 0.075, s.z);
-      obj.rotation.set(0, s.rotY, 0);
-      obj.scale.set(1.2, 1.15, 1.2);
-      obj.updateMatrix();
-      wMesh.setMatrixAt(i, obj.matrix);
-      col.set(s.wallColor);
-      wMesh.setColorAt(i, col);
-
-      obj.position.set(s.x, LAWN_TOP + 0.15, s.z);
-      obj.scale.set(0.28, 0.11, 0.26);
-      obj.updateMatrix();
-      rMesh.setMatrixAt(i, obj.matrix);
-      col.set(s.roofColor);
-      rMesh.setColorAt(i, col);
+    if (hb && ht) {
+      for (let i = 0; i < oldQuarterSpots.hoiAn.length; i++) {
+        const s = oldQuarterSpots.hoiAn[i];
+        obj.position.set(s.x, LAWN_TOP, s.z);
+        obj.rotation.set(0, s.rotY, 0);
+        obj.scale.setScalar(s.scale);
+        obj.updateMatrix();
+        hb.setMatrixAt(i, obj.matrix);
+        ht.setMatrixAt(i, obj.matrix);
+        col.set(s.roofColor);
+        ht.setColorAt(i, col);
+      }
+      hb.instanceMatrix.needsUpdate = true;
+      ht.instanceMatrix.needsUpdate = true;
+      if (ht.instanceColor) ht.instanceColor.needsUpdate = true;
     }
-    wMesh.instanceMatrix.needsUpdate = true;
-    rMesh.instanceMatrix.needsUpdate = true;
-    if (wMesh.instanceColor) wMesh.instanceColor.needsUpdate = true;
-    if (rMesh.instanceColor) rMesh.instanceColor.needsUpdate = true;
+    if (tm) {
+      for (let i = 0; i < oldQuarterSpots.tubes.length; i++) {
+        const s = oldQuarterSpots.tubes[i];
+        obj.position.set(s.x, LAWN_TOP, s.z);
+        obj.rotation.set(0, s.rotY, 0);
+        obj.scale.setScalar(s.scale);
+        obj.updateMatrix();
+        tm.setMatrixAt(i, obj.matrix);
+      }
+      tm.instanceMatrix.needsUpdate = true;
+    }
+    if (pm) {
+      for (let i = 0; i < oldQuarterSpots.pavilions.length; i++) {
+        const s = oldQuarterSpots.pavilions[i];
+        obj.position.set(s.x, LAWN_TOP, s.z);
+        obj.rotation.set(0, s.rotY, 0);
+        obj.scale.setScalar(s.scale);
+        obj.updateMatrix();
+        pm.setMatrixAt(i, obj.matrix);
+      }
+      pm.instanceMatrix.needsUpdate = true;
+    }
   }, [oldQuarterSpots]);
 
   const bushes = useRef<THREE.InstancedMesh>(null);
@@ -1204,23 +1264,41 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
 
   return (
     <group>
-      {/* Old Quarter shophouses lining the 4 outer brick promenades */}
+      {/* Three alternating detailed Old Quarter building styles */}
       <instancedMesh
-        ref={shophouseWalls}
-        args={[undefined, undefined, oldQuarterSpots.length]}
+        ref={hoiAnBodies}
+        geometry={hoiAnGeo.body}
+        args={[undefined, undefined, oldQuarterSpots.hoiAn.length]}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[0.19, 0.13, 0.16]} />
-        <meshStandardMaterial roughness={0.82} />
+        <meshStandardMaterial vertexColors roughness={0.85} />
       </instancedMesh>
       <instancedMesh
-        ref={shophouseRoofs}
-        geometry={shophouseRoofGeo}
-        args={[undefined, undefined, oldQuarterSpots.length]}
+        ref={hoiAnTrims}
+        geometry={hoiAnGeo.trim}
+        args={[undefined, undefined, oldQuarterSpots.hoiAn.length]}
         castShadow
       >
-        <meshStandardMaterial roughness={0.76} />
+        <meshStandardMaterial vertexColors roughness={0.75} />
+      </instancedMesh>
+      <instancedMesh
+        ref={tubeMesh}
+        geometry={tubeGeo}
+        args={[undefined, undefined, oldQuarterSpots.tubes.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.8} />
+      </instancedMesh>
+      <instancedMesh
+        ref={pavilionMesh}
+        geometry={pavilionGeo}
+        args={[undefined, undefined, oldQuarterSpots.pavilions.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.78} />
       </instancedMesh>
 
       {/* Four Tam Quan heritage gates spanning the 4 avenues */}
@@ -1798,7 +1876,7 @@ export function VietnamTown({
       <OnePillarPagoda />
       <LotusPond animated={animated} />
       <RiceTerraces animated={animated} />
-      <InnerParkDecor animated={animated} />
+      <InnerParkDecor animated={animated} night={night} />
       <Cyclo animated={animated} />
       <MotorbikeConvoy animated={animated} />
       <StreetVendor animated={animated} />
