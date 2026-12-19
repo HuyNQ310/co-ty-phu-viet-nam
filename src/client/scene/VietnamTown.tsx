@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { PublicState } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
@@ -366,6 +366,15 @@ function MotorbikeConvoy({ animated }: { animated: boolean }) {
     () => ["#d94136", "#2d8fe2", "#35a46c", "#f4b740"],
     [],
   );
+  useEffect(() => {
+    const mesh = bikes.current;
+    if (!mesh) return;
+    const col = new THREE.Color();
+    for (let idx = 0; idx < colors.length; idx++) {
+      mesh.setColorAt(idx, col.set(colors[idx]));
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [colors]);
   useFrame(({ clock }) => {
     const mesh = bikes.current;
     if (!mesh || circuit.length < 2) return;
@@ -398,14 +407,7 @@ function MotorbikeConvoy({ animated }: { animated: boolean }) {
         castShadow
       >
         <boxGeometry />
-        <meshStandardMaterial color="#e06538" roughness={0.5} />
-        {colors.map((c, idx) => (
-          <primitive
-            key={c}
-            object={new THREE.Color(c)}
-            attach={`instanceColor-${idx}`}
-          />
-        ))}
+        <meshStandardMaterial roughness={0.5} />
       </instancedMesh>
       <group ref={cargo}>
         <mesh position={[-0.015, 0.035, 0]} castShadow>
