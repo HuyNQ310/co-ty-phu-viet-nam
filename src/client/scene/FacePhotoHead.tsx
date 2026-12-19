@@ -1,3 +1,4 @@
+import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
@@ -8,11 +9,15 @@ export function FacePhotoHead({
   photo: string;
   rimColor: string;
 }) {
+  const invalidate = useThree((state) => state.invalidate);
   const texture = useMemo(() => {
-    const tex = new THREE.TextureLoader().load(photo);
+    const tex = new THREE.TextureLoader().load(photo, () => {
+      tex.needsUpdate = true;
+      invalidate();
+    });
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
-  }, [photo]);
+  }, [photo, invalidate]);
 
   useEffect(() => () => texture.dispose(), [texture]);
 

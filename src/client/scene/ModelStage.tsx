@@ -38,16 +38,15 @@ export default function ModelStage({
     model.computeBoundingBox();
     const bounds = model.boundingBox;
     if (bounds && !concert) {
+      const minY = showFacePhoto ? Math.min(bounds.min.y, 0.33) : bounds.min.y;
+      const maxY = showFacePhoto ? Math.max(bounds.max.y, 0.75) : bounds.max.y;
+      const minX = showFacePhoto ? Math.min(bounds.min.x, -0.21) : bounds.min.x;
+      const maxX = showFacePhoto ? Math.max(bounds.max.x, 0.21) : bounds.max.x;
       const s =
-        0.89 /
-        Math.max(
-          bounds.max.x - bounds.min.x,
-          bounds.max.y - bounds.min.y,
-          bounds.max.z - bounds.min.z,
-        );
+        0.89 / Math.max(maxX - minX, maxY - minY, bounds.max.z - bounds.min.z);
       const off: [number, number, number] = [
-        -(bounds.min.x + bounds.max.x) / 2,
-        -(bounds.min.y + bounds.max.y) / 2,
+        -(minX + maxX) / 2,
+        -(minY + maxY) / 2,
         -(bounds.min.z + bounds.max.z) / 2,
       ];
       return { geometry: model, scale: s, offset: off };
