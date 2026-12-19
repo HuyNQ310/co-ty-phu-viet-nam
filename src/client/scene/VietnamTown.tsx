@@ -17,10 +17,10 @@ import {
   townCircuit,
 } from "./town-layout.js";
 import {
-  colonialVillaGeo,
+  chuaThapGeo,
   hoiAnHouse,
-  modernShophouseGeo,
-  oldQuarterTubeHouse,
+  nhaBaGianGeo,
+  nhaSanGeo,
   tiledRoof,
   villagePavilionGeo,
 } from "./vietnam-houses.js";
@@ -1113,10 +1113,10 @@ function InnerParkDecor({
   const modernMesh = useRef<THREE.InstancedMesh>(null);
 
   const hoiAnGeo = useMemo(() => hoiAnHouse(night), [night]);
-  const tubeGeo = useMemo(() => oldQuarterTubeHouse(night), [night]);
+  const tubeGeo = useMemo(() => nhaSanGeo(), []);
   const pavilionGeo = useMemo(() => villagePavilionGeo(night), [night]);
-  const villaGeo = useMemo(() => colonialVillaGeo(night), [night]);
-  const modernGeo = useMemo(() => modernShophouseGeo(night), [night]);
+  const villaGeo = useMemo(() => nhaBaGianGeo(night), [night]);
+  const modernGeo = useMemo(() => chuaThapGeo(night), [night]);
 
   useEffect(
     () => () => {
