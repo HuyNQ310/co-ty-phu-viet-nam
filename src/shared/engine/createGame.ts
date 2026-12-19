@@ -1904,7 +1904,13 @@ function resolver(
         } else if (property.owner === seat) {
           offerBuild(seat, tile.index);
         } else {
-          const amount = propertyRent(state, tile.index);
+          // Skill cards change the rent before any Coupon, so the choice shows the real price.
+          const amount = skillRent(
+            state,
+            seat,
+            property.owner,
+            propertyRent(state, tile.index),
+          );
           prepend({ kind: "buyout", seat, tile: tile.index });
           const cards = player.heldCards.filter(
             (card): card is RentCard => card !== "Escape",
@@ -2015,10 +2021,7 @@ function resolver(
           payment(
             task.from,
             task.to,
-            relieved(
-              task.from,
-              skillRent(state, task.from, task.to, task.amount),
-            ),
+            relieved(task.from, task.amount),
             "Rent",
             task.tile,
           );
