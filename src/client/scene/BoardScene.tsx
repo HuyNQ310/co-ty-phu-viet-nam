@@ -2702,6 +2702,48 @@ function SceneContent(props: BoardProps) {
                   reveal,
                 );
               }
+              if (event.isDouble && !context.reducedMotion) {
+                const triple = context.upcoming.some(
+                  (u) =>
+                    u.type === "SentToIsland" && u.reason === "triple-double",
+                );
+                timeline.call(
+                  () => {
+                    const ring = pulse.current;
+                    const burst = sparks.current;
+                    if (!ring || !burst) return;
+                    paintEffect(triple ? "#e8453c" : "#ff7a29", "#ffd45e");
+                    ring.position.set(0, DIE_REST_Y + 0.04, 0);
+                    ring.scale.setScalar(0.35);
+                    ring.visible = true;
+                    burst.visible = !props.lowGraphics;
+                    sparkProgress.value = 0;
+                    drawSparks(0, 0);
+                  },
+                  [],
+                  reveal,
+                );
+                timeline.to(
+                  sparkProgress,
+                  {
+                    value: 1,
+                    duration: 0.45,
+                    ease: "power2.out",
+                    onUpdate: () => {
+                      if (pulse.current)
+                        pulse.current.scale.setScalar(
+                          0.35 + sparkProgress.value * 1.4,
+                        );
+                      drawSparks(0, 0);
+                    },
+                    onComplete: () => {
+                      if (pulse.current) pulse.current.visible = false;
+                      if (sparks.current) sparks.current.visible = false;
+                    },
+                  },
+                  reveal,
+                );
+              }
               // Hold the total equally long after a gentle toss or a fast throw.
               timeline.set({}, {}, duration);
             },
@@ -2727,6 +2769,8 @@ function SceneContent(props: BoardProps) {
             if (!salary || paid) return;
             paid = true;
             salary.settle();
+            if (!context.reducedMotion && !props.lowGraphics)
+              fireworks.current?.(0);
             pending.push(
               animateCash(cashTransfer(salary.event), context),
               showGain(0, salary.event.amount, context),
@@ -2851,6 +2895,21 @@ function SceneContent(props: BoardProps) {
                     },
                     at + duration * 0.42,
                   );
+                  if (last && !context.reducedMotion) {
+                    timeline.fromTo(
+                      pawn.scale,
+                      { y: 0.82, x: 1.12, z: 1.12 },
+                      {
+                        y: 1,
+                        x: 1,
+                        z: 1,
+                        duration: 0.22,
+                        ease: "elastic.out(1, 0.45)",
+                        immediateRender: false,
+                      },
+                      at + duration * 0.82,
+                    );
+                  }
                 }
               }
             }, context);
@@ -2862,17 +2921,57 @@ function SceneContent(props: BoardProps) {
         ) {
           const pawn = pawns.current[event.seat];
           if (!pawn) return;
-          if (event.type === "PlayerBankrupt")
+          if (event.type === "PlayerBankrupt") {
+            const bx = pawn.position.x;
+            const bz = pawn.position.z;
             await play((timeline) => {
-              timeline.to(pawn.scale, {
-                y: 0,
-                x: 0.1,
-                z: 0.1,
-                duration: 0.45,
-                ease: "power2.in",
-              });
+              if (!context.reducedMotion) {
+                timeline.call(() => {
+                  const ring = pulse.current;
+                  const burst = sparks.current;
+                  if (!ring || !burst) return;
+                  paintEffect("#3b444f", "#6c7a89");
+                  ring.position.set(bx, LOT_TOP + 0.04, bz);
+                  ring.scale.setScalar(0.35);
+                  ring.visible = true;
+                  burst.visible = !props.lowGraphics;
+                  sparkProgress.value = 0;
+                  drawSparks(bx, bz);
+                });
+                timeline.to(
+                  sparkProgress,
+                  {
+                    value: 1,
+                    duration: 0.45,
+                    ease: "power2.out",
+                    onUpdate: () => {
+                      if (pulse.current)
+                        pulse.current.scale.setScalar(
+                          0.35 + sparkProgress.value * 1.4,
+                        );
+                      drawSparks(bx, bz);
+                    },
+                    onComplete: () => {
+                      if (pulse.current) pulse.current.visible = false;
+                      if (sparks.current) sparks.current.visible = false;
+                    },
+                  },
+                  0,
+                );
+              }
+              timeline.to(
+                pawn.scale,
+                {
+                  y: 0,
+                  x: 0.1,
+                  z: 0.1,
+                  duration: 0.45,
+                  ease: "power2.in",
+                },
+                0,
+              );
             }, context);
-          else if (patrol.current && boardMap === "vietnam") {
+          } else if (patrol.current && boardMap === "vietnam") {
             const car = patrol.current;
             const generation = ++trip;
             const [x, y, z] = pawnPosition(event.seat, SIDE_STEPS);
@@ -3004,6 +3103,39 @@ function SceneContent(props: BoardProps) {
             ring.visible = false;
             if (burst) burst.visible = false;
             invalidate();
+          }
+        } else if (event.type === "PropertySold") {
+          const ring = pulse.current;
+          const burst = sparks.current;
+          if (ring && burst && !context.reducedMotion) {
+            const [sx, sz] = tileCenter(event.tile);
+            await play((timeline) => {
+              timeline.call(() => {
+                paintEffect("#9aa8b2", "#d8d0c2");
+                ring.position.set(sx, LOT_TOP + 0.03, sz);
+                ring.scale.setScalar(0.35);
+                ring.visible = true;
+                burst.visible = !props.lowGraphics;
+                sparkProgress.value = 0;
+                drawSparks(sx, sz);
+              });
+              timeline.to(
+                sparkProgress,
+                {
+                  value: 1,
+                  duration: 0.4,
+                  ease: "power2.out",
+                  onUpdate: () => {
+                    ring.scale.setScalar(0.35 + sparkProgress.value * 1.1);
+                    drawSparks(sx, sz);
+                  },
+                  onComplete: () => {
+                    ring.visible = burst.visible = false;
+                  },
+                },
+                0,
+              );
+            }, context);
           }
         } else if (event.type === "PropertyDowngraded") {
           // Earthquake: the city shakes on its lot, sinks into a cloud of
@@ -3158,6 +3290,7 @@ function SceneContent(props: BoardProps) {
     cashTransform,
     cashColor,
     destinationOutlines,
+    props.lowGraphics,
   ]);
 
   useEffect(() => {

@@ -939,12 +939,20 @@ export function Downtown({
         handle={handle}
       />
       <AmbientLife animated={animated} />
-      <VietnamBoardTown animated={animated} />
+      <VietnamBoardTown animated={animated} state={state} />
     </group>
   );
 }
 
-function VietnamBoardTown({ animated }: { animated: boolean }) {
+function VietnamBoardTown({
+  animated,
+  state,
+}: {
+  animated: boolean;
+  state: PublicState | null;
+}) {
   const { boardMap } = useSettings();
-  return boardMap === "vietnam" ? <VietnamTown animated={animated} /> : null;
+  return boardMap === "vietnam" ? (
+    <VietnamTown animated={animated} state={state} />
+  ) : null;
 }

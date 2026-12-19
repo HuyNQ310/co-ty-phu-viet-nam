@@ -75,10 +75,13 @@ export default function RollButton({
     <div
       className="roll-control"
       data-charged={power === 100}
+      data-charging={power !== null && power > 0}
       style={
         {
           "--roll-scale":
             power === null ? undefined : `scale(${1 + power / 1000})`,
+          "--roll-shake":
+            power === null ? "0px" : `${((power / 100) * 2.8).toFixed(1)}px`,
         } as React.CSSProperties
       }
     >

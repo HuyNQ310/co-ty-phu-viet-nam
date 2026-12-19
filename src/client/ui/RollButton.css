@@ -8,6 +8,26 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+.roll-control[data-charging="true"] .roll-button {
+  animation: roll-charge-shake 90ms linear infinite;
+}
+@keyframes roll-charge-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: calc(var(--roll-shake, 1px) * -1) 0;
+  }
+  75% {
+    translate: var(--roll-shake, 1px) 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-control[data-charging="true"] .roll-button {
+    animation: none;
+  }
+}
 .throw-strength {
   position: absolute;
   top: calc(100% + 13px);

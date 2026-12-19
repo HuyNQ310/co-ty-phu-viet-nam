@@ -7,6 +7,7 @@
   overflow: visible;
   background: transparent;
   color: #173b45;
+  perspective: 900px;
 }
 .chance-dialog::backdrop {
   background: #173b4561;

@@ -1,7 +1,9 @@
+import { AnimatePresence, motion } from "motion/react";
 import type { CSSProperties, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbyState } from "../../shared/protocol/index.js";
+import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { PALETTE, PLAYER_COLORS } from "./board-display.js";
@@ -539,6 +541,7 @@ export function LobbySeats({
   onTransferHost: (seat: Seat) => void;
 }) {
   const { t } = useLocale();
+  const { reducedMotion } = useDirector();
   const [naming, setNaming] = useState<Seat | null>(null);
   const [localName, setLocalName] = useState("");
   const SEATS = lobby?.seats.map((s) => s.seat) ?? ([0, 1, 2, 3] as const);
@@ -715,120 +718,138 @@ export function LobbySeats({
             data-seat={seat}
             style={style}
           >
-            <PlayerAvatar seat={seat} look={player.character} />
-            {player.character !== undefined &&
-              (seat === you ||
-                (local && player.controller === you) ||
-                (leader && player.control === "bot")) && (
-                <ChooseLook
-                  seat={seat}
-                  value={player.character}
-                  disabled={disabled || pending}
-                  seats={lobby?.seats ?? []}
-                  save={onCharacter}
-                />
-              )}
-            <strong>{player.name}</strong>
-            {player.control === "bot" ? (
-              <ActionButton
-                type="button"
-                className="seat-status seat-bot-difficulty"
-                aria-label={t(
-                  `${player.name} : Bot · ${currentLevel}. Passer à ${nextLevel}`,
-                  `${player.name}: Bot · ${currentLevel}. Switch to ${nextLevel}`,
-                  `${player.name}: Máy · ${currentLevel}. Đổi sang ${nextLevel}`,
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${player.control}-${player.name}`}
+                style={{ display: "contents" }}
+                initial={
+                  reducedMotion ? false : { opacity: 0, scale: 0.88, y: 10 }
+                }
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={
+                  reducedMotion ? undefined : { opacity: 0, scale: 0.86, y: -6 }
+                }
+                transition={{ duration: 0.22 }}
+              >
+                <PlayerAvatar seat={seat} look={player.character} />
+                {player.character !== undefined &&
+                  (seat === you ||
+                    (local && player.controller === you) ||
+                    (leader && player.control === "bot")) && (
+                    <ChooseLook
+                      seat={seat}
+                      value={player.character}
+                      disabled={disabled || pending}
+                      seats={lobby?.seats ?? []}
+                      save={onCharacter}
+                    />
+                  )}
+                <strong>{player.name}</strong>
+                {player.control === "bot" ? (
+                  <ActionButton
+                    type="button"
+                    className="seat-status seat-bot-difficulty"
+                    aria-label={t(
+                      `${player.name} : Bot · ${currentLevel}. Passer à ${nextLevel}`,
+                      `${player.name}: Bot · ${currentLevel}. Switch to ${nextLevel}`,
+                      `${player.name}: Máy · ${currentLevel}. Đổi sang ${nextLevel}`,
+                    )}
+                    disabled={disabled || pending || !leader}
+                    disabledReason={
+                      !leader
+                        ? t(
+                            "Seul le chef de salle peut changer le niveau de ce bot.",
+                            "Only the room leader can change this bot's level.",
+                            "Chỉ chủ phòng được thay đổi cài đặt này.",
+                          )
+                        : pending
+                          ? t(
+                              "En attente de confirmation.",
+                              "Waiting for confirmation.",
+                              "Đang chờ xác nhận.",
+                            )
+                          : t(
+                              "Reconnectez-vous pour changer le niveau de ce bot.",
+                              "Reconnect to change this bot's level.",
+                              "Kết nối lại để đổi độ khó của máy.",
+                            )
+                    }
+                    onClick={() => onBotDifficulty(seat, nextDifficulty)}
+                  >
+                    {`Bot · ${currentLevel}`}
+                    <Icon name="arrow" size={13} />
+                  </ActionButton>
+                ) : (
+                  <span className="seat-status">
+                    {local
+                      ? player.controller === you
+                        ? t("Sur votre PC", "On your PC", "Trên máy bạn")
+                        : t(
+                            `Sur le PC de ${controllerName}`,
+                            `On ${controllerName}’s PC`,
+                            `Trên máy của ${controllerName}`,
+                          )
+                      : !player.online
+                        ? t("Connexion…", "Connecting…", "Đang kết nối…")
+                        : seat === you
+                          ? t("Vous", "You", "Bạn")
+                          : t("En ligne", "Online", "Trực tuyến")}
+                  </span>
                 )}
-                disabled={disabled || pending || !leader}
-                disabledReason={
-                  !leader
-                    ? t(
-                        "Seul le chef de salle peut changer le niveau de ce bot.",
-                        "Only the room leader can change this bot's level.",
-                        "Chỉ chủ phòng được thay đổi cài đặt này.",
-                      )
-                    : pending
-                      ? t(
-                          "En attente de confirmation.",
-                          "Waiting for confirmation.",
-                          "Đang chờ xác nhận.",
-                        )
-                      : t(
-                          "Reconnectez-vous pour changer le niveau de ce bot.",
-                          "Reconnect to change this bot's level.",
-                          "Kết nối lại để đổi độ khó của máy.",
-                        )
-                }
-                onClick={() => onBotDifficulty(seat, nextDifficulty)}
-              >
-                {`Bot · ${currentLevel}`}
-                <Icon name="arrow" size={13} />
-              </ActionButton>
-            ) : (
-              <span className="seat-status">
-                {local
-                  ? player.controller === you
-                    ? t("Sur votre PC", "On your PC", "Trên máy bạn")
-                    : t(
-                        `Sur le PC de ${controllerName}`,
-                        `On ${controllerName}’s PC`,
-                        `Trên máy của ${controllerName}`,
-                      )
-                  : !player.online
-                    ? t("Connexion…", "Connecting…", "Đang kết nối…")
-                    : seat === you
-                      ? t("Vous", "You", "Bạn")
-                      : t("En ligne", "Online", "Trực tuyến")}
-              </span>
-            )}
-            {seat === lobby?.hostSeat && (
-              <span className="host-label">
-                <Icon name="crown" size={13} />
-                {t("Chef", "Leader", "Chủ phòng")}
-              </span>
-            )}
-            {removable && (
-              <ActionButton
-                type="button"
-                className="seat-remove"
-                disabled={disabled}
-                aria-label={
-                  player.control === "bot"
-                    ? t(
-                        `Retirer le bot ${player.name}`,
-                        `Remove bot ${player.name}`,
-                        `Xóa máy ${player.name}`,
-                      )
-                    : t(
-                        `Retirer ${player.name}`,
-                        `Remove ${player.name}`,
-                        `Xóa ${player.name}`,
-                      )
-                }
-                onClick={() =>
-                  player.control === "bot"
-                    ? onRemoveBot(seat)
-                    : onRemoveLocal(seat)
-                }
-              >
-                <Icon name="close" size={15} />
-              </ActionButton>
-            )}
-            {leader && player.control === "human" && !local && seat !== you && (
-              <ActionButton
-                type="button"
-                className="seat-promote"
-                disabled={disabled}
-                aria-label={t(
-                  `Nommer ${player.name} chef de salle`,
-                  `Make ${player.name} the room leader`,
-                  `Đặt ${player.name} làm chủ phòng`,
+                {seat === lobby?.hostSeat && (
+                  <span className="host-label">
+                    <Icon name="crown" size={13} />
+                    {t("Chef", "Leader", "Chủ phòng")}
+                  </span>
                 )}
-                onClick={() => onTransferHost(seat)}
-              >
-                <Icon name="crown" size={13} />
-                {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
-              </ActionButton>
-            )}
+                {removable && (
+                  <ActionButton
+                    type="button"
+                    className="seat-remove"
+                    disabled={disabled}
+                    aria-label={
+                      player.control === "bot"
+                        ? t(
+                            `Retirer le bot ${player.name}`,
+                            `Remove bot ${player.name}`,
+                            `Xóa máy ${player.name}`,
+                          )
+                        : t(
+                            `Retirer ${player.name}`,
+                            `Remove ${player.name}`,
+                            `Xóa ${player.name}`,
+                          )
+                    }
+                    onClick={() =>
+                      player.control === "bot"
+                        ? onRemoveBot(seat)
+                        : onRemoveLocal(seat)
+                    }
+                  >
+                    <Icon name="close" size={15} />
+                  </ActionButton>
+                )}
+                {leader &&
+                  player.control === "human" &&
+                  !local &&
+                  seat !== you && (
+                    <ActionButton
+                      type="button"
+                      className="seat-promote"
+                      disabled={disabled}
+                      aria-label={t(
+                        `Nommer ${player.name} chef de salle`,
+                        `Make ${player.name} the room leader`,
+                        `Đặt ${player.name} làm chủ phòng`,
+                      )}
+                      onClick={() => onTransferHost(seat)}
+                    >
+                      <Icon name="crown" size={13} />
+                      {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
+                    </ActionButton>
+                  )}
+              </motion.div>
+            </AnimatePresence>
           </li>
         );
       })}

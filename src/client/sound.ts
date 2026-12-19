@@ -524,3 +524,24 @@ export function cheerCue(kind: Cheer, intensity = 1) {
     tone.stop(end + 0.01);
   });
 }
+
+/** Speaks a short regional Vietnamese greeting when landing on a Vietnam city. */
+export function speakGreeting(text: string) {
+  const level = sfxLevel();
+  if (
+    level <= 0 ||
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window)
+  )
+    return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "vi-VN";
+    utterance.volume = Math.min(1, Math.max(0, level));
+    utterance.rate = 1.05;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    /* Speech synthesis is optional. */
+  }
+}

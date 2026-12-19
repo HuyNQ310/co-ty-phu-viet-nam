@@ -9,12 +9,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { ECONOMY, getBoard } from "../shared/board/index.js";
+import { ECONOMY, getBoard, getTile } from "../shared/board/index.js";
 import type {
   GameConfig,
   GameEvent,
   PlayerState,
   PublicState,
+  Seat,
   WinKind,
 } from "../shared/engine/index.js";
 import {
@@ -53,7 +54,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "./settings/store.js";
-import { unlockSound } from "./sound.js";
+import { speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
@@ -148,6 +149,285 @@ function Logo({ small = false }: { small?: boolean }) {
     </span>
   );
 }
+const TROLL_SKILL_META: Record<
+  number,
+  { icon: string; name: readonly [string, string, string] }
+> = {
+  0: {
+    icon: "🧂",
+    name: ["Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"],
+  },
+  1: {
+    icon: "💌",
+    name: ["Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"],
+  },
+  2: { icon: "🎟️", name: ["Faux jackpot", "Fake Jackpot", "Trúng số (giả)"] },
+  3: { icon: "📦", name: ["Colis COD piégé", "COD Prank", "Shipper bom hàng"] },
+  4: { icon: "🪔", name: ["Offrande", "Ghost Offering", "Cúng cô hồn"] },
+  5: { icon: "🛵", name: ["Course égarée", "Lost Grab Ride", "Grab đi lạc"] },
+  6: {
+    icon: "🩴",
+    name: ["Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"],
+  },
+  7: { icon: "🎤", name: ["Karaoké", "Karaoke", "Karaoke xóm"] },
+  8: { icon: "🏷️", name: ["Contrefaçon", "Fake Goods", "Hàng giả"] },
+  9: { icon: "🍚", name: ["À table !", "Dinner Call", "Mẹ gọi về ăn cơm"] },
+  10: { icon: "✨", name: ["Vol de talent", "Copy Vibe", "Xin vía"] },
+  11: { icon: "🪙", name: ["Faux pauvre", "Play Poor", "Giả nghèo"] },
+};
+
+function SkillMoment() {
+  const { reducedMotion } = useDirector();
+  const [moment, setMoment] = useState<{
+    id: number;
+    actorName: string;
+    actorColor: string;
+    victimName?: string;
+    victimColor?: string;
+    icon: string;
+    cardName: string;
+    fromRect?: { x: number; y: number };
+    toRect?: { x: number; y: number };
+  } | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    let timer = 0;
+    const seatCenter = (s: Seat) => {
+      const el = document.querySelector(`.player-card[data-seat="${s}"]`);
+      if (!el) return undefined;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const unregister = director.registerPresenter({
+      async animate(event, context) {
+        if (event.type !== "SkillUsed" || event.readyRound === undefined)
+          return;
+        const meta = TROLL_SKILL_META[event.skill];
+        if (!meta) return;
+        const actor = context.next.players.find((p) => p.seat === event.seat);
+        let victimSeat: Seat | undefined;
+        for (const u of context.upcoming) {
+          if (
+            u.type === "MoneyTransferred" &&
+            u.from !== null &&
+            u.from !== event.seat
+          ) {
+            victimSeat = u.from;
+            break;
+          }
+          if (u.type === "PlayerDebuffed" && u.seat !== event.seat) {
+            victimSeat = u.seat;
+            break;
+          }
+          if (u.type === "PositionsSwapped") {
+            victimSeat = u.a === event.seat ? u.b : u.a;
+            break;
+          }
+          if (u.type === "TileSilenced") {
+            const owner = context.next.properties.find(
+              (p) => p.tile === u.tile,
+            )?.owner;
+            if (owner !== null && owner !== undefined && owner !== event.seat) {
+              victimSeat = owner;
+              break;
+            }
+          }
+        }
+        const victim =
+          victimSeat === undefined
+            ? undefined
+            : context.next.players.find((p) => p.seat === victimSeat);
+        seq.current += 1;
+        setMoment({
+          id: seq.current,
+          actorName: actor?.name ?? "",
+          actorColor: PLAYER_COLORS[event.seat],
+          victimName: victim?.name,
+          victimColor:
+            victimSeat === undefined ? undefined : PLAYER_COLORS[victimSeat],
+          icon: meta.icon,
+          cardName: t(meta.name[0], meta.name[1], meta.name[2]),
+          fromRect: seatCenter(event.seat),
+          toRect: victimSeat === undefined ? undefined : seatCenter(victimSeat),
+        });
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setMoment(null), 1500);
+      },
+      snap() {
+        window.clearTimeout(timer);
+        setMoment(null);
+      },
+      cancel() {
+        window.clearTimeout(timer);
+        setMoment(null);
+      },
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unregister();
+    };
+  }, []);
+  if (!moment) return null;
+  return (
+    <div className="skill-moment-layer" aria-live="polite">
+      <motion.div
+        key={moment.id}
+        className="skill-moment-banner"
+        initial={reducedMotion ? false : { opacity: 0, y: -16, scale: 0.92 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 360, damping: 26 }}
+      >
+        <span className="skill-moment-icon" aria-hidden="true">
+          {moment.icon}
+        </span>
+        <strong style={{ color: moment.actorColor }}>{moment.actorName}</strong>
+        <span aria-hidden="true">-&gt;</span>
+        <span className="skill-moment-title">{moment.cardName}</span>
+        {moment.victimName && (
+          <>
+            <span aria-hidden="true">-&gt;</span>
+            <strong style={{ color: moment.victimColor }}>
+              {moment.victimName}
+            </strong>
+          </>
+        )}
+      </motion.div>
+      {!reducedMotion && moment.fromRect && moment.toRect && (
+        <motion.span
+          key={`fly-${moment.id}`}
+          className="skill-fly-object"
+          aria-hidden="true"
+          initial={{
+            x: moment.fromRect.x,
+            y: moment.fromRect.y,
+            scale: 0.7,
+            opacity: 1,
+          }}
+          animate={{
+            x: moment.toRect.x,
+            y: moment.toRect.y,
+            scale: [0.8, 1.45, 0.9],
+            opacity: [1, 1, 0],
+          }}
+          transition={{ duration: 0.95, ease: "easeInOut" }}
+        >
+          {moment.icon}
+        </motion.span>
+      )}
+    </div>
+  );
+}
+
+function RegionalGreeting() {
+  const { reducedMotion } = useDirector();
+  const [greeting, setGreeting] = useState<{ id: number; text: string } | null>(
+    null,
+  );
+  const seq = useRef(0);
+  useEffect(() => {
+    let timer = 0;
+    const unregister = director.registerPresenter({
+      async animate(event, context) {
+        if (event.type !== "PlayerMoved" || !isVietnamBoard()) return;
+        const board = getBoard(context.next.config);
+        const tile = getTile(event.position, context.next.config);
+        if (!tile || tile.kind !== "city") return;
+        const name = tileName(tile.index, context.next.config);
+        const third = board.length / 3;
+        const text =
+          tile.index < third
+            ? `${name} xin chào bạn!`
+            : tile.index < third * 2
+              ? `Thương mời bạn ghé ${name}!`
+              : `Bà con ${name} mến chào bạn!`;
+        seq.current += 1;
+        setGreeting({ id: seq.current, text });
+        if (!context.reducedMotion) speakGreeting(text);
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setGreeting(null), 1700);
+      },
+      snap() {
+        window.clearTimeout(timer);
+        setGreeting(null);
+      },
+      cancel() {
+        window.clearTimeout(timer);
+        setGreeting(null);
+      },
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unregister();
+    };
+  }, []);
+  if (!greeting) return null;
+  return (
+    <motion.div
+      key={greeting.id}
+      className="regional-greeting"
+      initial={reducedMotion ? false : { opacity: 0, y: 10, scale: 0.94 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.22 }}
+      aria-live="polite"
+    >
+      <span aria-hidden="true">🗣️</span>
+      <span>{greeting.text}</span>
+    </motion.div>
+  );
+}
+
+function BoardAlertFlash() {
+  const { reducedMotion } = useDirector();
+  const [flash, setFlash] = useState<{
+    id: number;
+    kind: "big-rent" | "siren" | "bankrupt";
+  } | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    let timer = 0;
+    const unregister = director.registerPresenter({
+      async animate(event, context) {
+        if (context.reducedMotion) return;
+        let kind: "big-rent" | "siren" | "bankrupt" | null = null;
+        if (event.type === "RentPaid" && event.amount >= 250_000)
+          kind = "big-rent";
+        else if (
+          event.type === "SentToIsland" &&
+          event.reason === "triple-double"
+        )
+          kind = "siren";
+        else if (event.type === "PlayerBankrupt") kind = "bankrupt";
+        if (!kind) return;
+        seq.current += 1;
+        setFlash({ id: seq.current, kind });
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setFlash(null), 950);
+      },
+      snap() {
+        window.clearTimeout(timer);
+        setFlash(null);
+      },
+      cancel() {
+        window.clearTimeout(timer);
+        setFlash(null);
+      },
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unregister();
+    };
+  }, []);
+  if (!flash || reducedMotion) return null;
+  return (
+    <div
+      key={flash.id}
+      className="board-alert-flash"
+      data-kind={flash.kind}
+      aria-hidden="true"
+    />
+  );
+}
+
 function formatDelta(amount: number): string {
   const abs = Math.abs(amount);
   const sign = amount > 0 ? "+" : "-";
@@ -309,6 +589,30 @@ function MatchResults({
           )}
         </span>
       </div>
+      <ol className="results-podium" aria-hidden="true">
+        {[1, 0, 2].map((pos) => {
+          const entry = result.standings[pos];
+          if (!entry) return null;
+          const p = players.find((item) => item.seat === entry.seat);
+          const isFirst = pos === 0;
+          return (
+            <li
+              key={entry.seat}
+              className="podium-step"
+              data-place={pos + 1}
+              style={
+                {
+                  "--player-color": PLAYER_COLORS[entry.seat],
+                } as CSSProperties
+              }
+            >
+              <span className="podium-emote">{isFirst ? "🏆" : "😢"}</span>
+              <span className="podium-name">{p?.name}</span>
+              <span className="podium-block">{pos + 1}</span>
+            </li>
+          );
+        })}
+      </ol>
       <ol className="standings">
         {result.standings.map((standing, index) => (
           <li
@@ -1748,6 +2052,9 @@ function MatchView({
             />
           </Suspense>
         </SceneBoundary>
+        <BoardAlertFlash />
+        <SkillMoment />
+        <RegionalGreeting />
       </div>
 
       {game.status === "active" && (
@@ -2065,31 +2372,53 @@ function MatchView({
                   (player.rollPenalty ?? 0) > 0 ||
                   player.buySurcharge ||
                   player.freeNextRent ||
-                  player.chosenRoll) && (
+                  player.chosenRoll ||
+                  player.skillArmed ||
+                  game.properties.some(
+                    (prop) =>
+                      prop.owner === player.seat &&
+                      prop.silencedUntilRound !== undefined &&
+                      game.round < prop.silencedUntilRound,
+                  )) && (
                   <div className="player-statuses">
                     {player.skipNextTurn && (
                       <span className="player-status-pill" data-tone="bad">
-                        {t("Tour sauté", "Skip turn", "Mất 1 lượt")}
+                        🍚 {t("Tour sauté", "Skip turn", "Mất 1 lượt")}
                       </span>
                     )}
                     {(player.rollPenalty ?? 0) > 0 && (
                       <span className="player-status-pill" data-tone="bad">
-                        -{player.rollPenalty} {t("pas", "steps", "bước")}
+                        🛵 -{player.rollPenalty} {t("pas", "steps", "bước")}
                       </span>
                     )}
                     {player.buySurcharge && (
                       <span className="player-status-pill" data-tone="bad">
-                        +25% {t("achat", "buy", "mua/xây")}
+                        🏷️ +25% {t("achat", "buy", "mua/xây")}
+                      </span>
+                    )}
+                    {game.properties.some(
+                      (prop) =>
+                        prop.owner === player.seat &&
+                        prop.silencedUntilRound !== undefined &&
+                        game.round < prop.silencedUntilRound,
+                    ) && (
+                      <span className="player-status-pill" data-tone="bad">
+                        🎤 {t("Silencié", "Silenced", "Khóa thuê")}
+                      </span>
+                    )}
+                    {player.skillArmed && (
+                      <span className="player-status-pill" data-tone="good">
+                        🛡️ {t("Bouclier", "Shield", "Khiên")}
                       </span>
                     )}
                     {player.freeNextRent && (
                       <span className="player-status-pill" data-tone="good">
-                        {t("Loyer gratuit", "Free rent", "Miễn thuê")}
+                        🍽️ {t("Loyer gratuit", "Free rent", "Miễn thuê")}
                       </span>
                     )}
                     {player.chosenRoll && (
                       <span className="player-status-pill" data-tone="good">
-                        {t("Dés 2-12", "Pick 2-12", "Chọn 2-12")}
+                        🔮 {t("Dés 2-12", "Pick 2-12", "Chọn 2-12")}
                       </span>
                     )}
                   </div>
