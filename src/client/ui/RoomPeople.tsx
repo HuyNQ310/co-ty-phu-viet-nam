@@ -6,12 +6,6 @@ import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
-import {
-  characterNames,
-  decodeLook,
-  VN_FIRST,
-  withKind,
-} from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
@@ -52,7 +46,19 @@ function ChooseLook({
     t("Olive", "Olive", "Xanh ô liu"),
     t("Brique", "Brick", "Đỏ gạch"),
   ];
-  const names = characterNames(t);
+  const names = [
+    t("Voyageur", "Traveller", "Du khách"),
+    t("Chat", "Cat", "Mèo"),
+    t("Lapin", "Rabbit", "Thỏ"),
+    t("Ours", "Bear", "Gấu"),
+    t("Dragon", "Dino", "Khủng long"),
+    t("Robot", "Cyber Bot", "Người máy"),
+    t("Héros", "Boy", "Nam"),
+    t("Idole", "Girl", "Nữ"),
+    t("Gojo", "Gojo", "Gojo"),
+    t("Muichiro", "Muichiro", "Muichiro"),
+    t("Frieren", "Frieren", "Frieren"),
+  ];
   const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
   const [skill, setSkill] = useState(selected);
   const [cards, setCards] = useState(false);
@@ -165,7 +171,7 @@ function ChooseLook({
           ref.current?.showModal();
         }}
       >
-        {names[decodeLook(value).kind]} · {t("Couleur", "Color", "Màu")} ✎
+        {names[value % 11]} · {t("Couleur", "Color", "Màu")} ✎
       </button>
       <dialog
         className="look-dialog"
@@ -245,23 +251,22 @@ function ChooseLook({
                 <button
                   type="button"
                   key={name}
-                  aria-pressed={decodeLook(draft).kind === i}
-                  onClick={() => setDraft(withKind(draft, i))}
+                  aria-pressed={draft % 11 === i}
+                  onClick={() => setDraft(draft - (draft % 11) + i)}
                 >
                   {name}
                 </button>
               ))}
             </div>
             <label>
-              {t("Chapeau", "Hat", "Mũ")}{" "}
+              {t("Chapeau", "Headwear", "Phụ kiện")}{" "}
               <select
-                value={decodeLook(draft).hat}
-                disabled={draft >= VN_FIRST}
+                value={Math.floor(draft / 11) % 6}
                 onChange={(e) =>
                   setDraft(
                     draft +
-                      (Number(e.target.value) - (Math.floor(draft / 4) % 4)) *
-                        4,
+                      (Number(e.target.value) - (Math.floor(draft / 11) % 6)) *
+                        11,
                   )
                 }
               >
@@ -270,6 +275,92 @@ function ChooseLook({
                   "Nón lá",
                   t("Couronne", "Crown", "Vương miện"),
                   t("Bonnet", "Beanie", "Mũ len"),
+                  t("Bandeau", "Bandana", "Băng đô"),
+                  t("Aviateur", "Aviator", "Kính ngầu"),
+                ].map((v, i) => (
+                  <option key={v} value={i}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Coiffure", "Hairstyle", "Kiểu tóc")}{" "}
+              <select
+                value={Math.floor(draft / 10692) % 7}
+                onChange={(e) =>
+                  setDraft(
+                    draft +
+                      (Number(e.target.value) -
+                        (Math.floor(draft / 10692) % 7)) *
+                        10692,
+                  )
+                }
+              >
+                {[
+                  t("Défaut", "Default", "Mặc định"),
+                  t("Court", "Short", "Tóc ngắn"),
+                  t("Blanc hérissé", "White Spikes", "Tóc Gojo"),
+                  t("Flamme", "Orange Spikes", "Tóc gai cam"),
+                  t("Couettes", "Twin-tails", "Tóc 2 chùm"),
+                  t("Brume", "Mist Long", "Tóc Muichiro"),
+                  t("Frieren", "Frieren Twin-tails", "Tóc Frieren"),
+                ].map((v, i) => (
+                  <option key={v} value={i}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Tenue", "Outfit", "Trang phục")}{" "}
+              <select
+                value={Math.floor(draft / 198) % 9}
+                onChange={(e) =>
+                  setDraft(
+                    draft +
+                      (Number(e.target.value) - (Math.floor(draft / 198) % 9)) *
+                        198,
+                  )
+                }
+              >
+                {[
+                  t("Classique", "Classic", "Mặc định"),
+                  t("Blouson", "Jacket", "Áo khoác"),
+                  t("Marin", "Sailor", "Thủy thủ"),
+                  t("Costume", "Tycoon Suit", "Vest Tỷ Phú"),
+                  t("Áo dài", "Áo dài", "Áo dài"),
+                  t("Armure", "Cyber Armor", "Giáp công nghệ"),
+                  t("Jujutsu", "Jujutsu", "Chú Thuật"),
+                  t("Pourfendeur", "Slayer", "Diệt Quỷ"),
+                  t("Mage", "Mage", "Pháp Sư"),
+                ].map((v, i) => (
+                  <option key={v} value={i}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("Teint", "Skin tone", "Màu da")}{" "}
+              <select
+                value={Math.floor(draft / 1782) % 6}
+                onChange={(e) =>
+                  setDraft(
+                    draft +
+                      (Number(e.target.value) -
+                        (Math.floor(draft / 1782) % 6)) *
+                        1782,
+                  )
+                }
+              >
+                {[
+                  t("Défaut", "Default", "Mặc định"),
+                  t("Clair", "Porcelain", "Trắng sứ"),
+                  t("Pêche", "Peach", "Tự nhiên"),
+                  t("Miel", "Honey", "Mật ong"),
+                  t("Caramel", "Warm Tan", "Nâu ấm"),
+                  t("Jade", "Mint", "Ngọc bích"),
                 ].map((v, i) => (
                   <option key={v} value={i}>
                     {v}
@@ -280,10 +371,13 @@ function ChooseLook({
             <label>
               {t("Expression", "Expression", "Biểu cảm")}{" "}
               <select
-                value={decodeLook(draft).mood}
-                disabled={draft >= VN_FIRST}
+                value={Math.floor(draft / 66) % 3}
                 onChange={(e) =>
-                  setDraft((draft % 16) + Number(e.target.value) * 16)
+                  setDraft(
+                    draft +
+                      (Number(e.target.value) - (Math.floor(draft / 66) % 3)) *
+                        66,
+                  )
                 }
               >
                 {[

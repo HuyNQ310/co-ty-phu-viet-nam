@@ -256,8 +256,8 @@ const lobby = z.object({
         botDifficulty: botDifficulty.optional(),
         online: z.boolean(),
         color: integer.min(0).max(11).optional(),
-        skill: integer.min(0).max(3).optional(),
-        character: integer.min(0).max(55).optional(),
+        skill: integer.min(0).max(11).optional(),
+        character: integer.min(0).max(74843).optional(),
         controller: seat.nullable().default(null),
       }),
     )

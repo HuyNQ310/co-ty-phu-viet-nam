@@ -1,13 +1,16 @@
 import { expect, it } from "vitest";
 import { mascot } from "./mascot.js";
 
-it("keeps all 48 wardrobe combinations finite and on their bases", () => {
-  for (let n = 0; n < 48; n++) {
+it("keeps all 1782 wardrobe combinations, 6 skin tones, and 7 hairstyles finite and on their bases", () => {
+  for (let n = 0; n < 1782; n++) {
     const g = mascot(
-      n % 4,
-      Math.floor(n / 4) % 4,
-      Math.floor(n / 16),
+      n % 11,
+      Math.floor(n / 11) % 6,
+      Math.floor(n / 66) % 3,
       "#1264ce",
+      Math.floor(n / 198) % 9,
+      n % 6,
+      n % 7,
     );
     g.computeBoundingBox();
     expect(g.boundingBox?.max.y).toBeLessThan(0.95);
@@ -17,14 +20,4 @@ it("keeps all 48 wardrobe combinations finite and on their bases", () => {
     );
     g.dispose();
   }
-});
-
-it("builds all eight Vietnamese characters within the same bounds", () => {
-  for (let kind = 4; kind < 12; kind++) {
-    const g = mascot(kind, 0, 0, "#1264ce");
-    g.computeBoundingBox();
-    expect(g.boundingBox?.max.y).toBeLessThan(0.95);
-    expect(g.boundingBox?.min.y).toBeCloseTo(-0.028);
-    g.dispose();
-  }
-});
+}, 15_000);

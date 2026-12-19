@@ -41,10 +41,10 @@ describe("Escape card intents", () => {
 describe("Character looks and skill cards in the lobby", () => {
   const lobby = (op: Record<string, unknown>) =>
     ClientMessageSchema.safeParse({ type: "lobby", id: "a1", op }).success;
-  it("accepts the four mascots' wardrobe and the eight Vietnamese characters", () => {
-    for (const value of [0, 47, 48, 55])
+  it("accepts every wardrobe look and nothing above it", () => {
+    for (const value of [0, 47, 74843])
       expect(lobby({ type: "character", seat: 0, value })).toBe(true);
-    expect(lobby({ type: "character", seat: 0, value: 56 })).toBe(false);
+    expect(lobby({ type: "character", seat: 0, value: 74844 })).toBe(false);
   });
   it("accepts skill cards 0 to 11 only", () => {
     expect(lobby({ type: "character", seat: 0, value: 0, skill: 11 })).toBe(
