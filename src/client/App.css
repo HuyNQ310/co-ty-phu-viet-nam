@@ -2956,6 +2956,9 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   }
   .spinner,
   .player-card.active,
+  .player-card:has(.cash-delta[data-sign="minus"]),
+  .cash-delta,
+  .player-status-pill,
   .game-shell .decision-panel .skill-button,
   .game-shell
     .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
@@ -2977,6 +2980,10 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   transition: none;
 }
 .game-shell[data-reduced-motion="true"] .player-card.active,
+.game-shell[data-reduced-motion="true"]
+  .player-card:has(.cash-delta[data-sign="minus"]),
+.game-shell[data-reduced-motion="true"] .cash-delta,
+.game-shell[data-reduced-motion="true"] .player-status-pill,
 .game-shell[data-reduced-motion="true"] .decision-panel .skill-button,
 .game-shell[data-reduced-motion="true"]
   .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
@@ -3889,5 +3896,110 @@ dialog .world-notice {
   .match-connection,
   .match-network {
     display: none;
+  }
+}
+
+.money-counter {
+  position: relative;
+  display: inline-block;
+}
+.cash-delta {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 8px rgba(10, 26, 38, 0.25);
+  animation: cash-float-up 1.3s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+}
+.cash-delta[data-sign="plus"] {
+  background: #249e66;
+  color: #fffef8;
+}
+.cash-delta[data-sign="minus"] {
+  background: #d94136;
+  color: #fffef8;
+}
+@keyframes cash-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -34px) scale(0.95);
+  }
+}
+.player-card:has(.cash-delta[data-sign="minus"]) {
+  animation: card-hit-shake 420ms ease-in-out;
+}
+@keyframes card-hit-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px) rotate(-1deg);
+  }
+  45% {
+    transform: translateX(5px) rotate(1deg);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  85% {
+    transform: translateX(2px);
+  }
+}
+.player-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 6px var(--hud-inset);
+}
+.player-card[data-seat="2"] .player-statuses,
+.player-card[data-seat="3"] .player-statuses {
+  padding: 0 var(--hud-inset) 6px 10px;
+  justify-content: flex-end;
+}
+.player-status-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  animation: cash-status-pop 240ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+.player-status-pill[data-tone="bad"] {
+  background: #fde4e1;
+  color: #a9281d;
+  border: 1px solid #f4b2aa;
+}
+.player-status-pill[data-tone="good"] {
+  background: #e1f7ea;
+  color: #166a42;
+  border: 1px solid #9ad9b6;
+}
+@keyframes cash-status-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }

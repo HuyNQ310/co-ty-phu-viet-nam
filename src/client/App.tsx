@@ -148,11 +148,31 @@ function Logo({ small = false }: { small?: boolean }) {
     </span>
   );
 }
+function formatDelta(amount: number): string {
+  const abs = Math.abs(amount);
+  const sign = amount > 0 ? "+" : "-";
+  if (abs >= 1_000_000) {
+    const m = (abs / 1_000_000).toFixed(2).replace(/\.?0+$/, "");
+    return `${sign}${m}M`;
+  }
+  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}k`;
+  return `${sign}${abs}`;
+}
+
 function MoneyCounter({ value }: { value: number }) {
   const [display, setDisplay] = useState(value);
+  const [delta, setDelta] = useState<{ id: number; amount: number } | null>(
+    null,
+  );
   const previous = useRef(value);
+  const seq = useRef(0);
   const { reducedMotion } = useDirector();
   useEffect(() => {
+    const diff = value - previous.current;
+    if (diff !== 0 && !reducedMotion) {
+      seq.current += 1;
+      setDelta({ id: seq.current, amount: diff });
+    }
     if (reducedMotion) {
       setDisplay(value);
       previous.current = value;
@@ -166,7 +186,26 @@ function MoneyCounter({ value }: { value: number }) {
     previous.current = value;
     return () => controls.stop();
   }, [value, reducedMotion]);
-  return <>{fullMoney(display)}</>;
+  useEffect(() => {
+    if (!delta) return;
+    const timer = window.setTimeout(() => setDelta(null), 1350);
+    return () => window.clearTimeout(timer);
+  }, [delta]);
+  return (
+    <span className="money-counter">
+      {fullMoney(display)}
+      {delta && (
+        <span
+          key={delta.id}
+          className="cash-delta"
+          data-sign={delta.amount > 0 ? "plus" : "minus"}
+          aria-hidden="true"
+        >
+          {formatDelta(delta.amount)}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function victoryReason(kind: WinKind) {
@@ -2022,6 +2061,39 @@ function MatchView({
                   </span>
                   <MoneyCounter value={player.cash} />
                 </div>
+                {(player.skipNextTurn ||
+                  (player.rollPenalty ?? 0) > 0 ||
+                  player.buySurcharge ||
+                  player.freeNextRent ||
+                  player.chosenRoll) && (
+                  <div className="player-statuses">
+                    {player.skipNextTurn && (
+                      <span className="player-status-pill" data-tone="bad">
+                        {t("Tour sauté", "Skip turn", "Mất 1 lượt")}
+                      </span>
+                    )}
+                    {(player.rollPenalty ?? 0) > 0 && (
+                      <span className="player-status-pill" data-tone="bad">
+                        -{player.rollPenalty} {t("pas", "steps", "bước")}
+                      </span>
+                    )}
+                    {player.buySurcharge && (
+                      <span className="player-status-pill" data-tone="bad">
+                        +25% {t("achat", "buy", "mua/xây")}
+                      </span>
+                    )}
+                    {player.freeNextRent && (
+                      <span className="player-status-pill" data-tone="good">
+                        {t("Loyer gratuit", "Free rent", "Miễn thuê")}
+                      </span>
+                    )}
+                    {player.chosenRoll && (
+                      <span className="player-status-pill" data-tone="good">
+                        {t("Dés 2-12", "Pick 2-12", "Chọn 2-12")}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
               {player.heldCards.length > 0 && (
                 <span
