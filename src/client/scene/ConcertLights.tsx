@@ -8,7 +8,6 @@ import {
   tilePoint,
 } from "./board-layout.js";
 import { canvasTexture } from "./board-textures.js";
-
 import { litFacades } from "./night.js";
 import { siteGeometry } from "./vietnam-sites.js";
 
@@ -217,14 +216,12 @@ export function ConcertHost({
   animated: boolean;
 }) {
   const [x, z] = tilePoint(tile, 0, buildingBandZ(tile));
-  const stage = useMemo(() => siteGeometry("ConcertHost"), []);
   const tag = useMemo(() => marquee(multiplier), [multiplier]);
   const leftBeam = useRef<THREE.Mesh>(null);
   const rightBeam = useRef<THREE.Mesh>(null);
   const crowd = useRef<THREE.InstancedMesh>(null);
   const sticks = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  useEffect(() => () => stage.dispose(), [stage]);
   useEffect(() => () => tag.dispose(), [tag]);
   useEffect(() => {
     const cMesh = crowd.current;
@@ -274,57 +271,51 @@ export function ConcertHost({
   });
   return (
     <group position={[x, LOT_TOP, z]} rotation={[0, faceRotation(tile), 0]}>
-      {/* Neon festival stage plinth */}
-      <mesh position={[0, 0.01, 0.03]} receiveShadow>
-        <boxGeometry args={[0.92, 0.02, 0.5]} />
-        <meshStandardMaterial color="#23123f" roughness={0.75} />
-      </mesh>
-      <mesh position={[0, 0.021, 0.276]}>
-        <boxGeometry args={[0.92, 0.008, 0.012]} />
+      {/* Hollow neon perimeter rails framing the city building without covering it */}
+      <mesh position={[0, 0.006, 0.26]}>
+        <boxGeometry args={[0.92, 0.008, 0.014]} />
         <meshBasicMaterial color="#44f5ff" toneMapped={false} />
       </mesh>
+      <mesh position={[0, 0.006, -0.22]}>
+        <boxGeometry args={[0.92, 0.008, 0.014]} />
+        <meshBasicMaterial color="#ff439b" toneMapped={false} />
+      </mesh>
       {[-0.454, 0.454].map((ex) => (
-        <mesh key={ex} position={[ex, 0.021, 0.03]}>
-          <boxGeometry args={[0.012, 0.008, 0.5]} />
+        <mesh key={ex} position={[ex, 0.006, 0.02]}>
+          <boxGeometry args={[0.014, 0.008, 0.48]} />
           <meshBasicMaterial color="#ff439b" toneMapped={false} />
         </mesh>
       ))}
-      <mesh
-        geometry={stage}
-        position={[0, 0.018, 0]}
-        scale={[1, 0.955, 0.92]}
-        castShadow
-      >
-        <meshStandardMaterial
-          vertexColors
-          roughness={0.65}
-          onBeforeCompile={litFacades}
-          emissive="#49143f"
-          emissiveIntensity={0.24}
-        />
-      </mesh>
-      <group position={[0, 0.018, 0]}>
-        <StageShow animated={animated} singer />
+      {/* Backlit neon arch behind the city's own houses/hotel */}
+      <group position={[0, 0.02, -0.2]}>
+        <mesh position={[0, 0.16, 0]} castShadow>
+          <torusGeometry args={[0.38, 0.018, 8, 24, Math.PI]} />
+          <meshBasicMaterial color="#ff439b" toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0.16, 0.01]}>
+          <torusGeometry args={[0.34, 0.012, 6, 24, Math.PI]} />
+          <meshBasicMaterial color="#44f5ff" toneMapped={false} />
+        </mesh>
       </group>
-      {/* Twin compact speaker and laser towers */}
-      {[-0.41, 0.41].map((sx) => (
-        <group key={sx} position={[sx, 0.02, 0.06]}>
-          <mesh position={[0, 0.11, 0]} castShadow>
-            <boxGeometry args={[0.075, 0.22, 0.075]} />
+      {/* Twin flanking speaker and laser towers clear of the houses */}
+      {[-0.42, 0.42].map((sx) => (
+        <group key={sx} position={[sx, 0.01, -0.02]}>
+          <mesh position={[0, 0.12, 0]} castShadow>
+            <boxGeometry args={[0.072, 0.24, 0.072]} />
             <meshStandardMaterial color="#1f1638" roughness={0.65} />
           </mesh>
-          <mesh position={[0, 0.17, 0.04]}>
-            <boxGeometry args={[0.06, 0.012, 0.006]} />
+          <mesh position={[0, 0.19, 0.038]}>
+            <boxGeometry args={[0.056, 0.014, 0.006]} />
             <meshBasicMaterial color="#44f5ff" toneMapped={false} />
           </mesh>
-          <mesh position={[0, 0.23, 0]}>
-            <sphereGeometry args={[0.016, 8, 6]} />
+          <mesh position={[0, 0.25, 0]}>
+            <sphereGeometry args={[0.018, 8, 6]} />
             <meshBasicMaterial color="#ffca38" toneMapped={false} />
           </mesh>
         </group>
       ))}
-      <mesh ref={leftBeam} position={[-0.41, 0.24, 0.06]}>
-        <coneGeometry args={[0.075, 0.34, 8, 1, true]} />
+      <mesh ref={leftBeam} position={[-0.42, 0.26, -0.02]}>
+        <coneGeometry args={[0.075, 0.36, 8, 1, true]} />
         <meshBasicMaterial
           color="#44f5ff"
           transparent
@@ -333,8 +324,8 @@ export function ConcertHost({
           side={THREE.DoubleSide}
         />
       </mesh>
-      <mesh ref={rightBeam} position={[0.41, 0.24, 0.06]}>
-        <coneGeometry args={[0.075, 0.34, 8, 1, true]} />
+      <mesh ref={rightBeam} position={[0.42, 0.26, -0.02]}>
+        <coneGeometry args={[0.075, 0.36, 8, 1, true]} />
         <meshBasicMaterial
           color="#ff439b"
           transparent
@@ -348,20 +339,20 @@ export function ConcertHost({
         ref={crowd}
         args={[undefined, undefined, HOST_CROWD_COUNT]}
       >
-        <capsuleGeometry args={[0.012, 0.018, 4, 6]} />
+        <capsuleGeometry args={[0.011, 0.016, 4, 6]} />
         <meshStandardMaterial roughness={0.7} />
       </instancedMesh>
       <instancedMesh
         ref={sticks}
         args={[undefined, undefined, HOST_CROWD_COUNT]}
       >
-        <cylinderGeometry args={[0.003, 0.003, 0.028, 5]} />
+        <cylinderGeometry args={[0.003, 0.003, 0.026, 5]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
-      <group position={[0, 0.37, -0.083]} scale={0.91}>
+      <group position={[0, 0.38, -0.18]} scale={0.88}>
         <ConcertLights compact animated={animated} />
       </group>
-      <sprite position={[0, 0.51, 0.08]} scale={[0.31, 0.145, 1]}>
+      <sprite position={[0, 0.56, -0.12]} scale={[0.31, 0.145, 1]}>
         <spriteMaterial
           map={tag}
           depthTest={false}
