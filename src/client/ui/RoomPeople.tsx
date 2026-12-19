@@ -92,6 +92,38 @@ function ChooseLook({
         "30.000 + 4.000 mỗi thành phố có nhà",
       ),
     ],
+    [
+      t("Vendeuse de riz gluant", "Sticky-rice seller", "Bà bán xôi"),
+      t(
+        "7 % de votre cash au passage (max 70 k) : tout petit sou compte",
+        "7% of your cash on Start (max 70 k): small change adds up",
+        "7% tiền mặt khi qua Xuất phát (tối đa 70.000): tiền lẻ gom lại cũng thành vốn",
+      ),
+    ],
+    [
+      t("Prêteuse", "Loan shark", "Cô chủ nợ"),
+      t(
+        "40 k au passage ; +8 % de loyer reçu, mais +8 % de loyer payé",
+        "40 k on Start; +8% rent collected, but +8% rent you pay",
+        "40.000 khi qua Xuất phát; thu thêm 8% tiền thuê, nhưng trả thêm 8% khi bạn đi thuê",
+      ),
+    ],
+    [
+      t("Dandy dépensier", "Big spender", "Cậu ấm xài sang"),
+      t(
+        "55 k au passage, mais +5 % de loyer payé",
+        "55 k on Start, but +5% rent you pay",
+        "55.000 khi qua Xuất phát, nhưng trả thêm 5% tiền thuê",
+      ),
+    ],
+    [
+      t("Chef de quartier", "Block warden", "Bác tổ trưởng"),
+      t(
+        "Loyer payé -12 % (max 30 k de moins), mais seulement 15 k au passage",
+        "Rent you pay -12% (up to 30 k off), but only 15 k on Start",
+        "Giảm 12% tiền thuê bạn trả (tối đa 30.000), nhưng chỉ nhận 15.000 khi qua Xuất phát",
+      ),
+    ],
   ];
   return (
     <>
@@ -162,9 +194,9 @@ function ChooseLook({
             ))}
             <p>
               {t(
-                "Maximum 48 k par passage.",
-                "Up to 48 k per crossing.",
-                "Tối đa 48.000 mỗi lần qua Xuất phát.",
+                "Maximum 70 k par passage.",
+                "Up to 70 k per crossing.",
+                "Tối đa 70.000 mỗi lần qua Xuất phát.",
               )}
             </p>
           </section>

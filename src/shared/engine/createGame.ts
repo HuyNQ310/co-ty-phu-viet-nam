@@ -1,5 +1,5 @@
 import { BOT_POLICY } from "../board/bot-policy.js";
-import { CARD_BONUS, SKILL_BONUS } from "../board/economy.js";
+import { CARD_BONUS, SKILL_BONUS, SKILL_CARDS } from "../board/economy.js";
 import type {
   BoardRule,
   BuildLevel,
@@ -166,6 +166,33 @@ export function getProperty(
   return state.properties.find((property) => property.tile === tile);
 }
 
+/**
+ * Rent actually paid once the payer's and the owner's skill cards apply.
+ * Charges round up, discounts round down, and every extra is computed on the
+ * base rent so the effects stack without compounding.
+ */
+export function skillRent(
+  state: PublicState,
+  from: Seat,
+  to: Seat,
+  amount: number,
+): number {
+  if (state.config.skillCards !== true || amount <= 0) return amount;
+  const percent = (value: number) => Math.ceil((amount * value) / 100);
+  const payer = getPlayer(state, from).skill;
+  const owner = getPlayer(state, to).skill;
+  let total = amount;
+  if (payer === 5) total += percent(SKILL_CARDS.creditorPercent);
+  if (payer === 6) total += percent(SKILL_CARDS.spenderPercent);
+  if (payer === 7)
+    total -= Math.min(
+      SKILL_CARDS.wardenCap,
+      Math.floor((amount * SKILL_CARDS.wardenPercent) / 100),
+    );
+  if (owner === 5) total += percent(SKILL_CARDS.creditorPercent);
+  return total;
+}
+
 export function skillBonus(state: PublicState, player: PlayerState) {
   if (!state.config.startSalary) return 0;
   if (player.skill !== undefined) {
@@ -186,6 +213,19 @@ export function skillBonus(state: PublicState, player: PlayerState) {
                 (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
               ).length,
         );
+      case 4:
+      case 5:
+      case 6:
+      case 7:
+        if (state.config.skillCards !== true) return 0;
+        if (player.skill === 4)
+          return Math.min(
+            SKILL_CARDS.soupCap,
+            Math.floor((player.cash * SKILL_CARDS.soupPercent) / 100),
+          );
+        if (player.skill === 6) return SKILL_CARDS.spenderStart;
+        if (player.skill === 7) return SKILL_CARDS.wardenStart;
+        return b.fixed;
       default:
         return 0;
     }
@@ -1883,7 +1923,13 @@ function resolver(
           payment(task.from, task.to, task.amount, task.reason);
           break;
         case "rent":
-          payment(task.from, task.to, task.amount, "Rent", task.tile);
+          payment(
+            task.from,
+            task.to,
+            skillRent(state, task.from, task.to, task.amount),
+            "Rent",
+            task.tile,
+          );
           break;
         case "buyout": {
           const property = getProperty(state, task.tile);

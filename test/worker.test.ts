@@ -2988,6 +2988,7 @@ describe("Authoritative private rooms", () => {
           .toArray()[0].json,
       ) as GameState;
       const {
+        skillCards: _skillCards,
         auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
@@ -3141,6 +3142,7 @@ describe("Authoritative private rooms", () => {
             .toArray()[0].json,
         ) as GameState;
         const {
+          skillCards: _cards,
           auctionRule: _auction,
           marketEvents: _market,
           ...v14
@@ -3257,7 +3259,7 @@ describe("Authoritative private rooms", () => {
             type: "character",
             seat,
             value: 13,
-            skill: 2,
+            skill: 6,
           }),
         ).toBe("ack");
       expect(await roomOp(a, "play", { type: "start", fillBots: false })).toBe(
@@ -3268,14 +3270,14 @@ describe("Authoritative private rooms", () => {
       if (created?.type !== "GameCreated") throw new Error("No start");
       expect(created.state.players[capacity - 1].character).toBe(13);
       expect(created.state.players[0].character).toBe(13);
-      expect(created.state.players[0].skill).toBe(2);
-      expect(created.state.players[capacity - 1].skill).toBe(2);
+      expect(created.state.players[0].skill).toBe(6);
+      expect(created.state.players[capacity - 1].skill).toBe(6);
       expect(getBoard(created.state.config)).toHaveLength(16 + 4 * capacity);
       const reconnect = await connect(viewer, batch.toSeq);
       expect((await reconnect.next("welcome")).you.seat).toBeNull();
     },
   );
-  it("freezes new rooms on rules version 18 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it("freezes new rooms on rules version 19 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3310,7 +3312,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("18");
+    expect(rules).toBe("19");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
@@ -3359,6 +3361,7 @@ describe("Authoritative private rooms", () => {
           .toArray()[0];
         const saved = JSON.parse(row.json) as GameState;
         const {
+          skillCards: _cards,
           auctionRule: _auction,
           marketEvents: _market,
           ...v14
@@ -3501,6 +3504,7 @@ describe("Authoritative private rooms", () => {
       const saved = JSON.parse(row.json) as GameState;
       const {
         escapeCard: _escape,
+        skillCards: _skillCards,
         auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
@@ -3670,6 +3674,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        skillCards: _skillCards,
         auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
@@ -3793,6 +3798,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        skillCards: _skillCards,
         auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
@@ -3974,6 +3980,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        skillCards: _skillCards,
         auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,

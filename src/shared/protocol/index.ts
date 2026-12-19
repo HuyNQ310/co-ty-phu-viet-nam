@@ -180,7 +180,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         z
           .object({
             type: z.literal("character"),
-            skill: z.number().int().min(0).max(3).optional(),
+            skill: z.number().int().min(0).max(7).optional(),
             color: z.number().int().min(0).max(11).optional(),
             seat,
             value: z.number().int().min(0).max(74843),

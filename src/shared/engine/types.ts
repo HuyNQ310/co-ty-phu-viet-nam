@@ -32,6 +32,8 @@ export type GameConfig = {
   readonly auctionRule?: "classic" | "quick";
   /** A room may turn the sale of declined land off. Absent means on. */
   readonly auctions?: boolean;
+  /** Rules 18+: skill ids 4 to 7 (soup seller, creditor, spender, warden) work. */
+  readonly skillCards?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
