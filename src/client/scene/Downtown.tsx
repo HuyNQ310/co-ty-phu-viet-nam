@@ -145,20 +145,47 @@ const CITY_LEVELS: readonly (readonly Part[])[] = [
 ];
 const VIETNAM_LEVELS = CITY_LEVELS.map((parts, level) => {
   if (!level) return parts;
+  // Level 1: Compact single-story village cottage with small roof and yard post.
+  if (level === 1) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.21, 0.13, 0.21]),
+      part("gable", "owner", [0, 0.16, 0], [0.25, 0.095, 0.25]),
+      part("pole", "pole", [0.12, 0.03, 0.12], [0.012, 0.15, 0.012]),
+    ];
+  }
+  // Level 2: Stepped L-shape shophouse with side balcony awning and offset upper roof.
+  if (level === 2) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.3, 0.14, 0.3]),
+      part("crown", "owner", [0.03, 0.17, 0.02], [0.33, 0.026, 0.32]),
+      part("wall", "facade", [-0.04, 0.196, -0.02], [0.19, 0.12, 0.22]),
+      part("gable", "owner", [-0.04, 0.316, -0.02], [0.23, 0.1, 0.26]),
+    ];
+  }
+  // Level 3: Three-story villa with flat terrace roof and golden rooftop finial.
+  if (level === 3) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.31, 0.36, 0.32]),
+      part("crown", "owner", [0, 0.21, 0], [0.34, 0.026, 0.35]),
+      part("crown", "owner", [0, 0.39, 0], [0.34, 0.042, 0.35]),
+      part("spire", "gold", [0, 0.432, 0], [0.1, 0.11, 0.1]),
+    ];
+  }
+  // Level 4+ (final hotel/landmark): keep existing double-tiered pagoda roof untouched.
   const facade = parts.filter(
     (p) => p.shape === "wall" || p.shape === "plinth",
   );
   const top = facade[facade.length - 1];
   const y = top.y + top.height;
-  const result = [
+  return [
     ...facade,
     part("gable", "owner", [0, y, 0], [0.365, 0.135, 0.385]),
+    part("crown", "owner", [0, y * 0.55, 0], [0.345, 0.028, 0.36]),
+    part("gable", "owner", [0, y + 0.095, 0], [0.26, 0.112, 0.27]),
   ];
-  if (level > 1)
-    result.push(part("crown", "owner", [0, y * 0.55, 0], [0.345, 0.028, 0.36]));
-  if (level >= 4)
-    result.push(part("gable", "owner", [0, y + 0.095, 0], [0.26, 0.112, 0.27]));
-  return result;
 });
 const RESORT: readonly Part[] = [
   PLINTH,
@@ -172,7 +199,7 @@ const CAPACITY = {
   plinth: 48,
   wall: 96,
   gable: 96,
-  crown: 48,
+  crown: 96,
   spire: 48,
   pole: 48,
 };
