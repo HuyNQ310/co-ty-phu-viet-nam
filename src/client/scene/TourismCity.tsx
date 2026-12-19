@@ -6,11 +6,19 @@ import { avenuePoint, lawnPoint } from "./town-layout.js";
 
 const BALLOON_COLORS = ["#ff7eb6", "#66e3ff", "#ffd15c", "#8be89e"];
 const FIREWORK_COLORS = ["#ff5c93", "#ffd15c", "#44f5ff", "#a78bfa", "#ff8c42"];
+const FLOWER_BUSH_COLORS = [
+  "#ff85a1",
+  "#ffd15c",
+  "#a78bfa",
+  "#66e3ff",
+  "#ff9ec4",
+  "#8be89e",
+];
 
 /**
- * Polytour Dream City: polished, pastel-vibrant 5-zone miniature tourism city
- * inside the Vietnam board with rich silhouettes, cohesive zone plazas,
- * 9 landmarks, and subtle environmental animations.
+ * Polytour Dream City: ultra-detailed, pastel-vibrant 5-zone miniature tourism city
+ * inside the Vietnam board with cohesive zone plazas, instanced flower borders,
+ * glowing street lamps, 9 landmarks, and subtle environmental animations.
  */
 export function TourismCity({
   animated,
@@ -42,6 +50,10 @@ export function TourismCity({
   const towerBeaconRef = useRef<THREE.MeshBasicMaterial>(null);
   const birdsRef = useRef<THREE.InstancedMesh>(null);
   const fireworksRef = useRef<THREE.InstancedMesh>(null);
+  const flowerBushesRef = useRef<THREE.InstancedMesh>(null);
+  const lampPostsRef = useRef<THREE.InstancedMesh>(null);
+  const lampBulbsRef = useRef<THREE.InstancedMesh>(null);
+  const sakuraPetalsRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
   const [amuseA, amuseB, amuseC] = useMemo(
@@ -87,6 +99,53 @@ export function TourismCity({
     [],
   );
 
+  // Precomputed positions for instanced flower bushes, street lamps, and sakura petals.
+  const flowerSpots = useMemo(() => {
+    const spots: [number, number, number][] = [];
+    // Roundabout flower ring (skipping the 4 diagonal avenues).
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + 0.13;
+      const mod = ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2);
+      if (Math.abs(mod - Math.PI / 4) < 0.14) continue;
+      spots.push([Math.cos(a) * 1.7, Math.sin(a) * 1.7, 1.0]);
+    }
+    // Promenade flowerbeds along all 4 sides.
+    for (let side = 0; side < 4; side++) {
+      for (const along of [-1.75, -0.42, 0.42, 1.75]) {
+        const [x, z] = lawnPoint(side, along, 0.18);
+        spots.push([x, z, 0.95]);
+      }
+    }
+    return spots;
+  }, []);
+
+  const lampSpots = useMemo(() => {
+    const spots: (readonly [number, number])[] = [];
+    for (let side = 0; side < 4; side++) {
+      for (const along of [-1.52, 0, 1.52]) {
+        spots.push(lawnPoint(side, along, 0.2));
+      }
+    }
+    for (let corner = 0; corner < 4; corner++) {
+      spots.push(avenuePoint(corner, 1.88, -0.32));
+    }
+    return spots;
+  }, []);
+
+  const petalSpots = useMemo(() => {
+    const spots: [number, number, number][] = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = 0.08 + ((i * 37) % 10) * 0.015;
+      spots.push([
+        gardenB[0] + Math.cos(a) * r,
+        gardenB[1] + Math.sin(a) * r,
+        a,
+      ]);
+    }
+    return spots;
+  }, [gardenB]);
+
   useEffect(() => {
     const birdMesh = birdsRef.current;
     if (birdMesh) {
@@ -97,13 +156,58 @@ export function TourismCity({
     const fwMesh = fireworksRef.current;
     if (fwMesh) {
       const col = new THREE.Color();
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 32; i++) {
         col.set(FIREWORK_COLORS[i % FIREWORK_COLORS.length]);
         fwMesh.setColorAt(i, col);
       }
       if (fwMesh.instanceColor) fwMesh.instanceColor.needsUpdate = true;
     }
-  }, []);
+    const flowerMesh = flowerBushesRef.current;
+    if (flowerMesh) {
+      const col = new THREE.Color();
+      for (let i = 0; i < flowerSpots.length; i++) {
+        const [x, z, sc] = flowerSpots[i];
+        dummy.position.set(x, LAWN_TOP + 0.016 * sc, z);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.set(sc, sc * 0.75, sc);
+        dummy.updateMatrix();
+        flowerMesh.setMatrixAt(i, dummy.matrix);
+        col.set(FLOWER_BUSH_COLORS[i % FLOWER_BUSH_COLORS.length]);
+        flowerMesh.setColorAt(i, col);
+      }
+      flowerMesh.instanceMatrix.needsUpdate = true;
+      if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
+    }
+    const postMesh = lampPostsRef.current;
+    const bulbMesh = lampBulbsRef.current;
+    if (postMesh && bulbMesh) {
+      for (let i = 0; i < lampSpots.length; i++) {
+        const [x, z] = lampSpots[i];
+        dummy.position.set(x, LAWN_TOP + 0.05, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        postMesh.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(x, LAWN_TOP + 0.105, z);
+        dummy.updateMatrix();
+        bulbMesh.setMatrixAt(i, dummy.matrix);
+      }
+      postMesh.instanceMatrix.needsUpdate = true;
+      bulbMesh.instanceMatrix.needsUpdate = true;
+    }
+    const petalMesh = sakuraPetalsRef.current;
+    if (petalMesh) {
+      for (let i = 0; i < petalSpots.length; i++) {
+        const [x, z, a] = petalSpots[i];
+        dummy.position.set(x, LAWN_TOP + 0.017, z);
+        dummy.rotation.set(0, a, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        petalMesh.setMatrixAt(i, dummy.matrix);
+      }
+      petalMesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [dummy, flowerSpots, lampSpots, petalSpots]);
 
   useFrame(({ clock }) => {
     const t = animated ? clock.elapsedTime : 0;
@@ -204,18 +308,23 @@ export function TourismCity({
     const fwMesh = fireworksRef.current;
     if (fwMesh) {
       const burstPhase = (t * 0.75) % 1;
-      const spread = 0.05 + burstPhase * 0.28;
+      const outer = 0.05 + burstPhase * 0.3;
+      const inner = 0.03 + burstPhase * 0.16;
       const fade = Math.max(0.01, 1 - burstPhase);
-      for (let i = 0; i < 24; i++) {
-        const phi = (i / 24) * Math.PI * 2;
+      for (let i = 0; i < 32; i++) {
+        const isInner = i >= 24;
+        const phi = isInner
+          ? ((i - 24) / 8) * Math.PI * 2
+          : (i / 24) * Math.PI * 2;
+        const rad = isInner ? inner : outer;
         const elev = (i % 4) * 0.05;
         dummy.position.set(
-          festA[0] + Math.cos(phi) * spread,
-          LAWN_TOP + 0.36 + Math.sin(burstPhase * Math.PI) * 0.18 + elev,
-          festA[1] + Math.sin(phi) * spread,
+          festA[0] + Math.cos(phi) * rad,
+          LAWN_TOP + 0.36 + Math.sin(burstPhase * Math.PI) * 0.19 + elev,
+          festA[1] + Math.sin(phi) * rad,
         );
         dummy.rotation.set(t + i, t * 0.7, 0);
-        dummy.scale.setScalar(fade * (animated ? 1.1 : 0.6));
+        dummy.scale.setScalar(fade * (animated ? 1.15 : 0.6));
         dummy.updateMatrix();
         fwMesh.setMatrixAt(i, dummy.matrix);
       }
@@ -225,19 +334,51 @@ export function TourismCity({
 
   return (
     <group>
+      {/* INSTANCED PASTEL FLOWER BORDERS, GLOWING STREET LAMPS & SAKURA PETALS */}
+      <instancedMesh
+        ref={flowerBushesRef}
+        args={[undefined, undefined, flowerSpots.length]}
+        castShadow
+      >
+        <dodecahedronGeometry args={[0.034, 0]} />
+        <meshStandardMaterial roughness={0.75} />
+      </instancedMesh>
+      <instancedMesh
+        ref={lampPostsRef}
+        args={[undefined, undefined, lampSpots.length]}
+        castShadow
+      >
+        <cylinderGeometry args={[0.005, 0.007, 0.1, 6]} />
+        <meshStandardMaterial color="#334155" />
+      </instancedMesh>
+      <instancedMesh
+        ref={lampBulbsRef}
+        args={[undefined, undefined, lampSpots.length]}
+      >
+        <sphereGeometry args={[0.014, 8, 6]} />
+        <meshBasicMaterial color="#ffe599" toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh
+        ref={sakuraPetalsRef}
+        args={[undefined, undefined, petalSpots.length]}
+      >
+        <boxGeometry args={[0.022, 0.004, 0.014]} />
+        <meshStandardMaterial color="#ffb8d4" roughness={0.7} />
+      </instancedMesh>
+
       {/* 1. AMUSEMENT PARK (Corner 0) */}
       <group position={[amuseA[0], LAWN_TOP, amuseA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.31, 0.32, 0.02, 24]} />
+          <cylinderGeometry args={[0.32, 0.33, 0.02, 24]} />
           <meshStandardMaterial color="#fff3e0" roughness={0.85} />
         </mesh>
         <mesh position={[0, 0.022, 0]} receiveShadow>
-          <cylinderGeometry args={[0.25, 0.25, 0.005, 24]} />
+          <cylinderGeometry args={[0.26, 0.26, 0.005, 24]} />
           <meshStandardMaterial color="#ffe0ec" roughness={0.8} />
         </mesh>
 
         {/* Amusement Park Entrance Arch + Ticket Booth */}
-        <group position={[0.02, 0.022, 0.2]}>
+        <group position={[0.02, 0.022, 0.21]}>
           {[-0.095, 0.095].map((px) => (
             <group key={px} position={[px, 0, 0]}>
               <mesh position={[0, 0.06, 0]} castShadow>
@@ -268,7 +409,7 @@ export function TourismCity({
           </mesh>
         </group>
 
-        {/* Giant Pastel Ferris Wheel (Scaled Up with Glowing Rim Bulbs) */}
+        {/* Giant Pastel Ferris Wheel with Rim Lights & Canopied Gondolas */}
         <group position={[-0.05, 0.022, -0.03]}>
           {[-0.05, 0.05].map((pz) => (
             <group key={pz} position={[0, 0, pz]}>
@@ -325,6 +466,10 @@ export function TourismCity({
                     <coneGeometry args={[0.032, 0.018, 6]} />
                     <meshStandardMaterial color="#fff8e8" />
                   </mesh>
+                  <mesh position={[0, 0, 0.026]}>
+                    <sphereGeometry args={[0.01, 6, 5]} />
+                    <meshBasicMaterial color={c} toneMapped={false} />
+                  </mesh>
                 </group>
               );
             })}
@@ -358,7 +503,7 @@ export function TourismCity({
       {/* Mini Roller Coaster + Tourist Train + Fountain */}
       <group position={[amuseB[0], LAWN_TOP, amuseB[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.28, 0.29, 0.02, 24]} />
+          <cylinderGeometry args={[0.29, 0.3, 0.02, 24]} />
           <meshStandardMaterial color="#e8f5e9" roughness={0.85} />
         </mesh>
         {[0, 1, 2, 3, 4, 5].map((p) => {
@@ -478,15 +623,13 @@ export function TourismCity({
           key={`food-${pos[0].toFixed(2)}-${pos[1].toFixed(2)}`}
           position={[pos[0], LAWN_TOP, pos[1]]}
           rotation={[0, rot, 0]}
-          scale={1.12}
+          scale={1.15}
         >
-          {/* Cobblestone Promenade Base */}
           <mesh position={[0.01, 0.006, 0.02]} receiveShadow>
-            <boxGeometry args={[0.4, 0.012, 0.23]} />
+            <boxGeometry args={[0.42, 0.012, 0.24]} />
             <meshStandardMaterial color="#f5ebe0" roughness={0.85} />
           </mesh>
 
-          {/* Bubble Tea Shop / Restaurant */}
           <group position={[-0.095, 0.012, -0.02]}>
             <mesh position={[0, 0.06, 0]} castShadow>
               <boxGeometry args={[0.15, 0.12, 0.125]} />
@@ -516,7 +659,6 @@ export function TourismCity({
                 roughness={0.55}
               />
             </mesh>
-            {/* Giant Boba Cup + Cream Top + Straw */}
             <mesh position={[0, 0.17, 0.01]}>
               <cylinderGeometry args={[0.028, 0.022, 0.056, 10]} />
               <meshBasicMaterial
@@ -539,7 +681,6 @@ export function TourismCity({
             </mesh>
           </group>
 
-          {/* Retro Food Truck */}
           <group position={[0.115, 0.012, -0.02]}>
             <mesh position={[0, 0.044, 0]} castShadow>
               <boxGeometry args={[0.12, 0.066, 0.072]} />
@@ -575,7 +716,6 @@ export function TourismCity({
             ))}
           </group>
 
-          {/* Bistro Outdoor Seating + Parasol + Warm Street Lanterns */}
           <group position={[0.06, 0.012, 0.085]}>
             <mesh position={[0, 0.032, 0]} castShadow>
               <cylinderGeometry args={[0.028, 0.028, 0.006, 10]} />
@@ -614,11 +754,11 @@ export function TourismCity({
       {/* 3. ECOLOGICAL GARDEN (Corner 1) */}
       <group position={[gardenA[0], LAWN_TOP, gardenA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.29, 0.3, 0.02, 24]} />
+          <cylinderGeometry args={[0.3, 0.31, 0.02, 24]} />
           <meshStandardMaterial color="#a6db8b" roughness={0.88} />
         </mesh>
         <mesh position={[0, 0.022, 0.02]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.01, 24]} />
+          <cylinderGeometry args={[0.23, 0.23, 0.01, 24]} />
           <meshStandardMaterial color="#37b7c3" roughness={0.22} />
         </mesh>
         <mesh position={[0, 0.105, -0.15]} castShadow>
@@ -682,17 +822,18 @@ export function TourismCity({
         </group>
       </group>
 
-      {/* Lush Cherry Blossom Grove + Flowerbeds */}
+      {/* Lush Cherry Blossom Grove */}
       <group position={[gardenB[0], LAWN_TOP, gardenB[1]]}>
         <mesh position={[0, 0.008, 0]} receiveShadow>
-          <cylinderGeometry args={[0.22, 0.23, 0.014, 18]} />
+          <cylinderGeometry args={[0.24, 0.25, 0.014, 20]} />
           <meshStandardMaterial color="#c3f0ca" roughness={0.88} />
         </mesh>
         <group ref={swayTreesRef}>
           {[
-            [-0.095, -0.055, "#ff9ec4", "#ffb8d4", 1.25],
-            [0.095, -0.045, "#ffb3d1", "#ffd1e3", 1.15],
-            [0.02, 0.085, "#58b368", "#74c67a", 1.05],
+            [-0.1, -0.055, "#ff9ec4", "#ffb8d4", 1.25],
+            [0.1, -0.045, "#ffb3d1", "#ffd1e3", 1.15],
+            [0.02, 0.09, "#ff8fb8", "#ffc2db", 1.1],
+            [-0.06, 0.08, "#58b368", "#74c67a", 0.95],
           ].map(([tx, tz, c1, c2, sc]) => (
             <group
               key={`${tx}-${tz}`}
@@ -718,23 +859,10 @@ export function TourismCity({
             </group>
           ))}
         </group>
-        {[
-          [-0.1, 0.1, "#ffbe3b"],
-          [0.1, 0.09, "#ff7eb6"],
-          [-0.02, -0.11, "#44d4ff"],
-        ].map(([fx, fz, fc]) => (
-          <mesh
-            key={`${fx}-${fz}`}
-            position={[fx as number, 0.02, fz as number]}
-          >
-            <sphereGeometry args={[0.028, 6, 5]} />
-            <meshStandardMaterial color={fc as string} />
-          </mesh>
-        ))}
       </group>
 
       {/* Aquarium Dome */}
-      <group position={[gardenC[0], LAWN_TOP, gardenC[1]]} scale={1.15}>
+      <group position={[gardenC[0], LAWN_TOP, gardenC[1]]} scale={1.18}>
         <mesh position={[0, 0.016, 0]} castShadow>
           <cylinderGeometry args={[0.145, 0.155, 0.032, 16]} />
           <meshStandardMaterial color="#e0f7fa" />
@@ -769,7 +897,7 @@ export function TourismCity({
       {/* Light Bridge */}
       <group
         position={[lightBridgePos[0], LAWN_TOP, lightBridgePos[1]]}
-        scale={1.15}
+        scale={1.18}
       >
         <mesh position={[0, 0.024, 0]} castShadow>
           <boxGeometry args={[0.24, 0.02, 0.085]} />
@@ -786,11 +914,11 @@ export function TourismCity({
       {/* 4. FESTIVAL PLAZA (Corner 2) */}
       <group position={[festA[0], LAWN_TOP, festA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.29, 0.3, 0.02, 24]} />
+          <cylinderGeometry args={[0.3, 0.31, 0.02, 24]} />
           <meshStandardMaterial color="#311b59" roughness={0.78} />
         </mesh>
         <mesh position={[0, 0.022, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.26, 0.006, 6, 28]} />
+          <torusGeometry args={[0.27, 0.007, 6, 28]} />
           <meshBasicMaterial color="#ff439b" toneMapped={false} />
         </mesh>
         <mesh position={[0, 0.034, 0]} castShadow>
@@ -821,6 +949,27 @@ export function TourismCity({
             ref={ledRightRef}
             color="#ff439b"
             toneMapped={false}
+          />
+        </mesh>
+        {/* Translucent Stage Spotlight Beams */}
+        <mesh position={[-0.09, 0.18, 0.02]} rotation={[0.2, 0, -0.25]}>
+          <coneGeometry args={[0.07, 0.24, 10, 1, true]} />
+          <meshBasicMaterial
+            color="#44f5ff"
+            transparent
+            opacity={0.18}
+            side={THREE.DoubleSide}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh position={[0.09, 0.18, 0.02]} rotation={[0.2, 0, 0.25]}>
+          <coneGeometry args={[0.07, 0.24, 10, 1, true]} />
+          <meshBasicMaterial
+            color="#ff439b"
+            transparent
+            opacity={0.18}
+            side={THREE.DoubleSide}
+            depthWrite={false}
           />
         </mesh>
         <mesh position={[0, 0.2, -0.05]}>
@@ -855,8 +1004,8 @@ export function TourismCity({
         ))}
       </group>
 
-      {/* Tourism Castle (Hero Scale) */}
-      <group position={[castlePos[0], LAWN_TOP, castlePos[1]]} scale={1.2}>
+      {/* Tourism Castle */}
+      <group position={[castlePos[0], LAWN_TOP, castlePos[1]]} scale={1.25}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
           <cylinderGeometry args={[0.17, 0.18, 0.02, 16]} />
           <meshStandardMaterial color="#f5e6cf" />
@@ -899,10 +1048,9 @@ export function TourismCity({
       {/* 5. LUXURY RESORT (Corner 3) */}
       <group position={[resortA[0], LAWN_TOP, resortA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.3, 0.31, 0.02, 24]} />
+          <cylinderGeometry args={[0.31, 0.32, 0.02, 24]} />
           <meshStandardMaterial color="#fde4b8" roughness={0.85} />
         </mesh>
-        {/* Tiered Boutique Pastel Mini Hotel */}
         <group position={[0, 0.02, -0.065]}>
           <mesh position={[0, 0.1, 0]} castShadow>
             <boxGeometry args={[0.26, 0.2, 0.15]} />
@@ -924,7 +1072,6 @@ export function TourismCity({
             <meshStandardMaterial color="#ff7a6b" roughness={0.62} />
           </mesh>
         </group>
-        {/* Swimming Pool + Swim Ring + Sun Loungers + Poolside Bar */}
         <mesh position={[-0.03, 0.022, 0.1]} receiveShadow>
           <boxGeometry args={[0.21, 0.01, 0.115]} />
           <meshStandardMaterial color="#ffffff" />
@@ -968,7 +1115,7 @@ export function TourismCity({
       </group>
 
       {/* Swaying Palm Trees */}
-      <group position={[resortB[0], LAWN_TOP, resortB[1]]} scale={1.15}>
+      <group position={[resortB[0], LAWN_TOP, resortB[1]]} scale={1.2}>
         <group ref={resortPalmsRef}>
           {[-0.085, 0.085].map((px) => (
             <group key={px} position={[px, 0, px * 0.4]}>
@@ -1000,7 +1147,7 @@ export function TourismCity({
       </group>
 
       {/* Miniature Volcano with Lava Stream */}
-      <group position={[volcanoPos[0], LAWN_TOP, volcanoPos[1]]} scale={1.18}>
+      <group position={[volcanoPos[0], LAWN_TOP, volcanoPos[1]]} scale={1.22}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
           <cylinderGeometry args={[0.155, 0.165, 0.02, 14]} />
           <meshStandardMaterial color="#a6db8b" />
@@ -1024,8 +1171,7 @@ export function TourismCity({
       </group>
 
       {/* ADDITIONAL LANDMARKS ON SIDES 2 & 3 */}
-      {/* Shopping Mall */}
-      <group position={[mallPos[0], LAWN_TOP, mallPos[1]]} scale={1.16}>
+      <group position={[mallPos[0], LAWN_TOP, mallPos[1]]} scale={1.2}>
         <mesh position={[0, 0.068, 0]} castShadow>
           <boxGeometry args={[0.26, 0.135, 0.175]} />
           <meshStandardMaterial color="#fff0f5" roughness={0.65} />
@@ -1050,10 +1196,9 @@ export function TourismCity({
         </mesh>
       </group>
 
-      {/* Children's Playground */}
       <group
         position={[playgroundPos[0], LAWN_TOP, playgroundPos[1]]}
-        scale={1.18}
+        scale={1.2}
       >
         <mesh position={[0, 0.008, 0]} receiveShadow>
           <boxGeometry args={[0.25, 0.014, 0.19]} />
@@ -1079,8 +1224,7 @@ export function TourismCity({
         </mesh>
       </group>
 
-      {/* Observation Tower */}
-      <group position={[towerPos[0], LAWN_TOP, towerPos[1]]} scale={1.18}>
+      <group position={[towerPos[0], LAWN_TOP, towerPos[1]]} scale={1.2}>
         <mesh position={[0, 0.025, 0]} castShadow>
           <cylinderGeometry args={[0.068, 0.078, 0.048, 12]} />
           <meshStandardMaterial color="#ffe0ec" />
@@ -1107,8 +1251,7 @@ export function TourismCity({
         </mesh>
       </group>
 
-      {/* Dual Mini Cable Car */}
-      <group position={[cablePos[0], LAWN_TOP, cablePos[1]]} scale={1.15}>
+      <group position={[cablePos[0], LAWN_TOP, cablePos[1]]} scale={1.18}>
         {[-0.14, 0.14].map((px) => (
           <group key={px} position={[px, 0, 0]}>
             <mesh position={[0, 0.105, 0]} castShadow>
@@ -1161,8 +1304,8 @@ export function TourismCity({
         </group>
       </group>
 
-      {/* Dynamic Festival Fireworks */}
-      <instancedMesh ref={fireworksRef} args={[undefined, undefined, 24]}>
+      {/* Dual-Layer Dynamic Festival Fireworks */}
+      <instancedMesh ref={fireworksRef} args={[undefined, undefined, 32]}>
         <octahedronGeometry args={[0.024, 0]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
