@@ -15,12 +15,13 @@
 
 /* Desktop match: the diorama is the page, and the HUD lives in its corners. */
 .game-shell {
-  width: 100vw;
-  height: 100svh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
   min-height: 0;
   overflow: hidden;
   padding: 0;
-  position: relative;
   isolation: isolate;
 }
 .game-shell > .topbar {
@@ -3763,9 +3764,10 @@ dialog .world-notice {
   }
 }
 
-@media (max-height: 540px) and (orientation: landscape) {
+@media (hover: none) and (pointer: coarse) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
   .game-tools {
-    top: 6px;
+    top: max(6px, env(safe-area-inset-top));
     gap: 4px;
   }
   .game-tool-button {
@@ -3788,19 +3790,19 @@ dialog .world-notice {
   }
   .player-card[data-seat="0"],
   .player-card[data-seat="1"] {
-    left: 8px;
+    left: max(8px, env(safe-area-inset-left));
   }
   .player-card[data-seat="2"],
   .player-card[data-seat="3"] {
-    right: 8px;
+    right: max(8px, env(safe-area-inset-right));
   }
   .player-card[data-seat="1"],
   .player-card[data-seat="2"] {
-    top: 42px;
+    top: max(42px, calc(env(safe-area-inset-top) + 36px));
   }
   .player-card[data-seat="0"],
   .player-card[data-seat="3"] {
-    bottom: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
   }
   .player-name-row strong {
     font-size: 11px;

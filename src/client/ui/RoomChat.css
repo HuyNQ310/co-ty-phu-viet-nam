@@ -281,3 +281,15 @@
     flex: 1;
   }
 }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
+  .room-chat[data-game="true"] {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+    width: min(176px, 32vw);
+  }
+  .room-chat[data-game="true"] .chat-quick button {
+    min-width: 0;
+    flex: 1;
+  }
+}

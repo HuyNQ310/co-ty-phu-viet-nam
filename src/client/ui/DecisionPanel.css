@@ -653,6 +653,21 @@
     padding: 12px;
   }
 }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
+  .decision-popup.decision-panel {
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+  }
+  .decision-popup-inner {
+    padding: 22px 16px 14px;
+  }
+  .decision-popup-story {
+    margin: 4px 0;
+    gap: 10px;
+  }
+}
 :root[data-reduced-motion="true"] {
   .decision-popup .construction-choice {
     transition: none;

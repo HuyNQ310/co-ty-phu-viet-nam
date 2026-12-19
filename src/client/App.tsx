@@ -2553,6 +2553,15 @@ function App() {
     return () => controller.abort();
   }, [watchCode, credentials]);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
+  useEffect(() => {
+    const resetViewport = () => window.scrollTo(0, 0);
+    window.addEventListener("orientationchange", resetViewport);
+    window.addEventListener("resize", resetViewport);
+    return () => {
+      window.removeEventListener("orientationchange", resetViewport);
+      window.removeEventListener("resize", resetViewport);
+    };
+  }, []);
   const requestLandscape = async () => {
     try {
       if (!document.fullscreenElement)
