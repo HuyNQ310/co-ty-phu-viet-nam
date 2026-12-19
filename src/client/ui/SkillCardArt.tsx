@@ -282,11 +282,11 @@ export function SkillCardArt({ index }: { index: number }) {
             x="32"
             y="36"
             textAnchor="middle"
-            fontSize="11"
+            fontSize="10"
             fontWeight="900"
             fill="#1e293b"
           >
-            10k
+            30%
           </text>
         </>
       )}

@@ -701,7 +701,7 @@ describe("troll skill cards", () => {
     }
   });
 
-  it("caps rent at 10k when Gia ngheo (11) is armed", () => {
+  it("charges 30% rent when Gia ngheo (11) is armed and scales cash cards with table wealth", () => {
     let state = trollSetup([11, 0]);
     const payer = state.activeSeat;
     const owner = state.turnOrder.find((s) => s !== payer) ?? 1;
@@ -714,6 +714,7 @@ describe("troll skill cards", () => {
         p.tile === 6 ? { ...p, owner, level: 3 } : p,
       ),
     };
+    const plain = propertyRent(state, 6);
     const before = getPlayer(state, payer).cash;
     const res = applyAction(
       state,
@@ -722,7 +723,22 @@ describe("troll skill cards", () => {
       { now: 0, dice: [3, 3] },
     );
     if (!res.ok) throw new Error(`Roll failed: ${res.error}`);
-    expect(before - getPlayer(res.state, payer).cash).toBe(10_000);
+    expect(before - getPlayer(res.state, payer).cash).toBe(
+      Math.ceil((plain * 30) / 100),
+    );
     expect(getPlayer(res.state, payer).skillArmed).toBe(false);
+
+    // Rich 6M average table scales salt steal (30k -> 90k).
+    const rich = {
+      ...trollSetup([0, 1]),
+      players: trollSetup([0, 1]).players.map((p) => ({
+        ...p,
+        cash: 6_000_000,
+      })),
+    };
+    const seat = rich.activeSeat;
+    const stolen = applyAction(rich, seat, { type: "UseSkill" }, { now: 0 });
+    if (!stolen.ok) throw new Error(`UseSkill failed: ${stolen.error}`);
+    expect(getPlayer(stolen.state, seat).cash).toBe(6_090_000);
   });
 });

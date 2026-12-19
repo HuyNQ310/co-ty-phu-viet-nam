@@ -57,9 +57,9 @@ const CARDS: Record<number, readonly [string, string, string]> = {
     "✨ Xin vía: sao chép & dùng thẻ người khác",
   ],
   11: [
-    "🪙 Faux pauvre : prochain loyer max 10k",
-    "🪙 Play Poor: next rent capped at 10k",
-    "🪙 Giả nghèo: lần sau trả thuê tối đa 10k",
+    "🪙 Faux pauvre : payez seulement 30% du loyer",
+    "🪙 Play Poor: pay only 30% on next rent",
+    "🪙 Giả nghèo: lần sau chỉ trả 30% tiền thuê",
   ],
 };
 

@@ -72,9 +72,9 @@ function ChooseLook({
       t("Voisin emprunteur", "Borrowing Neighbor", "Bà hàng xóm mượn muối"),
       cd(4),
       t(
-        "Prend 30k à un adversaire au hasard",
-        "Take 30k from a random opponent",
-        "Lấy 30k từ 1 đối thủ ngẫu nhiên",
+        "Prend 30k × coef à un adversaire au hasard",
+        "Take 30k × table scale from a random opponent",
+        "Lấy 30k × hệ số từ 1 đối thủ ngẫu nhiên",
       ),
       t(
         "Transféré directement dans votre caisse, sans remboursement.",
@@ -86,9 +86,9 @@ function ChooseLook({
       t("Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"),
       cd(6),
       t(
-        "Chaque adversaire vous verse 20k",
-        "Each opponent pays you 20k",
-        "Mỗi đối thủ mừng bạn 20k",
+        "Chaque adversaire vous verse 20k × coef",
+        "Each opponent pays you 20k × table scale",
+        "Mỗi đối thủ mừng bạn 20k × hệ số",
       ),
       t(
         "Collecte 20k auprès de tous les joueurs encore en jeu.",
@@ -98,11 +98,11 @@ function ChooseLook({
     ],
     [
       t("Faux jackpot", "Fake Jackpot", "Trúng số độc đắc (giả)"),
-      cd(4),
+      cd(5),
       t(
-        "50% : +80k · 50% : -40k",
-        "50% win +80k · 50% lose 40k",
-        "50% nhận +80k · 50% mất 40k",
+        "50% : +80k × coef · 50% : -40k × coef",
+        "50% win +80k × scale · 50% lose 40k × scale",
+        "50% nhận +80k × hệ số · 50% mất 40k × hệ số",
       ),
       t(
         "Quitte ou double instantané avec la banque.",
@@ -114,28 +114,28 @@ function ChooseLook({
       t("Colis COD piégé", "COD Prank", "Shipper bom hàng"),
       cd(5),
       t(
-        "L'adversaire le plus riche paie 40k",
-        "Richest opponent loses 40k",
-        "Đối thủ giàu nhất mất 40k",
+        "L'adversaire le plus riche paie 40k × coef",
+        "Richest opponent loses 40k × table scale",
+        "Đối thủ giàu nhất mất 40k × hệ số",
       ),
       t(
-        "Le joueur ayant le plus de cash verse 40k de frais à la banque.",
-        "The opponent holding the most cash pays 40k COD fee to the bank.",
-        "Người có nhiều tiền mặt nhất phải nộp 40k phí ship về ngân hàng.",
+        "Le joueur ayant le plus de cash verse 40k × coef à la banque.",
+        "The opponent holding the most cash pays 40k × scale to the bank.",
+        "Người có nhiều tiền mặt nhất phải nộp 40k × hệ số về ngân hàng.",
       ),
     ],
     [
       t("Offrande aux esprits", "Ghost Offering", "Cúng cô hồn"),
       cd(5),
       t(
-        "Partage 30k · -50% prochain loyer",
-        "Share 30k · Halve next rent",
-        "Chia 30k cho đối thủ · Giảm 50% tiền thuê kế tiếp",
+        "Partage 30k × coef · -50% prochain loyer",
+        "Share 30k × scale · Halve next rent",
+        "Chia 30k × hệ số · Giảm 50% tiền thuê kế tiếp",
       ),
       t(
-        "Distribue 30k aux autres puis réduit de moitié votre prochain loyer (max 60k).",
-        "Splits 30k among opponents, then halves your next rent (up to 60k off).",
-        "Rải đều 30k cho cả phòng, đổi lại lần trả thuê sau được giảm một nửa (tối đa 60k).",
+        "Distribue 30k × coef puis réduit de moitié votre prochain loyer (max 60k × coef).",
+        "Splits 30k × scale among opponents, then halves next rent (max 60k × scale).",
+        "Rải đều 30k × hệ số cho cả phòng, lần trả thuê sau giảm nửa (tối đa 60k × hệ số).",
       ),
     ],
     [
@@ -189,14 +189,14 @@ function ChooseLook({
         "Người kế tiếp mua đất hoặc xây nhà đắt hơn +25%",
       ),
       t(
-        "S'applique à son prochain achat ou amélioration (surcoût max 80k).",
-        "Applies to their next property buy or upgrade (up to +80k extra).",
-        "Áp dụng cho giao dịch mua hoặc nâng cấp nhà kế tiếp của họ (phụ thu tối đa 80k).",
+        "S'applique à son prochain achat ou amélioration (surcoût max 80k × coef).",
+        "Applies to their next buy or upgrade (max +80k × scale extra).",
+        "Áp dụng cho lần mua hoặc nâng cấp kế tiếp của họ (tối đa 80k × hệ số).",
       ),
     ],
     [
       t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
-      cd(8),
+      cd(10),
       t(
         "Le joueur suivant passe son prochain tour",
         "Next player loses 1 turn",
@@ -226,14 +226,14 @@ function ChooseLook({
       t("Faux pauvre", "Play Poor", "Giả nghèo"),
       cd(9),
       t(
-        "Prochain loyer plafonné à 10k maximum",
-        "Next rent paid capped at 10k",
-        "Lần trả thuê kế tiếp tối đa chỉ 10k",
+        "Prochain loyer réduit à 30% seulement",
+        "Next rent paid reduced to 30%",
+        "Lần sau dẫm ô đối thủ chỉ trả 30% tiền thuê",
       ),
       t(
-        "Active un bouclier : la prochaine fois que vous devez un loyer, vous ne payez que 10k.",
-        "Arms a shield so your next opponent rent payment never exceeds 10k.",
-        "Bật khiên bảo vệ: lần tới dẫm ô đối thủ, bạn chỉ phải trả cao nhất 10k.",
+        "Active un bouclier : la prochaine fois que vous devez un loyer, vous ne payez que 30%.",
+        "Arms a shield so your next opponent rent payment is only 30%.",
+        "Bật khiên bảo vệ: lần tới trả tiền thuê, bạn chỉ phải trả 30%.",
       ),
     ],
   ];

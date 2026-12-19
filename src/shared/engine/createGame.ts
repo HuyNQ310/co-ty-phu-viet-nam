@@ -198,6 +198,24 @@ export function skillRent(
   return total;
 }
 
+/** Integer percentage multiplier (min 100 = 1x) from average table net worth / 2M. */
+export function trollScalePercent(state: PublicState): number {
+  const active = state.players.filter((p) => !p.bankrupt);
+  if (!active.length) return 100;
+  let total = 0;
+  for (const player of active) {
+    let worth = player.cash;
+    for (const tile of player.properties)
+      worth += propertyInvestedValue(state, tile);
+    total += worth;
+  }
+  const avg = Math.floor(total / active.length);
+  return Math.max(100, Math.floor((avg * 100) / TROLL_CARDS.scaleBase));
+}
+function scaleTroll(state: PublicState, base: number): number {
+  return Math.floor((base * trollScalePercent(state)) / 100);
+}
+
 /** Rent after a gossip shield, which halves it up to a cap. */
 export function skillRentRelief(
   state: PublicState,
@@ -211,11 +229,12 @@ export function skillRentRelief(
       return (
         amount -
         Math.min(
-          TROLL_CARDS.ghostShieldCap,
+          scaleTroll(state, TROLL_CARDS.ghostShieldCap),
           Math.floor((amount * TROLL_CARDS.ghostShieldPercent) / 100),
         )
       );
-    if (player.skill === 11) return Math.min(amount, TROLL_CARDS.poorRentCap);
+    if (player.skill === 11)
+      return Math.ceil((amount * TROLL_CARDS.poorRentPercent) / 100);
     return amount;
   }
   if (state.config.activeSkills !== true || player.skill !== 10) return amount;
@@ -2164,7 +2183,10 @@ function resolver(
           const runTroll = (id: number): { armed?: boolean; rest: number } => {
             if (id === 0 && opponents.length) {
               const victim = opponents[pickIdx(opponents.length)];
-              const take = Math.min(victim.cash, TROLL_CARDS.saltSteal);
+              const take = Math.min(
+                victim.cash,
+                scaleTroll(state, TROLL_CARDS.saltSteal),
+              );
               if (take > 0)
                 emit({
                   type: "MoneyTransferred",
@@ -2176,8 +2198,9 @@ function resolver(
               return { rest: TROLL_CARDS.saltRest };
             }
             if (id === 1) {
+              const fee = scaleTroll(state, TROLL_CARDS.weddingFee);
               for (const opp of opponents) {
-                const gift = Math.min(opp.cash, TROLL_CARDS.weddingFee);
+                const gift = Math.min(opp.cash, fee);
                 if (gift > 0)
                   emit({
                     type: "MoneyTransferred",
@@ -2193,11 +2216,11 @@ function resolver(
               const win =
                 Math.abs(state.round * 19 + seat * 7 + state.bankLedger) % 2 ===
                 0;
-              if (win) pay(seat, TROLL_CARDS.lotteryWin);
+              if (win) pay(seat, scaleTroll(state, TROLL_CARDS.lotteryWin));
               else {
                 const lose = Math.min(
                   getPlayer(state, seat).cash,
-                  TROLL_CARDS.lotteryLose,
+                  scaleTroll(state, TROLL_CARDS.lotteryLose),
                 );
                 if (lose > 0)
                   emit({
@@ -2215,7 +2238,7 @@ function resolver(
               if (victim !== undefined) {
                 const fee = Math.min(
                   getPlayer(state, victim).cash,
-                  TROLL_CARDS.bomCodFee,
+                  scaleTroll(state, TROLL_CARDS.bomCodFee),
                 );
                 if (fee > 0)
                   emit({
@@ -2231,7 +2254,7 @@ function resolver(
             if (id === 4) {
               const total = Math.min(
                 getPlayer(state, seat).cash,
-                TROLL_CARDS.ghostScatter,
+                scaleTroll(state, TROLL_CARDS.ghostScatter),
               );
               const share = opponents.length
                 ? Math.floor(total / opponents.length)
@@ -2402,7 +2425,7 @@ function resolver(
             state.config.trollSkills === true && buyer.buySurcharge === true
               ? Math.min(
                   Math.max(0, buyer.cash - base),
-                  TROLL_CARDS.fakeGoodsCap,
+                  scaleTroll(state, TROLL_CARDS.fakeGoodsCap),
                   Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
                 )
               : 0;
@@ -2428,7 +2451,7 @@ function resolver(
             state.config.trollSkills === true && builder.buySurcharge === true
               ? Math.min(
                   Math.max(0, builder.cash - base),
-                  TROLL_CARDS.fakeGoodsCap,
+                  scaleTroll(state, TROLL_CARDS.fakeGoodsCap),
                   Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
                 )
               : 0;
