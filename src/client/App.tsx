@@ -79,7 +79,9 @@ import {
   isBoardPick,
 } from "./ui/board-pick.js";
 import { botDifficultyName } from "./ui/bot-display.js";
-import CardMoment from "./ui/CardMoment.js";
+
+const CardMoment = lazy(() => import("./ui/CardMoment.js"));
+
 import Changelog from "./ui/Changelog.js";
 import { initialLooks } from "./ui/Characters.js";
 import { cardName } from "./ui/chance-display.js";
@@ -2191,7 +2193,9 @@ function MatchView({
       )}
       <Weather state={game} />
       <WorldNotice state={game} />
-      <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
+      <Suspense fallback={null}>
+        <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
+      </Suspense>
       <SignatureMoment />
 
       <header className="match-topbar">

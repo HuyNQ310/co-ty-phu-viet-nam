@@ -995,7 +995,7 @@ function Towns({
             Math.max(0.02, growthEase(progress)),
           ];
         };
-        const smallHouse = (plotX: number) => {
+        const smallHouse = (plotX: number, widthScale = 1, heightScale = 1) => {
           const scale = stage();
           if (!scale) return;
           const [x, z] = tilePoint(
@@ -1007,7 +1007,11 @@ function Towns({
           dummy.rotation.set(0, faceZ > 0 ? angle : angle + Math.PI, 0);
           dummy.position.set(x, LOT_TOP + (hosting ? 0.104 : 0), z);
           dummy.scale
-            .set(scale[0], scale[1], scale[0])
+            .set(
+              scale[0] * widthScale,
+              scale[1] * heightScale,
+              scale[0] * widthScale,
+            )
             .multiplyScalar(hosting ? 0.65 : 1);
           dummy.updateMatrix();
           houseBodies.current?.setMatrixAt(houseCount, dummy.matrix);
@@ -1191,12 +1195,13 @@ function Towns({
         } else if (level >= 1 && level <= 3) {
           if (vietnam) {
             if (level === 1) {
-              smallHouse(0);
+              smallHouse(0, 1, 1);
             } else if (level === 2) {
-              building(0, 0.34, 0.26, 0.28);
+              smallHouse(0, 1.28, 1.38);
             } else {
-              building(0, 0.38, 0.38, 0.3);
-              building(-0.28, 0.16, 0.18, 0.22);
+              smallHouse(-0.31, 0.82, 1.02);
+              smallHouse(0.31, 0.82, 1.02);
+              smallHouse(0, 1.18, 1.78);
             }
           } else {
             const offsets =
@@ -2693,6 +2698,7 @@ function SceneContent(props: BoardProps) {
             reach,
             height,
             turns: spins,
+            landingShift,
             duration,
           } = diceThrow(event.power);
           paintDice(event.seat);
@@ -2730,8 +2736,8 @@ function SceneContent(props: BoardProps) {
                 timeline.to(
                   die.position,
                   {
-                    x: rest[0],
-                    z: rest[2],
+                    x: rest[0] + inward[0] * landingShift,
+                    z: rest[2] + inward[1] * landingShift,
                     duration: throwTime,
                     ease: "power2.out",
                   },

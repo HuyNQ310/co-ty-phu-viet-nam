@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { type CSSProperties, type Ref, useId } from "react";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
-import { useLocale } from "../i18n.js";
+import { isVietnamBoard, useLocale } from "../i18n.js";
 import { money, PLAYER_COLORS, tileName } from "./board-display.js";
 import "./Notice.css";
 
@@ -34,9 +34,21 @@ export function buyoutScene(buyer: number, owner: number) {
 }
 
 /** The scene in its cloud, with the real price written on its blank sign. */
-export function NoticeArt({ scene, price }: { scene: string; price: string }) {
-  const sign = SIGNS[scene.startsWith("buyout") ? "buyout" : "buy"];
+export function NoticeArt({
+  scene,
+  price,
+  buyerColor = "#c83b2b",
+  ownerColor = "#1f6fb8",
+}: {
+  scene: string;
+  price: string;
+  buyerColor?: string;
+  ownerColor?: string;
+}) {
+  const isBuyout = scene.startsWith("buyout");
+  const sign = SIGNS[isBuyout ? "buyout" : "buy"];
   const clipId = useId();
+  const vietnam = isVietnamBoard();
   return (
     <svg className="notice-art" viewBox="0 0 800 470" aria-hidden="true">
       <defs>
@@ -45,19 +57,90 @@ export function NoticeArt({ scene, price }: { scene: string; price: string }) {
         </clipPath>
       </defs>
       <path d={STAGE} fill="#fffdf6" stroke="#fffdf6" strokeWidth="14" />
-      <image
-        href={SCENES[`./notice/${scene}.webp`]}
-        width="800"
-        height="470"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath={`url(#${clipId})`}
-      />
+      {vietnam ? (
+        <g clipPath={`url(#${clipId})`}>
+          <rect width="800" height="470" fill="#d9f2fa" />
+          <circle cx="145" cy="110" r="40" fill="#ffe899" />
+          <rect y="340" width="800" height="130" fill="#e8d6b8" />
+          <g transform="translate(275,118)" stroke="#643322" strokeWidth="4">
+            <rect
+              x="35"
+              y="105"
+              width="180"
+              height="130"
+              rx="6"
+              fill="#ffcb55"
+            />
+            <path
+              d="M10 112Q125 60 240 112L222 60Q125 25 28 60Z"
+              fill="#d44b25"
+            />
+            <rect
+              x="102"
+              y="155"
+              width="46"
+              height="80"
+              rx="4"
+              fill="#643322"
+            />
+            <circle cx="48" cy="118" r="9" fill="#f52916" stroke="none" />
+            <circle cx="202" cy="118" r="9" fill="#f52916" stroke="none" />
+          </g>
+          <g transform="translate(215,215)" stroke="#1c3038" strokeWidth="4">
+            <rect
+              x="26"
+              y="75"
+              width="68"
+              height="85"
+              rx="22"
+              fill={buyerColor}
+            />
+            <circle cx="60" cy="48" r="32" fill="#ffd9b3" />
+            <polygon
+              points="10,28 60,-8 110,28"
+              fill="#f1dda0"
+              stroke="#8a6a33"
+            />
+          </g>
+          {isBuyout && (
+            <g transform="translate(495,190)" stroke="#1c3038" strokeWidth="4">
+              <rect
+                x="22"
+                y="80"
+                width="68"
+                height="90"
+                rx="22"
+                fill={ownerColor}
+              />
+              <circle cx="56" cy="48" r="30" fill="#ffd9b3" />
+            </g>
+          )}
+          <rect
+            x={sign.x - sign.width / 2}
+            y={sign.y - 52}
+            width={sign.width}
+            height="104"
+            rx="14"
+            fill="#fff8e6"
+            stroke="#643322"
+            strokeWidth="5"
+          />
+        </g>
+      ) : (
+        <image
+          href={SCENES[`./notice/${scene}.webp`]}
+          width="800"
+          height="470"
+          preserveAspectRatio="xMidYMid slice"
+          clipPath={`url(#${clipId})`}
+        />
+      )}
       <text
         x={sign.x}
         y={sign.y}
         textAnchor="middle"
         dominantBaseline="central"
-        fontFamily="Trebuchet MS, Segoe UI, sans-serif"
+        fontFamily="var(--font-ui), Trebuchet MS, Segoe UI, sans-serif"
         // About 0.6 em per character keeps "1,16 M" inside the sign too.
         fontSize={Math.min(sign.width / 4, (sign.width * 1.3) / price.length)}
         fontWeight="900"
@@ -101,16 +184,17 @@ export default function PurchaseNotice({
     null;
   const verbFr = buyout ? "racheter" : "acheter";
   const verbEn = buyout ? "buy out" : "buy";
+  const verbVi = buyout ? "mua lại" : "mua";
   const headline = own
     ? t(
         `Vous n’avez pas assez d’argent pour ${verbFr} ${city}`,
         `You don’t have enough money to ${verbEn} ${city}`,
-        `Bạn không đủ tiền để ${verbEn} ${city}`,
+        `Bạn không đủ tiền để ${verbVi} ${city}`,
       )
     : t(
         `${name} n’a pas assez d’argent pour ${verbFr} ${city}`,
         `${name} doesn’t have enough money to ${verbEn} ${city}`,
-        `${name} không đủ tiền để ${verbEn} ${city}`,
+        `${name} không đủ tiền để ${verbVi} ${city}`,
       );
   return (
     <dialog
@@ -141,6 +225,8 @@ export default function PurchaseNotice({
               : `buy-${event.seat % 4}`
           }
           price={money(event.price)}
+          buyerColor={PLAYER_COLORS[event.seat]}
+          ownerColor={owner !== null ? PLAYER_COLORS[owner] : "#1f6fb8"}
         />
         <motion.div
           className="notice-banner"
