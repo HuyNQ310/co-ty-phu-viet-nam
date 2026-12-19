@@ -233,3 +233,86 @@ export function villagePavilionGeo(night = false) {
   box(gold, 0, 0.32, 0, 0.03, 0.03, 0.03);
   return bake(parts);
 }
+
+/** French-Indochina Colonial Villa with arched portico and green shutters. */
+export function colonialVillaGeo(night = false) {
+  type Piece = Parameters<typeof bake>[0][number];
+  const parts: Piece[] = [];
+  const box = (
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) =>
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      color,
+      position: [x, y, z],
+    });
+  const cream = "#f7e7b4";
+  const trim = "#fffaf0";
+  const shutter = "#2b6e4b";
+  const win = night ? "#fff688" : "#1c4a47";
+  box("#cfc6b4", 0, 0.018, 0, 0.32, 0.036, 0.24);
+  box(cream, 0, 0.115, 0, 0.29, 0.16, 0.2);
+  // Front portico pillars and cornice
+  for (const sx of [-0.075, 0.075]) {
+    box(trim, sx, 0.11, 0.11, 0.02, 0.15, 0.02);
+  }
+  box(trim, 0, 0.195, 0.01, 0.31, 0.022, 0.23);
+  box("#5c2e1c", 0, 0.095, 0.102, 0.07, 0.11, 0.01);
+  for (const sx of [-0.1, 0.1]) {
+    box(win, sx, 0.12, 0.102, 0.04, 0.065, 0.01);
+    box(shutter, sx - 0.026, 0.12, 0.103, 0.014, 0.065, 0.01);
+    box(shutter, sx + 0.026, 0.12, 0.103, 0.014, 0.065, 0.01);
+  }
+  parts.push({
+    geometry: tiledRoof(),
+    position: [0, 0.215, 0],
+    scale: [0.34, 0.11, 0.25],
+    color: "#c4422c",
+  });
+  return bake(parts);
+}
+
+/** Three-story Vietnamese modern townhouse with flower-box balconies and pergola. */
+export function modernShophouseGeo(night = false) {
+  type Piece = Parameters<typeof bake>[0][number];
+  const parts: Piece[] = [];
+  const box = (
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) =>
+    parts.push({
+      geometry: new THREE.BoxGeometry(w, h, d),
+      color,
+      position: [x, y, z],
+    });
+  const win = night ? "#fff688" : "#256d85";
+  box("#cfc6b4", 0, 0.016, 0, 0.2, 0.032, 0.22);
+  // Ground shopfront
+  box("#f2efe9", 0, 0.09, 0, 0.18, 0.12, 0.19);
+  box("#256d85", 0, 0.08, 0.098, 0.12, 0.09, 0.01);
+  box("#d9534f", 0, 0.155, 0.11, 0.19, 0.018, 0.045);
+  // Upper two floors with flower balconies
+  box("#fffaf0", 0, 0.255, -0.01, 0.17, 0.21, 0.17);
+  for (const fy of [0.21, 0.31]) {
+    box("#5c2e1c", 0, fy - 0.02, 0.09, 0.175, 0.02, 0.032);
+    box("#4ca64f", 0, fy - 0.004, 0.095, 0.15, 0.016, 0.02);
+    box(win, 0, fy + 0.022, 0.078, 0.11, 0.055, 0.01);
+  }
+  // Flat roof terrace + pergola beams
+  box("#3c4856", 0, 0.365, -0.01, 0.19, 0.02, 0.19);
+  for (const bx of [-0.06, 0, 0.06]) {
+    box("#8c4a2b", bx, 0.39, -0.01, 0.014, 0.03, 0.16);
+  }
+  return bake(parts);
+}

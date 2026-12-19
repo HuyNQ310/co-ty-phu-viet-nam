@@ -17,7 +17,9 @@ import {
   townCircuit,
 } from "./town-layout.js";
 import {
+  colonialVillaGeo,
   hoiAnHouse,
+  modernShophouseGeo,
   oldQuarterTubeHouse,
   tiledRoof,
   villagePavilionGeo,
@@ -1028,7 +1030,40 @@ function InnerParkDecor({
     const tubes: { x: number; z: number; rotY: number; scale: number }[] = [];
     const pavilions: { x: number; z: number; rotY: number; scale: number }[] =
       [];
+    const villas: { x: number; z: number; rotY: number; scale: number }[] = [];
+    const moderns: { x: number; z: number; rotY: number; scale: number }[] = [];
     const roofs = ["#c4422c", "#2d7d6f", "#c97a28", "#9e3a28"];
+    // Asymmetric, varied-scale clusters per side (never a uniform grid).
+    const sideConfigs: readonly (readonly [number, number, number])[][] = [
+      [
+        [-1.82, 3, 1.15],
+        [-1.24, 0, 1.05],
+        [-0.36, 4, 1.12],
+        [0.86, 1, 1.18],
+        [1.76, 2, 1.1],
+      ],
+      [
+        [-1.78, 4, 1.15],
+        [-0.84, 2, 1.12],
+        [0.24, 3, 1.18],
+        [1.12, 1, 1.08],
+        [1.82, 0, 1.02],
+      ],
+      [
+        [-1.8, 1, 1.14],
+        [-1.08, 3, 1.18],
+        [-0.18, 0, 1.05],
+        [0.92, 4, 1.16],
+        [1.78, 2, 1.1],
+      ],
+      [
+        [-1.76, 2, 1.12],
+        [-0.88, 4, 1.15],
+        [0.16, 1, 1.16],
+        [1.06, 0, 1.08],
+        [1.8, 3, 1.18],
+      ],
+    ];
     for (let side = 0; side < 4; side++) {
       const rotY =
         side === 0
@@ -1038,27 +1073,28 @@ function InnerParkDecor({
             : side === 2
               ? 0
               : Math.PI / 2;
-      for (const [idx, along] of [
-        -1.85, -1.25, -0.58, 0, 0.58, 1.25, 1.85,
-      ].entries()) {
-        const [x, z] = lawnPoint(side, along, 0.2);
-        const kind = (side + idx) % 3;
+      for (const [idx, [along, kind, sc]] of sideConfigs[side].entries()) {
+        const [x, z] = lawnPoint(side, along, 0.22);
         if (kind === 0) {
           hoiAn.push({
             x,
             z,
             rotY,
             roofColor: roofs[(side + idx) % roofs.length],
-            scale: 0.85 + ((side + idx) % 2) * 0.14,
+            scale: sc,
           });
         } else if (kind === 1) {
-          tubes.push({ x, z, rotY, scale: 0.92 + (idx % 2) * 0.14 });
+          tubes.push({ x, z, rotY, scale: sc });
+        } else if (kind === 2) {
+          pavilions.push({ x, z, rotY, scale: sc });
+        } else if (kind === 3) {
+          villas.push({ x, z, rotY, scale: sc });
         } else {
-          pavilions.push({ x, z, rotY, scale: 0.9 + (idx % 2) * 0.12 });
+          moderns.push({ x, z, rotY, scale: sc });
         }
       }
     }
-    return { hoiAn, tubes, pavilions };
+    return { hoiAn, tubes, pavilions, villas, moderns };
   }, []);
 
   const tamQuanGates = useMemo(() => {
@@ -1073,10 +1109,14 @@ function InnerParkDecor({
   const hoiAnTrims = useRef<THREE.InstancedMesh>(null);
   const tubeMesh = useRef<THREE.InstancedMesh>(null);
   const pavilionMesh = useRef<THREE.InstancedMesh>(null);
+  const villaMesh = useRef<THREE.InstancedMesh>(null);
+  const modernMesh = useRef<THREE.InstancedMesh>(null);
 
   const hoiAnGeo = useMemo(() => hoiAnHouse(night), [night]);
   const tubeGeo = useMemo(() => oldQuarterTubeHouse(night), [night]);
   const pavilionGeo = useMemo(() => villagePavilionGeo(night), [night]);
+  const villaGeo = useMemo(() => colonialVillaGeo(night), [night]);
+  const modernGeo = useMemo(() => modernShophouseGeo(night), [night]);
 
   useEffect(
     () => () => {
@@ -1084,15 +1124,15 @@ function InnerParkDecor({
       hoiAnGeo.trim.dispose();
       tubeGeo.dispose();
       pavilionGeo.dispose();
+      villaGeo.dispose();
+      modernGeo.dispose();
     },
-    [hoiAnGeo, tubeGeo, pavilionGeo],
+    [hoiAnGeo, tubeGeo, pavilionGeo, villaGeo, modernGeo],
   );
 
   useEffect(() => {
     const hb = hoiAnBodies.current;
     const ht = hoiAnTrims.current;
-    const tm = tubeMesh.current;
-    const pm = pavilionMesh.current;
     const obj = new THREE.Object3D();
     const col = new THREE.Color();
     if (hb && ht) {
@@ -1111,28 +1151,25 @@ function InnerParkDecor({
       ht.instanceMatrix.needsUpdate = true;
       if (ht.instanceColor) ht.instanceColor.needsUpdate = true;
     }
-    if (tm) {
-      for (let i = 0; i < oldQuarterSpots.tubes.length; i++) {
-        const s = oldQuarterSpots.tubes[i];
+    const applyGroup = (
+      mesh: THREE.InstancedMesh | null,
+      items: readonly { x: number; z: number; rotY: number; scale: number }[],
+    ) => {
+      if (!mesh) return;
+      for (let i = 0; i < items.length; i++) {
+        const s = items[i];
         obj.position.set(s.x, LAWN_TOP, s.z);
         obj.rotation.set(0, s.rotY, 0);
         obj.scale.setScalar(s.scale);
         obj.updateMatrix();
-        tm.setMatrixAt(i, obj.matrix);
+        mesh.setMatrixAt(i, obj.matrix);
       }
-      tm.instanceMatrix.needsUpdate = true;
-    }
-    if (pm) {
-      for (let i = 0; i < oldQuarterSpots.pavilions.length; i++) {
-        const s = oldQuarterSpots.pavilions[i];
-        obj.position.set(s.x, LAWN_TOP, s.z);
-        obj.rotation.set(0, s.rotY, 0);
-        obj.scale.setScalar(s.scale);
-        obj.updateMatrix();
-        pm.setMatrixAt(i, obj.matrix);
-      }
-      pm.instanceMatrix.needsUpdate = true;
-    }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    applyGroup(tubeMesh.current, oldQuarterSpots.tubes);
+    applyGroup(pavilionMesh.current, oldQuarterSpots.pavilions);
+    applyGroup(villaMesh.current, oldQuarterSpots.villas);
+    applyGroup(modernMesh.current, oldQuarterSpots.moderns);
   }, [oldQuarterSpots]);
 
   const bushes = useRef<THREE.InstancedMesh>(null);
@@ -1299,6 +1336,24 @@ function InnerParkDecor({
         receiveShadow
       >
         <meshStandardMaterial vertexColors roughness={0.78} />
+      </instancedMesh>
+      <instancedMesh
+        ref={villaMesh}
+        geometry={villaGeo}
+        args={[undefined, undefined, oldQuarterSpots.villas.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.8} />
+      </instancedMesh>
+      <instancedMesh
+        ref={modernMesh}
+        geometry={modernGeo}
+        args={[undefined, undefined, oldQuarterSpots.moderns.length]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial vertexColors roughness={0.76} />
       </instancedMesh>
 
       {/* Four Tam Quan heritage gates spanning the 4 avenues */}
