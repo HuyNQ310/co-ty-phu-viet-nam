@@ -54,7 +54,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "./settings/store.js";
-import { speakGreeting, unlockSound } from "./sound.js";
+import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
@@ -315,6 +315,44 @@ function SkillMoment() {
         </motion.span>
       )}
     </div>
+  );
+}
+
+function YourTurnBanner({
+  isOwnTurn,
+  turnKey,
+}: {
+  isOwnTurn: boolean;
+  turnKey: string;
+}) {
+  const { reducedMotion } = useDirector();
+  const [visible, setVisible] = useState(false);
+  const lastKey = useRef("");
+  useEffect(() => {
+    if (!isOwnTurn) {
+      setVisible(false);
+      return;
+    }
+    if (lastKey.current === turnKey) return;
+    lastKey.current = turnKey;
+    setVisible(true);
+    playYourTurnChime();
+    const timer = window.setTimeout(() => setVisible(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [isOwnTurn, turnKey]);
+  if (!visible) return null;
+  return (
+    <motion.div
+      key={turnKey}
+      className="your-turn-banner"
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.85, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 360, damping: 24 }}
+      role="status"
+      aria-live="polite"
+    >
+      {t("À vous de jouer !", "Your turn!", "Tới lượt bạn!")}
+    </motion.div>
   );
 }
 
@@ -2055,6 +2093,15 @@ function MatchView({
         <BoardAlertFlash />
         <SkillMoment />
         <RegionalGreeting />
+        <YourTurnBanner
+          isOwnTurn={
+            game.status === "active" &&
+            own !== null &&
+            decidingSeat === own &&
+            game.pending?.kind === "roll"
+          }
+          turnKey={`${game.round}-${decidingSeat}-${game.doublesInTurn}`}
+        />
       </div>
 
       {game.status === "active" && (

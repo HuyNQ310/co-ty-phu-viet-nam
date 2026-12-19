@@ -308,9 +308,76 @@ function TownBuildings({
       for (const [index, tree] of trees.entries()) plantTree(tree, index);
       let craneAt: TownPlot | null = null;
       for (const plot of plots) {
-        // An unsold plot stays an empty outline; only purchases build here.
         const building = owned(view, plot, preview, rule, maxLevel);
-        if (!building) continue;
+        if (!building) {
+          // Fill unowned town plots with cozy Vietnamese sidewalk props (cafe, stall, mini lotus pond).
+          const [px, pz] = plot.position;
+          const cos = Math.cos(plot.rotation);
+          const sin = Math.sin(plot.rotation);
+          const placeProp = (
+            shape: "plinth" | "wall" | "gable" | "pole" | "water" | "crown",
+            lx: number,
+            ly: number,
+            lz: number,
+            w: number,
+            h: number,
+            d: number,
+            hex: string,
+          ) => {
+            const mesh = instanced[shape];
+            if (!mesh) return;
+            const x = px + lx * cos + lz * sin;
+            const z = pz - lx * sin + lz * cos;
+            dummy.rotation.set(0, plot.rotation, 0);
+            const centered =
+              shape === "plinth" ||
+              shape === "wall" ||
+              shape === "pole" ||
+              shape === "crown";
+            dummy.position.set(x, LAWN_TOP + ly + (centered ? h / 2 : 0), z);
+            dummy.scale.set(w, h, d);
+            dummy.updateMatrix();
+            const slot = counts[shape]++;
+            mesh.setMatrixAt(slot, dummy.matrix);
+            mesh.setColorAt(slot, color.set(hex));
+          };
+          const kind = plot.tile % 3;
+          if (kind === 0) {
+            // Sidewalk cafe: umbrella + pole + low table
+            placeProp("pole", 0, 0, 0, 0.012, 0.11, 0.012, "#7a5330");
+            placeProp("gable", 0, 0.1, 0, 0.11, 0.035, 0.11, "#e25a42");
+            placeProp("wall", 0, 0, 0.04, 0.05, 0.025, 0.04, "#c98b4e");
+          } else if (kind === 1) {
+            // Street vendor stall / baskets
+            placeProp("wall", 0, 0, 0, 0.09, 0.045, 0.055, "#d8a45c");
+            placeProp("gable", 0, 0.055, 0, 0.11, 0.032, 0.075, "#2f8f7b");
+            placeProp("crown", -0.045, 0, 0.045, 0.028, 0.02, 0.028, "#f4c24f");
+          } else {
+            // Mini lotus pond
+            placeProp("water", 0, 0.002, 0, 0.12, 0.012, 0.095, WATER_COLOR);
+            placeProp(
+              "plinth",
+              -0.025,
+              0.012,
+              0.01,
+              0.03,
+              0.008,
+              0.03,
+              "#4ba65d",
+            );
+            placeProp(
+              "crown",
+              0.022,
+              0.014,
+              -0.01,
+              0.024,
+              0.02,
+              0.024,
+              "#ff99b8",
+            );
+          }
+          continue;
+        }
         const growing = growth?.tile === plot.tile ? growth.progress : null;
         let rise = 1;
         let spread = 1;

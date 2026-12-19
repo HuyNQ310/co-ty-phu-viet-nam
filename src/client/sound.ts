@@ -545,3 +545,25 @@ export function speakGreeting(text: string) {
     /* Speech synthesis is optional. */
   }
 }
+
+/** Crisp two-note chime when it becomes the local player's turn. */
+export function playYourTurnChime() {
+  const level = sfxLevel();
+  if (level <= 0) return;
+  const ctx = ensureContext();
+  if (!ctx || ctx.state !== "running") return;
+  [523.25, 659.25].forEach((hz, i) => {
+    const start = ctx.currentTime + i * 0.09;
+    const end = start + 0.18;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level * 0.28, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(end + 0.01);
+  });
+}
