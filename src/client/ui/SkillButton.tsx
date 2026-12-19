@@ -1,27 +1,68 @@
 import { translate as t } from "../i18n.js";
 
 const CARDS: Record<number, readonly [string, string, string]> = {
+  0: [
+    "🧂 Voisin emprunteur : -30k à un joueur",
+    "🧂 Borrow Salt: take 30k from an opponent",
+    "🧂 Bà hàng xóm mượn muối: lấy 30k đối thủ",
+  ],
+  1: [
+    "💌 Faire-part de l'ex : +20k par joueur",
+    "💌 Ex's Wedding: +20k from each opponent",
+    "💌 Đám cưới NYC: mỗi người mừng 20k",
+  ],
+  2: [
+    "🎟️ Loto douteux : +80k ou -40k (50/50)",
+    "🎟️ Fake Jackpot: +80k or -40k (50/50)",
+    "🎟️ Trúng số (giả): +80k hoặc -40k (50/50)",
+  ],
+  3: [
+    "📦 Colis COD : le plus riche paie 40k",
+    "📦 COD Prank: richest pays 40k to bank",
+    "📦 Shipper bom hàng: người giàu trả 40k",
+  ],
+  4: [
+    "🕯️ Offrande : -30k partagés, -50% loyer",
+    "🕯️ Ghost Offering: share 30k, halve next rent",
+    "🕯️ Cúng cô hồn: rải 30k, giảm nửa thuê",
+  ],
+  5: [
+    "🛵 Course perdue : -2 cases au suivant",
+    "🛵 Lost Ride: next player -2 steps",
+    "🛵 Grab đi lạc: người sau bị -2 bước",
+  ],
+  6: [
+    "🩴 Échange de sandales : permutez de case",
+    "🩴 Wrong Slippers: swap tile with opponent",
+    "🩴 Đổi dép nhầm: đổi chỗ với 1 đối thủ",
+  ],
+  7: [
+    "🎤 Karaoké bruyant : ville muette 1 tour",
+    "🎤 Loud Karaoke: silence 1 city for 1 round",
+    "🎤 Karaoke xóm: 1 thành phố mất thuê 1 vòng",
+  ],
   8: [
-    "🛵 Motard : +2 cases pour 20 k",
-    "🛵 Moto driver: +2 steps for 20 k",
-    "🛵 Ông xe ôm: +2 bước, trả 20.000",
+    "🏷️ Contrefaçon : +25% prochain achat",
+    "🏷️ Fake Goods: next player pays +25% buy",
+    "🏷️ Hàng giả: người sau mua/xây đắt +25%",
   ],
   9: [
-    "🍻 Pote de comptoir : 30 k au plus riche",
-    "🍻 Drinking buddy: tap 30 k from the richest",
-    "🍻 Anh thợ nhậu: xin 30.000 từ người giàu nhất",
+    "🍚 À table ! : le suivant passe son tour",
+    "🍚 Dinner Call: next player skips turn",
+    "🍚 Mẹ gọi ăn cơm: người sau mất 1 lượt",
   ],
   10: [
-    "👀 Commère : moitié de loyer au prochain",
-    "👀 Gossip: halve your next rent",
-    "👀 Chị dâu hóng: giảm nửa tiền thuê kế tiếp",
+    "✨ Coup de chance : copiez un talent",
+    "✨ Copy Vibe: copy & trigger an opponent skill",
+    "✨ Xin vía: sao chép & dùng thẻ người khác",
   ],
   11: [
-    "💞 Entremetteuse : vous et le suivant +20 k",
-    "💞 Matchmaker: you and the next player +20 k",
-    "💞 Dì Ba mai mối: cả bạn và người kế +20.000",
+    "🪙 Faux pauvre : prochain loyer max 10k",
+    "🪙 Play Poor: next rent capped at 10k",
+    "🪙 Giả nghèo: lần sau trả thuê tối đa 10k",
   ],
 };
+
 export function SkillButton({
   skill,
   blocked,

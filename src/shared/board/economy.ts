@@ -34,6 +34,34 @@ export const SKILL_CARDS = {
   matchPay: 20000,
   matchRest: 4,
 };
+/** 12 active troll skill cards (rules 18+): ids 0 to 11. */
+export const TROLL_CARDS = {
+  saltSteal: 30000,
+  saltRest: 4,
+  weddingFee: 20000,
+  weddingRest: 6,
+  lotteryWin: 80000,
+  lotteryLose: 40000,
+  lotteryRest: 4,
+  bomCodFee: 40000,
+  bomCodRest: 5,
+  ghostScatter: 30000,
+  ghostShieldPercent: 50,
+  ghostShieldCap: 60000,
+  ghostRest: 5,
+  grabPenalty: 2,
+  grabRest: 5,
+  slipperRest: 7,
+  karaokeRounds: 1,
+  karaokeRest: 6,
+  fakeGoodsPercent: 25,
+  fakeGoodsCap: 80000,
+  fakeGoodsRest: 6,
+  momRest: 8,
+  vibeRest: 6,
+  poorRentCap: 10000,
+  poorRest: 9,
+};
 // Legacy matches used character-based bonuses.
 export const SKILL_BONUS = {
   traveller: 40000,

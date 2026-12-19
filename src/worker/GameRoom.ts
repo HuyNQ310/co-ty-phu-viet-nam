@@ -120,9 +120,10 @@ const LOBBY_LIFETIME = 7_200_000;
  * 17 adds the Tai Xiu mini-game tile at board position 20;
  * 18 shortens auctions (see GameConfig.auctionRule);
  * 19 adds skill cards 4 to 7 (see GameConfig.skillCards);
- * 20 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills).
+ * 20 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills);
+ * 21 replaces skill cards with 12 active troll cards (see GameConfig.trollSkills).
  */
-const RULES_VERSION = 20;
+const RULES_VERSION = 21;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -143,7 +144,8 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 17 &&
     version !== 18 &&
     version !== 19 &&
-    version !== 20
+    version !== 20 &&
+    version !== 21
   )
     throw new Error("Unsupported saved rules version");
   return {
@@ -151,6 +153,7 @@ function frozenRules(version: number | null, capacity = 4) {
     ...(version >= 16 ? { roundPowerCut: true } : {}),
     skillCards: version >= 19,
     activeSkills: version >= 20,
+    trollSkills: version >= 21,
     auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
@@ -384,9 +387,14 @@ export class GameRoom extends DurableObject<Env> {
     const auctionRule = state.config.auctionRule;
     const skillCards = state.config.skillCards;
     const activeSkills = state.config.activeSkills;
+    const trollSkills = state.config.trollSkills;
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
+      // Saves through version 20 have no troll skill cards.
+      (rulesVersion !== null &&
+        trollSkills !== frozen.trollSkills &&
+        (rulesVersion >= 21 || trollSkills !== undefined)) ||
       // Saves through version 13 end a forced sale at zero cash.
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&

@@ -655,3 +655,74 @@ describe("skill rent and rent cards", () => {
     expect(getPlayer(state, payer).skillArmed).toBe(false);
   });
 });
+
+describe("troll skill cards", () => {
+  function trollSetup(skills: number[]) {
+    return createGame(
+      { ...DEFAULT_GAME_CONFIG, trollSkills: true, timeLimitMinutes: null },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      11,
+      { now: 0 },
+    ).state;
+  }
+
+  it("runs all 12 troll cards and preserves cooldowns and money conservation", () => {
+    for (let s = 0; s < 12; s++) {
+      let state = trollSetup([s, 1, 2, 3]);
+      if (s === 7) {
+        const opp = state.turnOrder[1];
+        const city = state.properties.find((p) => p.tile === 1);
+        if (city) {
+          state = {
+            ...state,
+            properties: state.properties.map((p) =>
+              p.tile === 1 ? { ...p, owner: opp, level: 2 } : p,
+            ),
+          };
+        }
+      }
+      const seat = state.activeSeat;
+      const totalBefore =
+        state.players.reduce((sum, p) => sum + p.cash, 0) + state.bankLedger;
+      const res = applyAction(state, seat, { type: "UseSkill" }, { now: 0 });
+      if (!res.ok) throw new Error(`UseSkill ${s} failed: ${res.error}`);
+      const totalAfter =
+        res.state.players.reduce((sum, p) => sum + p.cash, 0) +
+        res.state.bankLedger;
+      expect(totalAfter).toBe(totalBefore);
+      expect(getPlayer(res.state, seat).skillReadyRound).toBeGreaterThan(
+        state.round,
+      );
+    }
+  });
+
+  it("caps rent at 10k when Gia ngheo (11) is armed", () => {
+    let state = trollSetup([11, 0]);
+    const payer = state.activeSeat;
+    const owner = state.turnOrder.find((s) => s !== payer) ?? 1;
+    state = {
+      ...state,
+      players: state.players.map((p) =>
+        p.seat === payer ? { ...p, position: 0, skillArmed: true } : p,
+      ),
+      properties: state.properties.map((p) =>
+        p.tile === 6 ? { ...p, owner, level: 3 } : p,
+      ),
+    };
+    const before = getPlayer(state, payer).cash;
+    const res = applyAction(
+      state,
+      payer,
+      { type: "Roll" },
+      { now: 0, dice: [3, 3] },
+    );
+    if (!res.ok) throw new Error(`Roll failed: ${res.error}`);
+    expect(before - getPlayer(res.state, payer).cash).toBe(10_000);
+    expect(getPlayer(res.state, payer).skillArmed).toBe(false);
+  });
+});

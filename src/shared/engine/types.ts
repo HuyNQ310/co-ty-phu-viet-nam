@@ -36,6 +36,8 @@ export type GameConfig = {
   readonly skillCards?: boolean;
   /** Rules 19+: skill ids 8 to 11 can be used before a roll. */
   readonly activeSkills?: boolean;
+  /** Rules 18+: 12 active troll skill cards (ids 0 to 11) replace legacy skill cards. */
+  readonly trollSkills?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -179,6 +181,9 @@ export type PlayerState = {
   readonly skillReadyRound?: number;
   /** A skill card that waits for its trigger (motorbike steps, gossip shield). */
   readonly skillArmed?: boolean;
+  readonly rollPenalty?: number;
+  readonly buySurcharge?: boolean;
+  readonly skipNextTurn?: boolean;
   readonly character?: number;
   readonly playerId: string;
   readonly name: string;
@@ -203,6 +208,7 @@ export type PropertyState = {
   /** Power Cut: no rent until the owner's lap count reaches this value. */
   readonly powerCutUntilRound?: number;
   readonly powerCutUntilLap?: number;
+  readonly silencedUntilRound?: number;
   /** Shield: absorbs the next attack card aimed at this property. */
   readonly shielded?: true;
 };
@@ -440,8 +446,28 @@ export type SkillUsedEvent = {
   readonly readyRound?: number;
   readonly armed?: boolean;
 };
+export type PlayerDebuffedEvent = {
+  readonly type: "PlayerDebuffed";
+  readonly seat: Seat;
+  readonly rollPenalty?: number;
+  readonly buySurcharge?: boolean;
+  readonly skipNextTurn?: boolean;
+};
+export type TileSilencedEvent = {
+  readonly type: "TileSilenced";
+  readonly tile: number;
+  readonly untilRound: number;
+};
+export type PositionsSwappedEvent = {
+  readonly type: "PositionsSwapped";
+  readonly a: Seat;
+  readonly b: Seat;
+};
 export type GameEvent =
   | SkillUsedEvent
+  | PlayerDebuffedEvent
+  | TileSilencedEvent
+  | PositionsSwappedEvent
   | GameCreatedEvent
   | DiceRolledEvent
   | PlayerMovedEvent

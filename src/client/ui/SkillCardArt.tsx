@@ -1,16 +1,16 @@
 const CARD_BG = [
   "#e0f2fe",
-  "#fef3c7",
-  "#dcfce7",
-  "#ffedd5",
+  "#fce7f3",
   "#fef9c3",
-  "#fce7f3",
+  "#ffedd5",
   "#ede9fe",
-  "#e2e8f0",
-  "#ccfbf1",
-  "#fef3c7",
+  "#dcfce7",
+  "#e0e7ff",
   "#ffe4e6",
-  "#fce7f3",
+  "#fef3c7",
+  "#dbeafe",
+  "#ccfbf1",
+  "#f1f5f9",
 ] as const;
 
 export function SkillCardArt({ index }: { index: number }) {
@@ -25,200 +25,269 @@ export function SkillCardArt({ index }: { index: number }) {
     >
       <rect x="2" y="2" width="60" height="60" rx="16" fill={bg} />
       {index === 0 ? (
-        // Shipper: delivery box + blue cap + coin
+        // 0: Ba hang xom muon muoi (salt shaker + sneaky hand)
         <>
-          <rect x="14" y="26" width="28" height="22" rx="4" fill="#d97706" />
-          <path fill="#f59e0b" d="M14 26L28 20 42 26 28 32Z" />
-          <rect x="25" y="26" width="6" height="12" fill="#fef3c7" />
-          <circle cx="45" cy="22" r="9" fill="#0284c7" />
-          <path fill="#38bdf8" d="M36 22H56L52 26H36Z" />
-          <circle
-            cx="47"
-            cy="44"
-            r="9"
-            fill="#eab308"
-            stroke="#fff"
-            strokeWidth="2"
+          <rect
+            x="22"
+            y="20"
+            width="20"
+            height="28"
+            rx="5"
+            fill="#fff"
+            stroke="#0284c7"
+            strokeWidth="2.5"
           />
+          <path d="M24 20Q32 12 40 20Z" fill="#94a3b8" />
+          <circle cx="29" cy="17" r="1.3" fill="#fff" />
+          <circle cx="32" cy="16" r="1.3" fill="#fff" />
+          <circle cx="35" cy="17" r="1.3" fill="#fff" />
           <text
-            x="47"
-            y="47"
+            x="32"
+            y="38"
             textAnchor="middle"
             fontSize="9"
             fontWeight="900"
-            fill="#713f12"
+            fill="#0284c7"
           >
-            +
+            30k
           </text>
         </>
       ) : index === 1 ? (
-        // Land broker: red deed folder + house + rising arrow
+        // 1: Dam cuoi nguoi yeu cu (pink wedding envelope + heart)
         <>
-          <rect x="13" y="18" width="28" height="32" rx="4" fill="#dc2626" />
-          <rect x="17" y="23" width="20" height="14" rx="2" fill="#fef2f2" />
-          <path fill="#b91c1c" d="M21 34L27 27 33 34Z" />
+          <rect x="13" y="20" width="38" height="26" rx="4" fill="#f43f5e" />
           <path
-            d="M36 42L46 30L53 34L54 20"
+            d="M13 20L32 35L51 20"
             fill="none"
-            stroke="#16a34a"
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            stroke="#fff1f2"
+            strokeWidth="2.5"
           />
-          <path fill="#16a34a" d="M48 20H56V28Z" />
+          <circle cx="32" cy="34" r="6" fill="#fde047" />
+          <path
+            d="M29 33A2 2 0 0 1 32 32A2 2 0 0 1 35 33C35 36 32 38 32 38C32 38 29 36 29 33Z"
+            fill="#e11d48"
+          />
         </>
       ) : index === 2 ? (
-        // Morning runner: sneaker + stopwatch + sunrise
+        // 2: Trung so doc dac (gia) (lottery ticket + dice 50/50)
         <>
-          <circle cx="45" cy="19" r="9" fill="#facc15" />
-          <path
-            d="M14 42Q14 28 26 28L34 36H48Q52 36 52 42V46H14Z"
+          <rect
+            x="12"
+            y="22"
+            width="40"
+            height="22"
+            rx="4"
+            fill="#eab308"
+            stroke="#a16207"
+            strokeWidth="2"
+          />
+          <circle cx="22" cy="33" r="6" fill="#fff" />
+          <text
+            x="22"
+            y="36"
+            textAnchor="middle"
+            fontSize="8"
+            fontWeight="900"
             fill="#16a34a"
-          />
-          <rect x="14" y="43" width="38" height="5" rx="2.5" fill="#fff" />
-          <path
-            d="M12 24H22M10 30H18"
-            stroke="#4ade80"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
+          >
+            +
+          </text>
+          <circle cx="42" cy="33" r="6" fill="#fff" />
+          <text
+            x="42"
+            y="36"
+            textAnchor="middle"
+            fontSize="8"
+            fontWeight="900"
+            fill="#dc2626"
+          >
+            -
+          </text>
         </>
       ) : index === 3 ? (
-        // Builder: safety helmet + brick house
+        // 3: Shipper bom hang (parcel + COD bomb)
         <>
-          <path d="M16 32A16 16 0 0 1 48 32Z" fill="#f59e0b" />
-          <rect x="12" y="30" width="40" height="5" rx="2.5" fill="#d97706" />
-          <rect x="28" y="15" width="8" height="15" rx="2" fill="#fbbf24" />
-          <rect x="20" y="38" width="24" height="14" rx="3" fill="#ea580c" />
-          <rect x="29" y="43" width="6" height="9" fill="#fef3c7" />
-        </>
-      ) : index === 4 ? (
-        // Sticky-rice seller: steaming bamboo basket + coin
-        <>
-          <path d="M16 33H48L44 49H20Z" fill="#b45309" />
-          <ellipse cx="32" cy="33" rx="16" ry="7" fill="#fef08a" />
+          <rect x="14" y="24" width="26" height="24" rx="4" fill="#d97706" />
+          <path d="M14 24L27 18 40 24 27 30Z" fill="#f59e0b" />
+          <circle cx="45" cy="38" r="10" fill="#1e293b" />
           <path
-            d="M25 22Q23 17 26 13M32 21Q30 16 33 12M39 22Q37 17 40 13"
+            d="M45 28Q48 22 53 23"
             fill="none"
-            stroke="#94a3b8"
+            stroke="#ef4444"
             strokeWidth="2.5"
             strokeLinecap="round"
           />
-          <circle
-            cx="47"
-            cy="45"
-            r="8"
-            fill="#eab308"
-            stroke="#fff"
-            strokeWidth="2"
+          <circle cx="53" cy="23" r="2.5" fill="#facc15" />
+        </>
+      ) : index === 4 ? (
+        // 4: Cung co hon (incense bowl + shield)
+        <>
+          <path d="M18 36H46L42 48H22Z" fill="#7c3aed" />
+          <line
+            x1="27"
+            y1="36"
+            x2="25"
+            y2="20"
+            stroke="#f59e0b"
+            strokeWidth="2.5"
           />
+          <line
+            x1="32"
+            y1="36"
+            x2="32"
+            y2="17"
+            stroke="#f59e0b"
+            strokeWidth="2.5"
+          />
+          <line
+            x1="37"
+            y1="36"
+            x2="39"
+            y2="20"
+            stroke="#f59e0b"
+            strokeWidth="2.5"
+          />
+          <circle cx="25" cy="19" r="2" fill="#ef4444" />
+          <circle cx="32" cy="16" r="2" fill="#ef4444" />
+          <circle cx="39" cy="19" r="2" fill="#ef4444" />
         </>
       ) : index === 5 ? (
-        // Loan shark: ledger book + % badge
+        // 5: Grab di lac (green helmet + wrong-way u-turn arrow)
         <>
-          <rect x="14" y="14" width="28" height="36" rx="4" fill="#be185d" />
-          <rect x="19" y="14" width="23" height="36" rx="3" fill="#f43f5e" />
-          <rect x="23" y="21" width="14" height="8" rx="2" fill="#fff1f2" />
-          <circle
-            cx="46"
-            cy="43"
-            r="10"
-            fill="#eab308"
-            stroke="#fff"
-            strokeWidth="2"
-          />
-          <text
-            x="46"
-            y="47"
-            textAnchor="middle"
-            fontSize="11"
-            fontWeight="900"
-            fill="#713f12"
-          >
-            %
-          </text>
-        </>
-      ) : index === 6 ? (
-        // Big spender: money bag + cool shades
-        <>
-          <path d="M22 26Q14 48 32 50Q50 48 42 26Z" fill="#7c3aed" />
-          <path d="M24 18H40L36 26H28Z" fill="#8b5cf6" />
-          <rect x="18" y="31" width="12" height="7" rx="2" fill="#0f172a" />
-          <rect x="34" y="31" width="12" height="7" rx="2" fill="#0f172a" />
-          <path d="M30 34H34" stroke="#0f172a" strokeWidth="2.5" />
-          <circle cx="48" cy="20" r="6" fill="#facc15" />
-        </>
-      ) : index === 7 ? (
-        // Block warden: shield + whistle
-        <>
+          <path d="M16 32A14 14 0 1 1 44 32V38H16Z" fill="#16a34a" />
+          <rect x="24" y="25" width="18" height="8" rx="3" fill="#0f172a" />
           <path
-            d="M32 12L49 19V33Q49 46 32 52Q15 46 15 33V19Z"
-            fill="#1e293b"
-          />
-          <path
-            d="M32 16L45 21V32Q45 42 32 47Q19 42 19 32V21Z"
-            fill="#38bdf8"
-          />
-          <path
-            d="M25 32L30 37L40 26"
+            d="M46 44H24L29 39M24 44L29 49"
             fill="none"
-            stroke="#fff"
-            strokeWidth="4"
+            stroke="#dc2626"
+            strokeWidth="3.5"
             strokeLinecap="round"
             strokeLinejoin="round"
+          />
+        </>
+      ) : index === 6 ? (
+        // 6: Doi dep nham (two mismatched flip-flops + swap arrows)
+        <>
+          <ellipse
+            cx="22"
+            cy="34"
+            rx="7"
+            ry="13"
+            fill="#4f46e5"
+            transform="rotate(-12 22 34)"
+          />
+          <ellipse
+            cx="42"
+            cy="34"
+            rx="7"
+            ry="13"
+            fill="#ec4899"
+            transform="rotate(12 42 34)"
+          />
+          <path
+            d="M27 16H37L34 13M37 48H27L30 51"
+            fill="none"
+            stroke="#1e293b"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+        </>
+      ) : index === 7 ? (
+        // 7: Karaoke xom (microphone + loud sound waves + muted house)
+        <>
+          <circle cx="25" cy="24" r="8" fill="#475569" />
+          <rect x="22" y="31" width="6" height="16" rx="2" fill="#1e293b" />
+          <path
+            d="M37 20Q44 26 37 32M43 16Q52 26 43 36"
+            fill="none"
+            stroke="#e11d48"
+            strokeWidth="3"
+            strokeLinecap="round"
           />
         </>
       ) : index === 8 ? (
-        // Moto driver: green helmet + speed lines
+        // 8: Hang gia (price tag +25%)
         <>
-          <path d="M18 35A14 14 0 1 1 46 35V42H18Z" fill="#0f766e" />
-          <rect x="26" y="27" width="20" height="9" rx="4" fill="#1e293b" />
-          <path
-            d="M10 24H18M8 32H15M11 40H17"
-            stroke="#14b8a6"
+          <path d="M16 26L30 14H48V32L34 46Z" fill="#f59e0b" />
+          <circle cx="42" cy="20" r="3" fill="#fff" />
+          <text
+            x="30"
+            y="35"
+            textAnchor="middle"
+            fontSize="10"
+            fontWeight="900"
+            fill="#78350f"
+          >
+            +25%
+          </text>
+        </>
+      ) : index === 9 ? (
+        // 9: Me goi ve an com (rice bowl + chopsticks + skip icon)
+        <>
+          <path d="M16 34H48Q46 49 32 49Q18 49 16 34Z" fill="#2563eb" />
+          <path d="M18 34Q32 22 46 34Z" fill="#fff" />
+          <line
+            x1="28"
+            y1="14"
+            x2="42"
+            y2="27"
+            stroke="#92400e"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <line
+            x1="34"
+            y1="12"
+            x2="46"
+            y2="25"
+            stroke="#92400e"
             strokeWidth="3"
             strokeLinecap="round"
           />
         </>
-      ) : index === 9 ? (
-        // Drinking buddy: frothy beer mug
-        <>
-          <rect x="18" y="23" width="24" height="27" rx="4" fill="#f59e0b" />
-          <path
-            d="M42 28H48A4 4 0 0 1 52 32V39A4 4 0 0 1 48 43H42"
-            fill="none"
-            stroke="#d97706"
-            strokeWidth="4"
-          />
-          <circle cx="24" cy="21" r="6" fill="#fff" />
-          <circle cx="32" cy="19" r="7" fill="#fff" />
-          <circle cx="39" cy="22" r="5" fill="#fff" />
-        </>
       ) : index === 10 ? (
-        // Gossip: megaphone + speech bubble
+        // 10: Xin via (sparkling copy cards)
         <>
-          <path d="M15 31L39 20V44L15 35Z" fill="#e11d48" />
-          <rect x="19" y="36" width="6" height="12" rx="2" fill="#be123c" />
-          <circle
-            cx="48"
-            cy="24"
-            r="8"
+          <rect
+            x="15"
+            y="20"
+            width="22"
+            height="28"
+            rx="4"
+            fill="#99f6e4"
+            stroke="#0d9488"
+            strokeWidth="2"
+          />
+          <rect
+            x="27"
+            y="16"
+            width="22"
+            height="28"
+            rx="4"
             fill="#fff"
-            stroke="#fb7185"
+            stroke="#0f766e"
             strokeWidth="2.5"
           />
-          <circle cx="45" cy="24" r="1.5" fill="#e11d48" />
-          <circle cx="48" cy="24" r="1.5" fill="#e11d48" />
-          <circle cx="51" cy="24" r="1.5" fill="#e11d48" />
+          <path
+            d="M38 23L40 28L45 30L40 32L38 37L36 32L31 30L36 28Z"
+            fill="#eab308"
+          />
         </>
       ) : (
-        // Matchmaker: twin hearts + ribbon
+        // 11: Gia ngheo (empty pocket / patched coin 10k)
         <>
-          <path
-            d="M27 45C17 37 14 29 19 23C23 19 29 21 31 25C33 21 39 19 43 23C48 29 45 37 35 45L31 48Z"
-            fill="#ec4899"
-          />
-          <circle cx="46" cy="20" r="6" fill="#facc15" />
+          <circle cx="32" cy="32" r="16" fill="#64748b" />
+          <circle cx="32" cy="32" r="12" fill="#e2e8f0" />
+          <text
+            x="32"
+            y="36"
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="900"
+            fill="#1e293b"
+          >
+            10k
+          </text>
         </>
       )}
     </svg>

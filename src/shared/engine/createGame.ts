@@ -1,5 +1,10 @@
 import { BOT_POLICY } from "../board/bot-policy.js";
-import { CARD_BONUS, SKILL_BONUS, SKILL_CARDS } from "../board/economy.js";
+import {
+  CARD_BONUS,
+  SKILL_BONUS,
+  SKILL_CARDS,
+  TROLL_CARDS,
+} from "../board/economy.js";
 import type {
   BoardRule,
   BuildLevel,
@@ -200,13 +205,20 @@ export function skillRentRelief(
   amount: number,
 ): number {
   const player = getPlayer(state, from);
-  if (
-    state.config.activeSkills !== true ||
-    player.skill !== 10 ||
-    player.skillArmed !== true ||
-    amount <= 0
-  )
+  if (player.skillArmed !== true || amount <= 0) return amount;
+  if (state.config.trollSkills === true) {
+    if (player.skill === 4)
+      return (
+        amount -
+        Math.min(
+          TROLL_CARDS.ghostShieldCap,
+          Math.floor((amount * TROLL_CARDS.ghostShieldPercent) / 100),
+        )
+      );
+    if (player.skill === 11) return Math.min(amount, TROLL_CARDS.poorRentCap);
     return amount;
+  }
+  if (state.config.activeSkills !== true || player.skill !== 10) return amount;
   return (
     amount -
     Math.min(
@@ -239,13 +251,32 @@ function nextPlayer(state: PublicState, seat: Seat): Seat | null {
 export function skillUsable(state: PublicState, seat: Seat): boolean {
   const player = getPlayer(state, seat);
   if (
-    state.config.activeSkills !== true ||
     player.bankrupt ||
     player.skill === undefined ||
-    player.skill < 8 ||
-    player.skill > 11 ||
     player.skillArmed === true ||
     state.round < (player.skillReadyRound ?? 0)
+  )
+    return false;
+  if (state.config.trollSkills === true) {
+    if (player.skill < 0 || player.skill > 11) return false;
+    const opponents = state.players.filter(
+      (p) => p.seat !== seat && !p.bankrupt,
+    );
+    if (player.skill === 2) return true;
+    if (player.skill === 7)
+      return state.properties.some(
+        (p) =>
+          p.owner !== null &&
+          p.owner !== seat &&
+          getTile(p.tile, state.config)?.kind === "city" &&
+          !powerCutActive(state, p),
+      );
+    return opponents.length > 0;
+  }
+  if (
+    state.config.activeSkills !== true ||
+    player.skill < 8 ||
+    player.skill > 11
   )
     return false;
   switch (player.skill) {
@@ -261,7 +292,7 @@ export function skillUsable(state: PublicState, seat: Seat): boolean {
 }
 
 export function skillBonus(state: PublicState, player: PlayerState) {
-  if (!state.config.startSalary) return 0;
+  if (!state.config.startSalary || state.config.trollSkills === true) return 0;
   if (player.skill !== undefined) {
     const b = CARD_BONUS;
     switch (player.skill) {
@@ -327,6 +358,11 @@ export function powerCutActive(
   state: PublicState,
   property: PropertyState,
 ): boolean {
+  if (
+    property.silencedUntilRound !== undefined &&
+    state.round < property.silencedUntilRound
+  )
+    return true;
   return (
     (property.powerCutUntilRound === undefined ||
       state.round < property.powerCutUntilRound) &&
@@ -1350,6 +1386,18 @@ function resolver(
     });
     if (completedRound) advanceCalendar();
     secrets({ extraRoll: false, turnEnded: false });
+    if (
+      state.config.trollSkills === true &&
+      getPlayer(state, activeSeat).skipNextTurn === true
+    ) {
+      emit({
+        type: "PlayerDebuffed",
+        seat: activeSeat,
+        skipNextTurn: false,
+      });
+      endTurn();
+      return;
+    }
     startDecision();
   };
   const move = (seat: Seat, steps: number) => {
@@ -1410,7 +1458,12 @@ function resolver(
   const relieved = (from: Seat, amount: number) => {
     const reduced = skillRentRelief(state, from, amount);
     if (reduced !== amount)
-      emit({ type: "SkillUsed", seat: from, skill: 10, armed: false });
+      emit({
+        type: "SkillUsed",
+        seat: from,
+        skill: getPlayer(state, from).skill ?? 10,
+        armed: false,
+      });
     return reduced;
   };
   const roll = (seat: Seat) => {
@@ -1456,11 +1509,19 @@ function resolver(
         turnEnded: false,
       });
       const hurry =
+        state.config.trollSkills !== true &&
         state.config.activeSkills === true &&
         player.skill === 8 &&
         player.skillArmed === true;
       if (hurry) emit({ type: "SkillUsed", seat, skill: 8, armed: false });
-      move(seat, dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0));
+      const penalty =
+        state.config.trollSkills === true ? (player.rollPenalty ?? 0) : 0;
+      if (penalty > 0) emit({ type: "PlayerDebuffed", seat, rollPenalty: 0 });
+      const steps = Math.max(
+        1,
+        dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0) - penalty,
+      );
+      move(seat, steps);
       prepend({ kind: "landing", seat }, { kind: "finish" });
     }
   };
@@ -2094,7 +2155,171 @@ function resolver(
           });
         let armed: boolean | undefined;
         let rest = 0;
-        if (skill === 8) {
+        if (state.config.trollSkills === true) {
+          const opponents = state.players.filter(
+            (p) => p.seat !== seat && !p.bankrupt,
+          );
+          const pickIdx = (len: number) =>
+            Math.abs(state.round * 31 + seat * 17 + state.bankLedger) % len;
+          const runTroll = (id: number): { armed?: boolean; rest: number } => {
+            if (id === 0 && opponents.length) {
+              const victim = opponents[pickIdx(opponents.length)];
+              const take = Math.min(victim.cash, TROLL_CARDS.saltSteal);
+              if (take > 0)
+                emit({
+                  type: "MoneyTransferred",
+                  from: victim.seat,
+                  to: seat,
+                  amount: take,
+                  reason: "Skill",
+                });
+              return { rest: TROLL_CARDS.saltRest };
+            }
+            if (id === 1) {
+              for (const opp of opponents) {
+                const gift = Math.min(opp.cash, TROLL_CARDS.weddingFee);
+                if (gift > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: opp.seat,
+                    to: seat,
+                    amount: gift,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.weddingRest };
+            }
+            if (id === 2) {
+              const win =
+                Math.abs(state.round * 19 + seat * 7 + state.bankLedger) % 2 ===
+                0;
+              if (win) pay(seat, TROLL_CARDS.lotteryWin);
+              else {
+                const lose = Math.min(
+                  getPlayer(state, seat).cash,
+                  TROLL_CARDS.lotteryLose,
+                );
+                if (lose > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: seat,
+                    to: null,
+                    amount: lose,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.lotteryRest };
+            }
+            if (id === 3) {
+              const victim = drinkTarget(state, seat) ?? opponents[0]?.seat;
+              if (victim !== undefined) {
+                const fee = Math.min(
+                  getPlayer(state, victim).cash,
+                  TROLL_CARDS.bomCodFee,
+                );
+                if (fee > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: victim,
+                    to: null,
+                    amount: fee,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.bomCodRest };
+            }
+            if (id === 4) {
+              const total = Math.min(
+                getPlayer(state, seat).cash,
+                TROLL_CARDS.ghostScatter,
+              );
+              const share = opponents.length
+                ? Math.floor(total / opponents.length)
+                : 0;
+              if (share > 0) {
+                for (const opp of opponents)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: seat,
+                    to: opp.seat,
+                    amount: share,
+                    reason: "Skill",
+                  });
+              }
+              return { armed: true, rest: TROLL_CARDS.ghostRest };
+            }
+            if (id === 5) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  rollPenalty: TROLL_CARDS.grabPenalty,
+                });
+              return { rest: TROLL_CARDS.grabRest };
+            }
+            if (id === 6 && opponents.length) {
+              const victim = opponents[pickIdx(opponents.length)];
+              emit({ type: "PositionsSwapped", a: seat, b: victim.seat });
+              return { rest: TROLL_CARDS.slipperRest };
+            }
+            if (id === 7) {
+              const targets = state.properties
+                .filter(
+                  (p) =>
+                    p.owner !== null &&
+                    p.owner !== seat &&
+                    getTile(p.tile, state.config)?.kind === "city" &&
+                    !powerCutActive(state, p),
+                )
+                .sort((a, b) => b.level - a.level);
+              if (targets.length)
+                emit({
+                  type: "TileSilenced",
+                  tile: targets[0].tile,
+                  untilRound: state.round + TROLL_CARDS.karaokeRounds,
+                });
+              return { rest: TROLL_CARDS.karaokeRest };
+            }
+            if (id === 8) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  buySurcharge: true,
+                });
+              return { rest: TROLL_CARDS.fakeGoodsRest };
+            }
+            if (id === 9) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  skipNextTurn: true,
+                });
+              return { rest: TROLL_CARDS.momRest };
+            }
+            if (id === 10 && opponents.length) {
+              const otherSkills = opponents
+                .map((o) => o.skill ?? 0)
+                .filter((s) => s !== 10);
+              const copied = otherSkills.length
+                ? otherSkills[pickIdx(otherSkills.length)]
+                : 0;
+              const inner = runTroll(copied);
+              return { armed: inner.armed, rest: TROLL_CARDS.vibeRest };
+            }
+            if (id === 11) {
+              return { armed: true, rest: TROLL_CARDS.poorRest };
+            }
+            return { rest: TROLL_CARDS.saltRest };
+          };
+          const out = runTroll(skill);
+          armed = out.armed;
+          rest = out.rest;
+        } else if (skill === 8) {
           emit({
             type: "MoneyTransferred",
             from: seat,
@@ -2171,28 +2396,51 @@ function resolver(
         break;
       case "Buy":
         if (pending.kind === "buy") {
+          const base = purchaseCost(state, pending.tile, action.level);
+          const buyer = getPlayer(state, seat);
+          const extra =
+            state.config.trollSkills === true && buyer.buySurcharge === true
+              ? Math.min(
+                  Math.max(0, buyer.cash - base),
+                  TROLL_CARDS.fakeGoodsCap,
+                  Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
+                )
+              : 0;
+          if (buyer.buySurcharge === true)
+            emit({ type: "PlayerDebuffed", seat, buySurcharge: false });
           emit({
             type: "PropertyBought",
             seat,
             tile: pending.tile,
             level: action.level,
-            amount: purchaseCost(state, pending.tile, action.level),
+            amount: base + extra,
           });
           prepend({ kind: "wins" });
         }
         break;
       case "Build":
         if (pending.kind === "build") {
-          const amount =
+          const base =
             purchaseCost(state, pending.tile, action.level) -
             propertyInvestedValue(state, pending.tile);
+          const builder = getPlayer(state, seat);
+          const extra =
+            state.config.trollSkills === true && builder.buySurcharge === true
+              ? Math.min(
+                  Math.max(0, builder.cash - base),
+                  TROLL_CARDS.fakeGoodsCap,
+                  Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
+                )
+              : 0;
+          if (builder.buySurcharge === true)
+            emit({ type: "PlayerDebuffed", seat, buySurcharge: false });
           if (action.level === 5) clearHost([pending.tile]);
           emit({
             type: "PropertyUpgraded",
             seat,
             tile: pending.tile,
             level: action.level,
-            amount,
+            amount: base + extra,
             free: false,
           });
         }

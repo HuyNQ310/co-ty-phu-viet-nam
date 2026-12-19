@@ -65,174 +65,175 @@ function ChooseLook({
   const [skill, setSkill] = useState(selected);
   const [cards, setCards] = useState(false);
   const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
-  const passiveTag = t("Passif", "Passive", "Thụ động");
+  const cd = (n: number) =>
+    t(`Chủ động · Nghỉ ${n} vòng`, `Active · ${n}r CD`, `Nghỉ ${n} vòng`);
   const skills: readonly [string, string, string, string][] = [
     [
-      t("Livreur zélé", "Hardworking Shipper", "Anh shipper chăm chỉ"),
-      passiveTag,
+      t("Voisin emprunteur", "Borrowing Neighbor", "Bà hàng xóm mượn muối"),
+      cd(4),
       t(
-        "+40k au passage sur Départ",
-        "+40k salary on Start",
-        "+40k lương qua Xuất phát",
+        "Emprunte 30k à un joueur au hasard, sans jamais rendre",
+        "Borrow 30k from a random opponent and never pay it back",
+        '"Mượn" 30k của một người ngẫu nhiên, không bao giờ trả',
       ),
       t(
-        "Ajouté automatiquement à chaque passage ou arrêt sur la case Départ.",
-        "Automatically added whenever you pass or land on Start.",
-        "Tự động cộng mỗi khi đi qua hoặc dừng tại ô Xuất phát.",
-      ),
-    ],
-    [
-      t("Courtier du quartier", "Land Broker", "Bác cò đất xóm"),
-      passiveTag,
-      t(
-        "Départ : +28k à +48k selon vos terrains",
-        "Start bonus: +28k to +48k by properties",
-        "Lương qua Xuất phát: +28k đến +48k",
-      ),
-      t(
-        "Ajoute +3k par propriété possédée lors du passage sur Départ (max +48k).",
-        "Gains +3k per owned property when passing Start (up to +48k).",
-        "Tăng +3k cho mỗi bất động sản bạn sở hữu khi qua Xuất phát (tối đa +48k).",
+        "Activez avant de lancer les dés pour prendre jusqu'à 30k.",
+        "Activate before rolling dice to take up to 30k from an opponent.",
+        "Kích hoạt trước khi tung xúc xắc để thu ngay tối đa 30k.",
       ),
     ],
     [
-      t("Coureur matinal", "Morning Jogger", "Ông chạy bộ sáng"),
-      passiveTag,
+      t("Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"),
+      cd(6),
       t(
-        "Départ : +34k à +48k selon le tour",
-        "Start bonus: +34k to +48k by lap",
-        "Lương qua Xuất phát: +34k đến +48k",
+        "Chaque adversaire vous verse 20k de cadeau de mariage",
+        "Every opponent must gift you 20k each",
+        "Gửi thiệp: mọi người phải đi mừng bạn 20k mỗi người",
       ),
       t(
-        "Augmente de +4k par tour joué à chaque passage sur Départ (max +48k).",
-        "Gains +4k per completed lap on Start (reaches +48k max at lap 5).",
-        "Tăng +4k sau mỗi vòng chơi khi qua Xuất phát (tối đa +48k từ vòng 5).",
-      ),
-    ],
-    [
-      t("Chef de chantier", "Master Builder", "Thầu xây dựng có tâm"),
-      passiveTag,
-      t(
-        "Départ : +30k à +48k selon vos villes bâties",
-        "Start bonus: +30k to +48k by built cities",
-        "Lương qua Xuất phát: +30k đến +48k",
-      ),
-      t(
-        "Ajoute +4k par ville équipée d'au moins une maison ou un hôtel (max +48k).",
-        "Gains +4k for each city with at least one house or hotel (up to +48k).",
-        "Tăng +4k cho mỗi thành phố đã xây nhà hoặc khách sạn (tối đa +48k).",
+        "Activez avant de lancer les dés pour collecter 20k par joueur.",
+        "Activate before rolling to collect 20k from each active opponent.",
+        "Kích hoạt trước khi tung xúc xắc để gom tiền mừng từ cả phòng.",
       ),
     ],
     [
-      t("Vendeuse de riz gluant", "Sticky-rice Seller", "Bà bán xôi"),
-      passiveTag,
+      t("Faux jackpot", "Fake Jackpot", "Trúng số độc đắc (giả)"),
+      cd(4),
       t(
-        "Départ : +7% de votre cash (max +70k)",
-        "Start bonus: +7% of cash (max +70k)",
-        "Thưởng Xuất phát: +7% tiền mặt (tối đa +70k)",
+        "Pile ou face 50/50 : gagnez 80k ou perdez 40k",
+        "50/50 coin flip: win 80k or lose 40k",
+        "Tung 50/50: nhận 80k, hoặc mất 40k",
       ),
       t(
-        "Calcule automatiquement 7% de votre trésorerie au passage sur Départ.",
-        "Automatically pays 7% of your current cash whenever you pass Start.",
-        "Tự động cộng thêm 7% lượng tiền mặt đang giữ mỗi khi qua Xuất phát.",
-      ),
-    ],
-    [
-      t("Prêteuse", "Loan Shark", "Cô chủ nợ"),
-      passiveTag,
-      t(
-        "+40k Départ · +8% loyer reçu et payé",
-        "+40k Start · +8% rent collected & paid",
-        "+40k Xuất phát · +8% tiền thuê thu & trả",
-      ),
-      t(
-        "Majore de 8% tous les loyers que vous encaissez et ceux que vous payez.",
-        "Increases both the rent you collect and the rent you pay by 8%.",
-        "Tăng 8% tiền thuê khi thu của đối thủ lẫn khi bạn phải trả.",
+        "Activez avant de lancer les dés pour tenter votre chance.",
+        "Activate before rolling dice to test your luck.",
+        "Kích hoạt trước khi tung xúc xắc để thử vận may.",
       ),
     ],
     [
-      t("Dandy dépensier", "Big Spender", "Cậu ấm xài sang"),
-      passiveTag,
+      t("Colis COD piégé", "COD Prank", "Shipper bom hàng"),
+      cd(5),
       t(
-        "+55k Départ · +5% loyer payé",
-        "+55k Start · +5% rent paid",
-        "+55k Xuất phát · +5% tiền thuê phải trả",
+        "Le joueur le plus riche paie 40k de frais COD à la banque",
+        "The richest opponent pays 40k COD fee to the bank",
+        'Người giàu nhất phải trả 40k tiền "ship COD" vào ngân hàng',
       ),
       t(
-        "Offre un gros bonus de départ en échange d'un surcoût de 5% sur vos loyers.",
-        "Grants a higher Start bonus while increasing rents you pay by 5%.",
-        "Nhận lương vòng cao hơn, đổi lại tiền thuê nhà phải trả tăng 5%.",
-      ),
-    ],
-    [
-      t("Chef de quartier", "Block Warden", "Bác tổ trưởng"),
-      passiveTag,
-      t(
-        "+15k Départ · -12% loyer payé (max -30k)",
-        "+15k Start · -12% rent paid (max -30k)",
-        "+15k Xuất phát · Giảm 12% tiền thuê phải trả",
-      ),
-      t(
-        "Réduit automatiquement chaque loyer payé de 12%, jusqu'à 30k économisés.",
-        "Automatically reduces every rent you owe by 12%, up to 30k off.",
-        "Tự động giảm 12% mỗi lần bạn trả tiền thuê (giảm tối đa 30k).",
+        "Activez avant de lancer les dés pour viser le joueur le plus riche.",
+        "Activate before rolling to drain 40k from the richest opponent.",
+        "Kích hoạt trước khi tung xúc xắc để trừ tiền người nhiều tiền nhất.",
       ),
     ],
     [
-      t("Motard", "Moto Driver", "Ông xe ôm"),
-      t("Actif · 4 tours", "Active · 4t CD", "Chủ động · Hồi 4 vòng"),
+      t("Offrande aux esprits", "Ghost Offering", "Cúng cô hồn"),
+      cd(5),
       t(
-        "+25k Départ · Payez 20k pour +2 cases",
-        "+25k Start · Pay 20k for +2 steps",
-        "+25k Xuất phát · Trả 20k đi thêm +2 ô",
+        "Distribuez 30k aux autres ; prochain loyer réduit de moitié (max 60k)",
+        "Scatter 30k to others; next rent halved (up to 60k off)",
+        "Rải 30k chia đều cho mọi người khác; lần sau trả thuê giảm nửa (tối đa 60k)",
       ),
       t(
-        "À activer avant de lancer les dés pour ajouter +2 cases à votre jet.",
-        "Activate before rolling dice to add +2 steps to your roll.",
-        "Kích hoạt trước khi tung xúc xắc để tăng tổng bước đi thêm 2 ô.",
-      ),
-    ],
-    [
-      t("Pote de comptoir", "Drinking Buddy", "Anh thợ nhậu"),
-      t("Actif · 5 tours", "Active · 5t CD", "Chủ động · Hồi 5 vòng"),
-      t(
-        "+25k Départ · Prenez 30k au plus riche",
-        "+25k Start · Take 30k from richest",
-        "+25k Xuất phát · Thu 30k từ người giàu nhất",
-      ),
-      t(
-        "À activer avant le jet si un adversaire possède plus de cash que vous.",
-        "Activate before rolling if another player holds more cash than you.",
-        "Kích hoạt trước khi tung xúc xắc khi có đối thủ nhiều tiền mặt hơn bạn.",
+        "Activez avant de lancer les dés pour armer le bouclier de loyer.",
+        "Activate before rolling to arm your 50% rent shield.",
+        "Kích hoạt trước khi tung xúc xắc để bật khiên giảm nửa tiền thuê.",
       ),
     ],
     [
-      t("Commère", "Gossip", "Chị dâu hóng"),
-      t("Actif · 7 tours", "Active · 7t CD", "Chủ động · Hồi 7 vòng"),
+      t("Course égarée", "Lost Grab Ride", "Grab đi lạc"),
+      cd(5),
       t(
-        "+25k Départ · -50% prochain loyer (max -40k)",
-        "+25k Start · Halve next rent (max -40k)",
-        "+25k Xuất phát · Giảm 50% tiền thuê kế tiếp",
+        "Le joueur suivant subit -2 cases à son prochain lancer",
+        "The next player gets -2 steps on their next roll",
+        "Người đi ngay sau bạn bị trừ 2 bước ở lần gieo tới",
       ),
       t(
-        "À activer avant de lancer les dés pour diviser par deux votre prochain loyer.",
-        "Activate before rolling to halve the next rent you pay (up to 40k off).",
-        "Kích hoạt trước khi tung xúc xắc để giảm nửa tiền thuê kế tiếp (tối đa 40k).",
+        "Activez avant de lancer les dés pour ralentir le joueur suivant.",
+        "Activate before rolling to subtract 2 steps from the next seat.",
+        "Kích hoạt trước khi tung xúc xắc để làm chậm bước đi của người kế tiếp.",
       ),
     ],
     [
-      t("Entremetteuse", "Matchmaker", "Dì Ba mai mối"),
-      t("Actif · 4 tours", "Active · 4t CD", "Chủ động · Hồi 4 vòng"),
+      t("Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"),
+      cd(7),
       t(
-        "+25k Départ · +20k pour vous et le suivant",
-        "+25k Start · +20k for you & next seat",
-        "+25k Xuất phát · +20k cho bạn và người kế tiếp",
+        "Échangez votre position sur le plateau avec un autre joueur",
+        "Swap board positions with another opponent",
+        "Đổi chỗ đứng trên bàn cờ với một người khác",
       ),
       t(
-        "À activer avant le jet pour recevoir +20k et en offrir +20k au joueur suivant.",
-        "Activate before rolling to gain +20k cash and grant +20k to the next player.",
-        "Kích hoạt trước khi tung xúc xắc để cả hai cùng nhận ngay 20k.",
+        "Activez avant de lancer les dés pour téléporter vos deux pions.",
+        "Activate before rolling to immediately swap positions.",
+        "Kích hoạt trước khi tung xúc xắc để hoán đổi vị trí ngay lập tức.",
+      ),
+    ],
+    [
+      t("Karaoké du quartier", "Neighborhood Karaoke", "Karaoke xóm"),
+      cd(6),
+      t(
+        "Une ville adverse devient trop bruyante : 0 loyer pendant 1 tour",
+        "An opponent's city is too loud: collects 0 rent for 1 round",
+        "Một thành phố của đối thủ quá ồn, không thu được thuê 1 vòng",
+      ),
+      t(
+        "Activez avant de lancer les dés pour bloquer la plus grosse ville adverse.",
+        "Activate before rolling to silence the highest-tier opponent city.",
+        "Kích hoạt trước khi tung xúc xắc để khoá thu tiền thành phố đối thủ.",
+      ),
+    ],
+    [
+      t("Contrefaçon", "Fake Goods", "Hàng giả"),
+      cd(6),
+      t(
+        "Le prochain achat ou construction adverse coûte +25% (max +80k)",
+        "Next opponent buy or build costs +25% more (max +80k)",
+        "Lần tới đối thủ mua hoặc xây, giá đắt hơn 25% (tối đa 80k)",
+      ),
+      t(
+        "Activez avant de lancer les dés pour piéger le joueur suivant.",
+        "Activate before rolling to tax the next player's purchase.",
+        "Kích hoạt trước khi tung xúc xắc để gắn thuế lên người kế tiếp.",
+      ),
+    ],
+    [
+      t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
+      cd(8),
+      t(
+        "Le joueur suivant passe complètement son prochain tour",
+        "The next opponent skips their entire next turn",
+        "Một người mất lượt kế tiếp",
+      ),
+      t(
+        "Activez avant de lancer les dés pour faire sauter un tour.",
+        "Activate before rolling to skip the next player's turn.",
+        "Kích hoạt trước khi tung xúc xắc để khiến người kế tiếp mất lượt.",
+      ),
+    ],
+    [
+      t("Vol de bonne étoile", "Copy Vibe", "Xin vía"),
+      cd(6),
+      t(
+        "Copie le talent d'un autre joueur et l'active immédiatement",
+        "Copy another player's skill card and trigger it right away",
+        "Sao chép thẻ kỹ năng của người khác và dùng ngay một lần",
+      ),
+      t(
+        "Activez avant de lancer les dés pour déclencher la carte copiée.",
+        "Activate before rolling to trigger a copied opponent skill.",
+        "Kích hoạt trước khi tung xúc xắc để mượn chiêu từ đối thủ.",
+      ),
+    ],
+    [
+      t("Faux pauvre", "Play Poor", "Giả nghèo"),
+      cd(9),
+      t(
+        "Votre prochain loyer payé est plafonné à seulement 10k",
+        "Next time you land on an opponent tile, pay at most 10k",
+        "Lần sau dẫm ô của người khác, chỉ trả tối đa 10k",
+      ),
+      t(
+        "Activez avant de lancer les dés pour ne payer que 10k au prochain loyer.",
+        "Activate before rolling to cap your next rent payment at 10k.",
+        "Kích hoạt trước khi tung xúc xắc để bật khiên giả nghèo (trả tối đa 10k).",
       ),
     ],
   ];

@@ -163,6 +163,42 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
           : { skillReadyRound: event.readyRound }),
         ...(event.armed === undefined ? {} : { skillArmed: event.armed }),
       }));
+    case "PlayerDebuffed":
+      return updatePlayer(state, event.seat, (player) => ({
+        ...player,
+        ...(event.rollPenalty === undefined
+          ? {}
+          : { rollPenalty: event.rollPenalty }),
+        ...(event.buySurcharge === undefined
+          ? {}
+          : { buySurcharge: event.buySurcharge }),
+        ...(event.skipNextTurn === undefined
+          ? {}
+          : { skipNextTurn: event.skipNextTurn }),
+      }));
+    case "TileSilenced":
+      return {
+        ...state,
+        properties: state.properties.map((property) =>
+          property.tile === event.tile
+            ? { ...property, silencedUntilRound: event.untilRound }
+            : property,
+        ),
+      };
+    case "PositionsSwapped": {
+      const posA = state.players.find((p) => p.seat === event.a)?.position ?? 0;
+      const posB = state.players.find((p) => p.seat === event.b)?.position ?? 0;
+      return {
+        ...state,
+        players: state.players.map((p) =>
+          p.seat === event.a
+            ? { ...p, position: posB }
+            : p.seat === event.b
+              ? { ...p, position: posA }
+              : p,
+        ),
+      };
+    }
     case "LeftIsland":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
