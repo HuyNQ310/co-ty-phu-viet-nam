@@ -101,6 +101,7 @@ export function RoomChat({
               disabled={disabled}
               type="button"
               onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => submit(emoji)}
             >
               {emoji}

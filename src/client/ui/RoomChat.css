@@ -211,6 +211,10 @@
   display: flex;
   gap: 0;
 }
+.room-chat[data-game="true"] .chat-quick button {
+  min-width: 0;
+  flex: 1;
+}
 .room-chat[data-game="true"] input {
   background: transparent;
   border: 0;
@@ -314,10 +318,6 @@
     font-size: 13px;
     padding: 6px 9px;
   }
-  .room-chat[data-game="true"] .chat-quick button {
-    min-width: 0;
-    flex: 1;
-  }
 }
 
 @media (max-width: 520px) and (orientation: portrait) {
@@ -383,9 +383,14 @@
     padding: 2px 9px;
     font-size: 11px;
   }
+  .room-chat[data-game="true"]:has(.chat-trigger[aria-expanded="true"])
+    .chat-quick,
   .room-chat[data-game="true"] .chat-quick {
     padding: 2px 4px;
   }
+  .room-chat[data-game="true"]:has(.chat-trigger[aria-expanded="true"])
+    .chat-quick
+    button,
   .room-chat[data-game="true"] .chat-quick button {
     min-height: 24px;
     font-size: 14px;

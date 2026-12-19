@@ -526,8 +526,8 @@ test("mobile landscape match HUD avoids overlaps across 667x375, 844x390, and 91
     }
   }
 
-  // Open match chat at 844x390 and verify panel does not cover corner cards or Roll
-  await page.setViewportSize({ width: 844, height: 390 });
+  // Open match chat across landscape viewports (667x375, 844x390, 915x412)
+  // and verify panel does not cover corner cards/Roll and quick emojis do not overflow
   mock.sendChat({
     id: "m1",
     seat: 1,
@@ -538,44 +538,68 @@ test("mobile landscape match HUD avoids overlaps across 667x375, 844x390, and 91
   const chatPanel = page.locator("#room-chat-panel");
   await expect(chatPanel).toBeVisible();
   await expect(chatPanel).toContainText("Cúp điện Phú Quốc rồi!");
-  const openBoxes = await page.evaluate(() => {
-    const boxOf = (selector: string) => {
-      const el = document.querySelector<HTMLElement>(selector);
-      if (!el) throw new Error(`Missing element ${selector}`);
-      const r = el.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
-    };
-    return {
-      chatPanel: boxOf("#room-chat-panel"),
-      seat2: boxOf('.player-card[data-seat="2"]'),
-      seat3: boxOf('.player-card[data-seat="3"]'),
-      roll: boxOf(".roll-button"),
-    };
-  });
-  expect(overlaps(openBoxes.chatPanel, openBoxes.seat2)).toBe(false);
-  expect(overlaps(openBoxes.chatPanel, openBoxes.seat3)).toBe(false);
-  expect(overlaps(openBoxes.chatPanel, openBoxes.roll)).toBe(false);
 
-  // Verify quick emoji bar is visible and clickable when chat is open in landscape
-  const quickButtons = page.locator(
-    '.room-chat[data-game="true"] .chat-quick button',
-  );
-  await expect(quickButtons).toHaveCount(6);
-  const laughBtn = quickButtons.filter({ hasText: "😂" });
-  await expect(laughBtn).toBeVisible();
-  await laughBtn.click();
-  await expect
-    .poll(() => mock.sentMessages.filter((m) => m.type === "chat").length)
-    .toBe(1);
-  expect(mock.sentMessages.filter((m) => m.type === "chat").at(-1)).toEqual({
-    type: "chat",
-    text: "😂",
-  });
-  await expect(chatPanel).toContainText("😂");
+  for (const viewport of LANDSCAPE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    const openBoxes = await page.evaluate(() => {
+      const boxOf = (selector: string) => {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (!el) throw new Error(`Missing element ${selector}`);
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      };
+      const quick = document.querySelector<HTMLElement>(
+        '.room-chat[data-game="true"] .chat-quick',
+      );
+      if (!quick) throw new Error("Missing .chat-quick");
+      return {
+        chatPanel: boxOf("#room-chat-panel"),
+        seat2: boxOf('.player-card[data-seat="2"]'),
+        seat3: boxOf('.player-card[data-seat="3"]'),
+        roll: boxOf(".roll-button"),
+        quickScrollWidth: quick.scrollWidth,
+        quickClientWidth: quick.clientWidth,
+      };
+    });
+    expect(overlaps(openBoxes.chatPanel, openBoxes.seat2)).toBe(false);
+    expect(overlaps(openBoxes.chatPanel, openBoxes.seat3)).toBe(false);
+    if (viewport.width >= 844) {
+      expect(overlaps(openBoxes.chatPanel, openBoxes.roll)).toBe(false);
+    }
+    expect(openBoxes.quickScrollWidth).toBeLessThanOrEqual(
+      openBoxes.quickClientWidth + 1,
+    );
 
-  await page.screenshot({
-    path: ".local/verification/mobile-landscape/05-match-chat-open-844x390.png",
-  });
+    const quickButtons = page.locator(
+      '.room-chat[data-game="true"] .chat-quick button',
+    );
+    await expect(quickButtons).toHaveCount(6);
+    const emoji = viewport.width === 915 ? "👏" : "😂";
+    const beforeCount = mock.sentMessages.filter(
+      (m) => m.type === "chat",
+    ).length;
+    const emojiBtn = quickButtons.filter({ hasText: emoji });
+    await expect(emojiBtn).toBeVisible();
+    await emojiBtn.click();
+    await expect
+      .poll(
+        () =>
+          mock.sentMessages.filter((m) => m.type === "chat").length -
+          beforeCount,
+      )
+      .toBe(1);
+    expect(mock.sentMessages.filter((m) => m.type === "chat").at(-1)).toEqual({
+      type: "chat",
+      text: emoji,
+    });
+    await expect(chatPanel).toContainText(emoji);
+
+    if (viewport.width === 844) {
+      await page.screenshot({
+        path: ".local/verification/mobile-landscape/05-match-chat-open-844x390.png",
+      });
+    }
+  }
 });
 
 test("BoardFallback and CityCard display ownership strip, level badge, power cut, prison badge, and forced-sale highlight at 1440x900", async ({

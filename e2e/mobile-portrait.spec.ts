@@ -1128,11 +1128,19 @@ test.describe("interactive reaction and chat quick emoji flows", () => {
         const card = document
           .querySelector('.player-card[data-seat="1"]')
           ?.getBoundingClientRect();
-        const hit = document
-          .querySelector('.reaction-impact[data-target="1"] .reaction-hit-art')
+        const hit = Array.from(
+          document.querySelectorAll(
+            '.reaction-impact[data-target="1"][data-kind="tomato"] .reaction-hit-art',
+          ),
+        )
+          .at(-1)
           ?.getBoundingClientRect();
-        const impactOrigin = document
-          .querySelector('.reaction-impact[data-target="1"]')
+        const impactOrigin = Array.from(
+          document.querySelectorAll(
+            '.reaction-impact[data-target="1"][data-kind="tomato"]',
+          ),
+        )
+          .at(-1)
           ?.getBoundingClientRect();
         return { card, hit, impactOrigin };
       });
@@ -1221,8 +1229,12 @@ test.describe("interactive reaction and chat quick emoji flows", () => {
       const card = document
         .querySelector('.player-card[data-seat="2"]')
         ?.getBoundingClientRect();
-      const origin = document
-        .querySelector('.reaction-impact[data-target="2"]')
+      const origin = Array.from(
+        document.querySelectorAll(
+          '.reaction-impact[data-target="2"][data-kind="egg"]',
+        ),
+      )
+        .at(-1)
         ?.getBoundingClientRect();
       return { card, origin };
     });
