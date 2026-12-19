@@ -169,7 +169,10 @@
   box-shadow:
     0 4px 0 #526f5f,
     0 12px 24px rgba(23, 59, 69, 0.22);
+  font-family: var(--font-ui);
   font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: left;
   pointer-events: none;
