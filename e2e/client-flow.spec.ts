@@ -1971,9 +1971,10 @@ test("travel, rent protections and exchanges show the complete legal choice", as
   });
   // A flight to a space behind World Tour goes on round and collects salary.
   await page.getByLabel("Destination", { exact: true }).selectOption("1");
-  await expect(pick.locator(".ledger-balance")).toContainText("2,35 M");
+  await expect(pick.locator(".ledger-balance")).toContainText("2,39 M");
+  // The default skill card adds its 40 k to the 400 k salary.
   await expect(pick.locator(".ledger-balance")).toContainText(
-    "+400 k au départ",
+    "+440 k au départ",
   );
   // A reference room charges to move the championship and lets a player pass.
   await page.evaluate(async (state) => {

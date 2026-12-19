@@ -9,6 +9,8 @@ import {
   botAction,
   createGame,
   DEFAULT_GAME_CONFIG,
+  decisionWindow,
+  type GameConfig,
   type GameState,
   getPlayer,
   getProperty,
@@ -315,5 +317,90 @@ describe("whole board calendar", () => {
     const after = finish(next, []);
     expect(after.worldEvent).toBeNull();
     expect(after.nextEventRound).toBe(next.nextEventRound);
+  });
+});
+
+describe("quick auctions", () => {
+  function quick(extra: Partial<GameConfig> = {}) {
+    return createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        marketEvents: true,
+        auctionRule: "quick",
+        festivalCount: 0,
+        timeLimitMinutes: null,
+        ...extra,
+      },
+      Array.from({ length: 4 }, (_, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+  }
+  it("keeps the player who declined out of the sale", () => {
+    const start = quick();
+    let state = act(act(start, roll), pass);
+    const [a, b, c, d] = start.turnOrder;
+    expect(state.pending).toMatchObject({ kind: "auction", seat: b });
+    if (state.pending?.kind !== "auction") throw new Error("Missing sale");
+    expect(state.pending.queue).toEqual([b, c, d]);
+    for (let i = 0; i < 3; i++) state = act(state, pass);
+    expect(getProperty(state, 3)?.owner).toBeNull();
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(a).toBe(start.activeSeat);
+  });
+  it("stops bidding at 110% of the land price", () => {
+    const start = quick();
+    let state = act(act(start, roll), pass);
+    const base = landPrice(state, 3);
+    let bids = 0;
+    while (state.pending?.kind === "auction") {
+      state = act(state, { type: "Bid" });
+      bids++;
+      if (bids > 10) throw new Error("Auction never closed");
+    }
+    expect(bids).toBe(4);
+    expect(getProperty(state, 3)?.owner).not.toBeNull();
+    const owner = getProperty(state, 3)?.owner as GameState["activeSeat"];
+    expect(start.config.startingCash - getPlayer(state, owner).cash).toBe(
+      Math.round(base * 1.1),
+    );
+  });
+  it("gives an auction 10 seconds and leaves other decisions alone", () => {
+    const config = { ...quick().config, decisionSeconds: 30 };
+    expect(decisionWindow(config, "auction")).toBe(10_000);
+    expect(decisionWindow(config, "buy")).toBe(30_000);
+    expect(
+      decisionWindow({ ...config, auctionRule: "classic" }, "auction"),
+    ).toBe(30_000);
+    expect(decisionWindow({ ...config, decisionSeconds: 10 }, "auction")).toBe(
+      10_000,
+    );
+  });
+  it("skips the sale when nobody else can pay the opening price", () => {
+    const start = quick();
+    const poor = {
+      ...start,
+      players: start.players.map((p) =>
+        p.seat === start.activeSeat ? p : { ...p, cash: 0 },
+      ),
+    };
+    const state = act(act(poor, roll), pass);
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(getProperty(state, 3)?.owner).toBeNull();
+  });
+  it("opens no sale when the room turned auctions off", () => {
+    const state = act(act(quick({ auctions: false }), roll), pass);
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(getProperty(state, 3)?.owner).toBeNull();
+  });
+  it("keeps the original sale for rooms without the quick rule", () => {
+    const start = game();
+    const state = act(act(start, roll), pass);
+    if (state.pending?.kind !== "auction") throw new Error("Missing sale");
+    expect(state.pending.queue).toContain(start.activeSeat);
   });
 });

@@ -2988,6 +2988,7 @@ describe("Authoritative private rooms", () => {
           .toArray()[0].json,
       ) as GameState;
       const {
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3139,7 +3140,11 @@ describe("Authoritative private rooms", () => {
             .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
             .toArray()[0].json,
         ) as GameState;
-        const { marketEvents: _market, ...v14 } = saved.config;
+        const {
+          auctionRule: _auction,
+          marketEvents: _market,
+          ...v14
+        } = saved.config;
         const { sellBeyondDebt: _extraSales, ...oldConfig } = v14;
         sql.exec("UPDATE meta SET v=? WHERE k='rulesVersion'", String(version));
         sql.exec(
@@ -3270,7 +3275,7 @@ describe("Authoritative private rooms", () => {
       expect((await reconnect.next("welcome")).you.seat).toBeNull();
     },
   );
-  it("freezes new rooms on rules version 16 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it("freezes new rooms on rules version 18 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3305,7 +3310,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("16");
+    expect(rules).toBe("18");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
@@ -3353,7 +3358,11 @@ describe("Authoritative private rooms", () => {
           .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
           .toArray()[0];
         const saved = JSON.parse(row.json) as GameState;
-        const { marketEvents: _market, ...v14 } = saved.config;
+        const {
+          auctionRule: _auction,
+          marketEvents: _market,
+          ...v14
+        } = saved.config;
         const { sellBeyondDebt: _extraSales, ...v13 } = v14;
         const { startLandingBonus: _bonus, ...v12 } = v13;
         const { festivalDistribution: _distribution, ...v11 } = v12;
@@ -3492,6 +3501,7 @@ describe("Authoritative private rooms", () => {
       const saved = JSON.parse(row.json) as GameState;
       const {
         escapeCard: _escape,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3660,6 +3670,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3782,6 +3793,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3962,6 +3974,7 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,

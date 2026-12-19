@@ -25,6 +25,13 @@ export type GameConfig = {
   readonly taiXiuTile?: boolean;
   readonly roundPowerCut?: boolean;
   readonly marketEvents?: boolean;
+  /**
+   * "quick" (rules 17+): the player who declined stays out of the sale, bids
+   * stop at 110% of the land price and each turn lasts at most ten seconds.
+   */
+  readonly auctionRule?: "classic" | "quick";
+  /** A room may turn the sale of declined land off. Absent means on. */
+  readonly auctions?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;

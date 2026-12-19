@@ -116,10 +116,11 @@ const LOBBY_LIFETIME = 7_200_000;
  * 13 pays 1.5x salary for a clockwise landing exactly on Start;
  * 14 lets a seller who has settled their debt keep selling.
  * 15 adds bank contracts, auctions and an expanded chance deck.
- * 16 adds extended boards, character bonuses and a round cap on power cuts.
- * 17 adds the Tai Xiu mini-game tile at board position 20.
+ * 16 adds extended boards, character bonuses and a round cap on power cuts;
+ * 17 adds the Tai Xiu mini-game tile at board position 20;
+ * 18 shortens auctions (see GameConfig.auctionRule).
  */
-const RULES_VERSION = 17;
+const RULES_VERSION = 18;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -137,12 +138,14 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 14 &&
     version !== 15 &&
     version !== 16 &&
-    version !== 17
+    version !== 17 &&
+    version !== 18
   )
     throw new Error("Unsupported saved rules version");
   return {
     ...(version >= 17 ? { taiXiuTile: true } : {}),
     ...(version >= 16 ? { roundPowerCut: true } : {}),
+    auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
         ? ("eight" as const)
@@ -372,6 +375,7 @@ export class GameRoom extends DurableObject<Env> {
     const turnOrder = state.config.turnOrderRule;
     const festivalDistribution = state.config.festivalDistribution;
     const startBonus = state.config.startLandingBonus;
+    const auctionRule = state.config.auctionRule;
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
@@ -379,6 +383,10 @@ export class GameRoom extends DurableObject<Env> {
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&
         (rulesVersion >= 14 || extraSales !== undefined)) ||
+      // Saves through version 16 keep the original auction.
+      (rulesVersion !== null &&
+        auctionRule !== frozen.auctionRule &&
+        (rulesVersion >= 18 || auctionRule !== undefined)) ||
       // Saves through version 12 retain their flat salary.
       (rulesVersion !== null &&
         startBonus !== frozen.startLandingBonus &&
@@ -1433,7 +1441,7 @@ export class GameRoom extends DurableObject<Env> {
       this.send(socket, { type: "ack", id: message.id });
     };
     if (op.type === "character") {
-      if (saved || this.readMeta<number>("rulesVersion") !== 16)
+      if (saved || (this.readMeta<number>("rulesVersion") ?? 0) < 16)
         return this.reject(socket, message.id, "game-already-started");
       if (
         !this.controlledSeats(seat).includes(op.seat) &&
