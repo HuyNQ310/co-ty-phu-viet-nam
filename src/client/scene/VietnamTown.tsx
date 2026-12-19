@@ -177,7 +177,7 @@ function OnePillarPagoda() {
   const roof = useMemo(tiledRoof, []);
   const [x, z] = CAROUSEL.position;
   return (
-    <group position={[x, LAWN_TOP, z]}>
+    <group position={[x, LAWN_TOP, z]} scale={1.32}>
       <mesh position={[0, 0.01, 0]} receiveShadow>
         <cylinderGeometry args={[0.21, 0.22, 0.02, 20]} />
         <meshStandardMaterial color={STONE} />
@@ -257,7 +257,7 @@ function LotusPond({ animated }: { animated: boolean }) {
     boat.current.rotation.set(Math.sin(time * 1.6) * 0.04, -a, 0);
   });
   return (
-    <group position={[x, LAWN_TOP, z]}>
+    <group position={[x, LAWN_TOP, z]} scale={1.35}>
       {/* Ho Guom lake stone rim and emerald water */}
       <mesh position={[0, 0.008, 0]} receiveShadow>
         <cylinderGeometry args={[0.25, 0.26, 0.016, 20]} />
@@ -352,7 +352,7 @@ function RiceTerraces({ animated }: { animated: boolean }) {
     );
   });
   return (
-    <group position={[x, LAWN_TOP, z]}>
+    <group position={[x, LAWN_TOP, z]} scale={1.32}>
       {steps.map(([radius, color], index) => (
         <group key={radius}>
           <mesh
@@ -978,10 +978,56 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
     return list;
   }, []);
 
+  const bushSpots = useMemo(() => {
+    const spots: { x: number; z: number; scale: number; color: string }[] = [];
+    const palette = ["#48a64d", "#64bf52", "#3b8a42", "#e8a838"];
+    for (let corner = 0; corner < 4; corner++) {
+      for (const [dist, across, sc] of [
+        [2.72, -0.45, 1.2],
+        [2.72, 0.45, 1.2],
+        [3.05, -0.42, 1.05],
+        [3.05, 0.42, 1.05],
+        [2.32, -0.82, 1.1],
+        [2.32, 0.82, 1.1],
+        [1.92, -0.48, 0.95],
+        [1.92, 0.48, 0.95],
+      ] as const) {
+        const [x, z] = avenuePoint(corner, dist, across);
+        spots.push({
+          x,
+          z,
+          scale: sc,
+          color: palette[(corner + Math.round(dist * 10)) % palette.length],
+        });
+      }
+    }
+    return spots;
+  }, []);
+
+  const bushes = useRef<THREE.InstancedMesh>(null);
   const walkers = useRef<THREE.InstancedMesh>(null);
   const walkerHats = useRef<THREE.InstancedMesh>(null);
   const marketBoats = useRef<THREE.Group>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => {
+    const mesh = bushes.current;
+    if (!mesh) return;
+    const obj = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < bushSpots.length; i++) {
+      const b = bushSpots[i];
+      obj.position.set(b.x, LAWN_TOP + 0.03 * b.scale, b.z);
+      obj.rotation.set(0, i * 0.9, 0);
+      obj.scale.set(b.scale, b.scale * 0.8, b.scale);
+      obj.updateMatrix();
+      mesh.setMatrixAt(i, obj.matrix);
+      col.set(b.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [bushSpots]);
 
   useFrame(({ clock }) => {
     const t = animated ? clock.elapsedTime : 0;
@@ -1087,6 +1133,16 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
 
   return (
     <group>
+      {/* Lush park shrubs filling outer corner lawns */}
+      <instancedMesh
+        ref={bushes}
+        args={[undefined, undefined, bushSpots.length]}
+        castShadow
+      >
+        <dodecahedronGeometry args={[0.055, 0]} />
+        <meshStandardMaterial roughness={0.82} />
+      </instancedMesh>
+
       {/* Roundabout and avenue flower beds */}
       <instancedMesh
         ref={flowerBases}
@@ -1399,6 +1455,7 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
           LAWN_TOP,
           avenuePoint(0, 2.48, 0.56)[1],
         ]}
+        scale={1.38}
       >
         <mesh position={[0, 0.008, 0]} receiveShadow>
           <boxGeometry args={[0.28, 0.014, 0.14]} />

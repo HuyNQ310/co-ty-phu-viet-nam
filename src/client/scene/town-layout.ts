@@ -215,17 +215,19 @@ export function townTrees(): readonly TownTree[] {
       ),
     ),
     ...(SIDE_STEPS === 8
-      ? []
+      ? [0, 1, 2, 3].flatMap((side) =>
+          [-0.78, 0.78].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.9))),
+        )
       : [0, 1, 2, 3].flatMap((side) =>
           [-0.75, 0.75].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.94))),
         )),
     // Park strips between each street of plots and the board road.
     ...[0, 1, 2, 3].flatMap((side) =>
       (SIDE_STEPS === 8
-        ? [-0.92, -0.48, 0.48, 0.92]
+        ? [-1.42, -1.06, -0.7, -0.35, 0, 0.35, 0.7, 1.06, 1.42]
         : [-2.1, -1.6, -1.1, -0.6, 0.6, 1.1, 1.6, 2.1]
       ).map((along) =>
-        tree(lawnPoint(side, along, SIDE_STEPS === 8 ? 0.4 : 0.32)),
+        tree(lawnPoint(side, along, SIDE_STEPS === 8 ? 0.34 : 0.32)),
       ),
     ),
   ].filter(
