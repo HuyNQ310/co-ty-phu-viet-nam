@@ -525,25 +525,36 @@ export function cheerCue(kind: Cheer, intensity = 1) {
   });
 }
 
-/** Speaks a short regional Vietnamese greeting when landing on a Vietnam city. */
-export function speakGreeting(text: string) {
+/** Plays a warm Vietnamese pentatonic regional chime when landing on a Vietnam city. */
+export function speakGreeting(
+  _text: string,
+  region: "north" | "central" | "south" = "north",
+) {
   const level = sfxLevel();
-  if (
-    level <= 0 ||
-    typeof window === "undefined" ||
-    !("speechSynthesis" in window)
-  )
-    return;
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "vi-VN";
-    utterance.volume = Math.min(1, Math.max(0, level));
-    utterance.rate = 1.05;
-    window.speechSynthesis.speak(utterance);
-  } catch {
-    /* Speech synthesis is optional. */
-  }
+  if (level <= 0) return;
+  const ctx = ensureContext();
+  if (ctx?.state !== "running") return;
+  // Distinct pentatonic motifs for North, Central, and South Vietnam.
+  const notes =
+    region === "north"
+      ? [523.25, 659.25, 783.99]
+      : region === "central"
+        ? [440.0, 523.25, 659.25]
+        : [392.0, 493.88, 587.33];
+  notes.forEach((hz, i) => {
+    const start = ctx.currentTime + i * 0.085;
+    const end = start + 0.22;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level * 0.22, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(end + 0.01);
+  });
 }
 
 /** Crisp two-note chime when it becomes the local player's turn. */

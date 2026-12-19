@@ -372,15 +372,37 @@ function RegionalGreeting() {
         if (!tile || tile.kind !== "city") return;
         const name = tileName(tile.index, context.next.config);
         const third = board.length / 3;
-        const text =
+        const region: "north" | "central" | "south" =
           tile.index < third
-            ? `${name} xin chào bạn!`
+            ? "north"
             : tile.index < third * 2
+              ? "central"
+              : "south";
+        const localGreetings: Record<string, string> = {
+          "Hà Nội": "Hà Nội chào bác nhé!",
+          "Hải Phòng": "Hải Phòng không lòng vòng, mời vào!",
+          "Hạ Long": "Hạ Long đón bạn ra khơi!",
+          "Sa Pa": "Sa Pa sương mù chào bạn!",
+          Huế: "Huế thương mời bạn ghé chơi!",
+          "Đà Nẵng": "Đà Nẵng mến chào quý khách!",
+          "Hội An": "Phố cổ Hội An chào bạn!",
+          "Nha Trang": "Nha Trang biển xanh đón bạn!",
+          "Đà Lạt": "Đà Lạt se lạnh chào bạn!",
+          "Vũng Tàu": "Vũng Tàu gió biển chào nha!",
+          "TP.HCM": "Sài Gòn mến chào nha!",
+          "Cần Thơ": "Cần Thơ gạo trắng nước trong đón bạn!",
+          "Phú Quốc": "Đảo ngọc Phú Quốc chào bạn!",
+        };
+        const text =
+          localGreetings[name] ??
+          (region === "north"
+            ? `${name} xin chào bạn nhé!`
+            : region === "central"
               ? `Thương mời bạn ghé ${name}!`
-              : `Bà con ${name} mến chào bạn!`;
+              : `Bà con ${name} mến chào nha!`);
         seq.current += 1;
         setGreeting({ id: seq.current, text });
-        if (!context.reducedMotion) speakGreeting(text);
+        if (!context.reducedMotion) speakGreeting(text, region);
         window.clearTimeout(timer);
         timer = window.setTimeout(() => setGreeting(null), 1700);
       },
