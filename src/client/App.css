@@ -2855,6 +2855,17 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   }
 }
 
+@media (max-width: 600px) {
+  .personal-settings-trigger > span {
+    display: none;
+  }
+}
+@media (max-width: 900px), (max-height: 540px) {
+  .lobby-shell {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
 @media (max-width: 480px) {
   .topbar {
     padding: 0 20px;
@@ -3766,13 +3777,42 @@ dialog .world-notice {
 
 @media (hover: none) and (pointer: coarse) and (orientation: landscape),
   (max-height: 540px) and (orientation: landscape) {
-  .game-tools {
+  .match-topbar {
     top: max(6px, env(safe-area-inset-top));
+    gap: 10px;
+  }
+  .match-topbar .brand {
+    font-size: 16px;
+  }
+  .match-topbar .brand-mark {
+    display: none;
+  }
+  .match-time {
+    font-size: 9px;
+  }
+  .match-time .match-clock {
+    font-size: 13px;
+  }
+  .game-tools {
+    top: max(30px, calc(env(safe-area-inset-top) + 26px));
     gap: 4px;
   }
   .game-tool-button {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
+  }
+  .world-notice {
+    top: max(64px, calc(env(safe-area-inset-top) + 58px));
+    max-width: min(320px, calc(100vw - 340px));
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+  .world-notice div div {
+    font-size: 10px;
+  }
+  .game-shell
+    .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"] {
+    zoom: 0.86;
   }
   .player-card {
     --hud-inset: 8px;
@@ -3798,7 +3838,7 @@ dialog .world-notice {
   }
   .player-card[data-seat="1"],
   .player-card[data-seat="2"] {
-    top: max(42px, calc(env(safe-area-inset-top) + 36px));
+    top: max(46px, calc(env(safe-area-inset-top) + 40px));
   }
   .player-card[data-seat="0"],
   .player-card[data-seat="3"] {
@@ -3812,12 +3852,12 @@ dialog .world-notice {
   }
   .contextual-action {
     width: min(390px, calc(100vw - 332px));
-    bottom: 8px;
-    max-height: calc(100svh - 54px);
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 54px);
   }
   .tool-drawer {
-    top: 42px;
-    max-height: calc(100svh - 54px);
+    top: max(46px, calc(env(safe-area-inset-top) + 40px));
+    max-height: calc(100dvh - 58px);
     padding: 12px 14px;
   }
   .match-connection,

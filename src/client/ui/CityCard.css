@@ -330,3 +330,15 @@
     font-size: 20px;
   }
 }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
+  .city-card-dialog {
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+  }
+  .city-card {
+    min-height: 0;
+    padding: 24px 16px 14px;
+  }
+}
