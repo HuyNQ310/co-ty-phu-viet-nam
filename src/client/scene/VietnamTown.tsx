@@ -1017,7 +1017,9 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
     const walls = ["#ffcb55", "#f6d88b", "#f4b942", "#ffe08a"];
     const roofs = ["#c4422c", "#a63a28", "#b9482e", "#8f3624"];
     for (let side = 0; side < 4; side++) {
-      for (const [idx, along] of [-1.62, -0.88, 0.88, 1.62].entries()) {
+      for (const [idx, along] of [
+        -1.85, -1.25, -0.58, 0, 0.58, 1.25, 1.85,
+      ].entries()) {
         const [x, z] = lawnPoint(side, along, 0.2);
         list.push({
           x,
@@ -1052,16 +1054,16 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
     const col = new THREE.Color();
     for (let i = 0; i < oldQuarterSpots.length; i++) {
       const s = oldQuarterSpots[i];
-      obj.position.set(s.x, LAWN_TOP + 0.065, s.z);
+      obj.position.set(s.x, LAWN_TOP + 0.075, s.z);
       obj.rotation.set(0, s.rotY, 0);
-      obj.scale.set(1, 1, 1);
+      obj.scale.set(1.2, 1.15, 1.2);
       obj.updateMatrix();
       wMesh.setMatrixAt(i, obj.matrix);
       col.set(s.wallColor);
       wMesh.setColorAt(i, col);
 
-      obj.position.set(s.x, LAWN_TOP + 0.13, s.z);
-      obj.scale.set(0.24, 0.095, 0.22);
+      obj.position.set(s.x, LAWN_TOP + 0.15, s.z);
+      obj.scale.set(0.28, 0.11, 0.26);
       obj.updateMatrix();
       rMesh.setMatrixAt(i, obj.matrix);
       col.set(s.roofColor);
@@ -1563,6 +1565,122 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
         <coneGeometry args={[0.024, 0.016, 10]} />
         <meshStandardMaterial color="#f1dda0" roughness={0.7} />
       </instancedMesh>
+
+      {/* Side 0: Ben Thanh Market clock tower hall */}
+      <group
+        position={[
+          lawnPoint(0, 0, 1.05)[0],
+          LAWN_TOP,
+          lawnPoint(0, 0, 1.05)[1],
+        ]}
+      >
+        <mesh position={[0, 0.055, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.36, 0.11, 0.18]} />
+          <meshStandardMaterial color="#f5e3b8" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.125, 0]} castShadow>
+          <boxGeometry args={[0.38, 0.03, 0.2]} />
+          <meshStandardMaterial color="#c4422c" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.17, 0]} castShadow>
+          <boxGeometry args={[0.11, 0.14, 0.11]} />
+          <meshStandardMaterial color="#f5e3b8" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.255, 0]} castShadow>
+          <coneGeometry args={[0.085, 0.05, 4]} />
+          <meshStandardMaterial color="#c4422c" roughness={0.72} />
+        </mesh>
+        <mesh position={[0, 0.185, 0.058]}>
+          <cylinderGeometry args={[0.026, 0.026, 0.008, 12]} />
+          <meshStandardMaterial color="#fffdf5" />
+        </mesh>
+      </group>
+
+      {/* Side 1: Khue Van Cac crimson & gold pavilion */}
+      <group
+        position={[
+          lawnPoint(1, 0, 1.05)[0],
+          LAWN_TOP,
+          lawnPoint(1, 0, 1.05)[1],
+        ]}
+        rotation={[0, Math.PI / 2, 0]}
+      >
+        <mesh position={[0, 0.045, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.24, 0.09, 0.16]} />
+          <meshStandardMaterial color={STONE} roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.13, 0]} castShadow>
+          <boxGeometry args={[0.16, 0.08, 0.14]} />
+          <meshStandardMaterial color={LACQUER} roughness={0.72} />
+        </mesh>
+        <mesh position={[0, 0.19, 0]} castShadow>
+          <coneGeometry args={[0.14, 0.06, 4]} />
+          <meshStandardMaterial color="#b9482e" roughness={0.72} />
+        </mesh>
+        <mesh position={[0, 0.13, 0.072]}>
+          <cylinderGeometry args={[0.024, 0.024, 0.008, 12]} />
+          <meshStandardMaterial color={GOLD} />
+        </mesh>
+      </group>
+
+      {/* Side 2: Grand Lotus Pool & Gazebo */}
+      <group
+        position={[
+          lawnPoint(2, 0, 1.05)[0],
+          LAWN_TOP,
+          lawnPoint(2, 0, 1.05)[1],
+        ]}
+      >
+        <mesh position={[0, 0.008, 0]} receiveShadow>
+          <cylinderGeometry args={[0.19, 0.2, 0.016, 16]} />
+          <meshStandardMaterial color={STONE} roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.018, 0]}>
+          <cylinderGeometry args={[0.165, 0.165, 0.008, 16]} />
+          <meshStandardMaterial color="#37a89a" roughness={0.25} />
+        </mesh>
+        <mesh position={[0, 0.06, 0]} castShadow>
+          <cylinderGeometry args={[0.04, 0.046, 0.08, 8]} />
+          <meshStandardMaterial color={LACQUER} />
+        </mesh>
+        <mesh position={[0, 0.125, 0]} castShadow>
+          <coneGeometry args={[0.11, 0.055, 8]} />
+          <meshStandardMaterial color="#b9482e" />
+        </mesh>
+      </group>
+
+      {/* Side 3: Night Market Lantern Arches */}
+      <group
+        position={[
+          lawnPoint(3, 0, 1.05)[0],
+          LAWN_TOP,
+          lawnPoint(3, 0, 1.05)[1],
+        ]}
+        rotation={[0, Math.PI / 2, 0]}
+      >
+        {[-0.12, 0, 0.12].map((ax) => (
+          <group key={ax} position={[ax, 0, 0]}>
+            {[-0.08, 0.08].map((pz) => (
+              <mesh key={pz} position={[0, 0.065, pz]} castShadow>
+                <cylinderGeometry args={[0.007, 0.009, 0.13, 6]} />
+                <meshStandardMaterial color={LACQUER} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.13, 0]}>
+              <boxGeometry args={[0.012, 0.012, 0.18]} />
+              <meshStandardMaterial color={GOLD} />
+            </mesh>
+            <mesh position={[0, 0.11, 0]}>
+              <sphereGeometry args={[0.022, 8, 6]} />
+              <meshStandardMaterial
+                color="#ff4d38"
+                emissive="#ff7a29"
+                emissiveIntensity={0.85}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
 
       {/* Corner 0: Floating market (Cho noi) canal with fruit-laden boats */}
       <group
