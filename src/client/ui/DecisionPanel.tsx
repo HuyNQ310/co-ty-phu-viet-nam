@@ -52,6 +52,7 @@ import CityIllustration from "./CityIllustration.js";
 import { cardName } from "./chance-display.js";
 import Icon from "./Icon.js";
 import { BankOffer, WorldNotice } from "./Market.js";
+import { buyoutScene, NoticeArt } from "./Notice.js";
 import RollButton from "./RollButton.js";
 import { SkillButton } from "./SkillButton.js";
 import "./DecisionPanel.css";
@@ -1725,6 +1726,11 @@ export default function DecisionPanel({
           <div className="decision-illustration">
             {pending?.kind === "island" ? (
               <CardArt className="decision-island-art" card="Stranded" />
+            ) : pending?.kind === "buyout" && owner ? (
+              <NoticeArt
+                scene={buyoutScene(seat, owner.seat)}
+                price={money(cost)}
+              />
             ) : (
               <CityIllustration
                 level={selectedLevel}

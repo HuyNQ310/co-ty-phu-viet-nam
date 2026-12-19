@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import type { CSSProperties, Ref } from "react";
+import { type CSSProperties, type Ref, useId } from "react";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
 import { money, PLAYER_COLORS, tileName } from "./board-display.js";
@@ -27,13 +27,20 @@ const SIGNS = {
   buyout: { x: 530, y: 265, width: 231 },
 } as const;
 
+export function buyoutScene(buyer: number, owner: number) {
+  const b = buyer % 4;
+  const o = owner % 4 === b ? (owner + 1) % 4 : owner % 4;
+  return `buyout-${b}-${o}`;
+}
+
 /** The scene in its cloud, with the real price written on its blank sign. */
-function NoticeArt({ scene, price }: { scene: string; price: string }) {
+export function NoticeArt({ scene, price }: { scene: string; price: string }) {
   const sign = SIGNS[scene.startsWith("buyout") ? "buyout" : "buy"];
+  const clipId = useId();
   return (
     <svg className="notice-art" viewBox="0 0 800 470" aria-hidden="true">
       <defs>
-        <clipPath id="notice-stage">
+        <clipPath id={clipId}>
           <path d={STAGE} />
         </clipPath>
       </defs>
@@ -43,7 +50,7 @@ function NoticeArt({ scene, price }: { scene: string; price: string }) {
         width="800"
         height="470"
         preserveAspectRatio="xMidYMid slice"
-        clipPath="url(#notice-stage)"
+        clipPath={`url(#${clipId})`}
       />
       <text
         x={sign.x}
