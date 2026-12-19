@@ -290,9 +290,20 @@
 }
 .player-card.active {
   scale: 1.05;
-  filter: drop-shadow(
-    0 0 14px color-mix(in srgb, var(--player-color) 65%, transparent)
-  );
+  animation: active-pulse 2.2s ease-in-out infinite;
+}
+@keyframes active-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(
+      0 0 10px color-mix(in srgb, var(--player-color) 55%, transparent)
+    );
+  }
+  50% {
+    filter: drop-shadow(
+      0 0 20px color-mix(in srgb, var(--player-color) 85%, #ffd45e)
+    );
+  }
 }
 .player-name-row {
   display: flex;
@@ -592,10 +603,21 @@
   box-shadow:
     0 var(--push) 0 #b87b14,
     0 calc(var(--push) + 4px) 12px rgba(20, 26, 38, 0.25);
+  animation: skill-pop 300ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
   transition:
     transform 100ms ease,
     box-shadow 100ms ease,
     filter 120ms ease;
+}
+@keyframes skill-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .game-shell
   .decision-panel
@@ -2933,6 +2955,8 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
     animation-duration: 0s;
   }
   .spinner,
+  .player-card.active,
+  .game-shell .decision-panel .skill-button,
   .game-shell
     .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
   .game-shell
@@ -2952,6 +2976,8 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
 .game-shell[data-reduced-motion="true"] .roll-button {
   transition: none;
 }
+.game-shell[data-reduced-motion="true"] .player-card.active,
+.game-shell[data-reduced-motion="true"] .decision-panel .skill-button,
 .game-shell[data-reduced-motion="true"]
   .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
 .game-shell[data-reduced-motion="true"]

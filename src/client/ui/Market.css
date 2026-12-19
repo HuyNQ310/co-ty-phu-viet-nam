@@ -214,6 +214,22 @@
     translate: 0 0;
   }
 }
+.world-notice > span:first-child {
+  display: inline-block;
+  animation: event-bob 2.4s ease-in-out infinite;
+}
+@keyframes event-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+:root[data-reduced-motion="true"] .world-notice > span:first-child {
+  animation: none;
+}
 @media (max-width: 700px) {
   .world-notice {
     font-size: 12px;
