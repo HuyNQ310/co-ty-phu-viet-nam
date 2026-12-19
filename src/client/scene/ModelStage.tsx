@@ -12,20 +12,26 @@ export default function ModelStage({
   angle,
   zoom,
   seat,
+  look,
+  color,
 }: {
   place: string;
   angle: number;
   zoom: number;
   seat?: Seat;
+  look?: number;
+  color?: string;
 }) {
   const concert = seat === undefined && place === "Concert";
   const animated = !useResolvedReducedMotion() && concert;
-  const { kind, hat, mood, outfit, tone, hair } = useCharacter(seat ?? 0);
+  const { kind, hat, mood, outfit, tone, hair } = useCharacter(seat ?? 0, look);
+  const seatColor =
+    color ?? (seat === undefined ? "#1264ce" : PLAYER_COLORS[seat]);
   const geometry = useMemo(() => {
     const model =
       seat === undefined
         ? siteGeometry(concert ? "ConcertHost" : place)
-        : mascot(kind, hat, mood, PLAYER_COLORS[seat], outfit, tone, hair);
+        : mascot(kind, hat, mood, seatColor, outfit, tone, hair);
     model.computeBoundingBox();
     const bounds = model.boundingBox;
     if (bounds && !concert) {
@@ -40,7 +46,7 @@ export default function ModelStage({
       model.scale(scale, scale, scale);
     }
     return model;
-  }, [concert, place, seat, kind, hat, mood, outfit, tone, hair]);
+  }, [concert, place, seat, seatColor, kind, hat, mood, outfit, tone, hair]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <Canvas

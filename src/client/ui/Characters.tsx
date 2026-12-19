@@ -527,20 +527,23 @@ export function Portrait({
     </svg>
   );
 }
-export function CharacterPicker() {
+export function WardrobeEditor({
+  seat,
+  value,
+  onChange,
+  previewColor,
+}: {
+  seat: Seat;
+  value: number;
+  onChange: (value: number) => void;
+  previewColor?: string;
+}) {
   const { t } = useLocale();
-  const [seat, setSeat] = useState<Seat>(0);
   const [angle, setAngle] = useState(-20);
   const dragX = useRef<number | null>(null);
-  const look = useCharacter(seat);
+  const look = useCharacter(seat, value);
   const { kind, hat, mood, outfit, tone, hair } = look;
-  function save(value: number) {
-    styles[seat] = value;
-    try {
-      localStorage.setItem(key, JSON.stringify(styles));
-    } catch {}
-    for (const fn of listeners) fn();
-  }
+  const badgeColor = previewColor ?? PLAYER_COLORS[seat];
   const rows = [
     [
       t("Personnage", "Character", "Nhân vật"),
@@ -628,6 +631,92 @@ export function CharacterPicker() {
     ],
   ] as const;
   return (
+    <div className="style-body">
+      <div className="style-stage-col">
+        <div
+          className="style-face"
+          style={{
+            background: `radial-gradient(circle at 50% 35%, #fffaf0 0%, ${badgeColor}24 100%)`,
+            borderColor: `${badgeColor}66`,
+          }}
+          onPointerDown={(e) => {
+            dragX.current = e.clientX;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (dragX.current === null) return;
+            const delta = e.clientX - dragX.current;
+            dragX.current = e.clientX;
+            setAngle((prev) => prev + delta * 0.9);
+          }}
+          onPointerUp={() => {
+            dragX.current = null;
+          }}
+          onPointerCancel={() => {
+            dragX.current = null;
+          }}
+        >
+          <Suspense fallback={<Portrait seat={seat} {...look} />}>
+            <ModelStage
+              seat={seat}
+              place="Hà Nội"
+              angle={angle}
+              zoom={1.18}
+              look={value}
+              color={badgeColor}
+            />
+          </Suspense>
+          <span className="style-rotate-hint" aria-hidden="true">
+            ↻ 360°
+          </span>
+        </div>
+        <button
+          type="button"
+          className="shuffle-style"
+          onClick={() =>
+            onChange(
+              (look.value + 1 + Math.floor(Math.random() * 74843)) % 74844,
+            )
+          }
+        >
+          🎲 {t("Au hasard", "Randomize", "Phối ngẫu nhiên")}
+        </button>
+      </div>
+      <div className="wardrobe-groups">
+        {rows.map(([label, options, current, weight]) => (
+          <div key={label} className="wardrobe-group">
+            <span className="wardrobe-label">{label}</span>
+            <div className="wardrobe-chips">
+              {options.map((v, i) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="wardrobe-chip"
+                  aria-pressed={i === current}
+                  onClick={() => onChange(look.value + (i - current) * weight)}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+export function CharacterPicker() {
+  const { t } = useLocale();
+  const [seat, setSeat] = useState<Seat>(0);
+  const look = useCharacter(seat);
+  function save(value: number) {
+    styles[seat] = value;
+    try {
+      localStorage.setItem(key, JSON.stringify(styles));
+    } catch {}
+    for (const fn of listeners) fn();
+  }
+  return (
     <fieldset className="stylist">
       <legend>
         {t(
@@ -646,74 +735,7 @@ export function CharacterPicker() {
           />
         ))}
       </div>
-      <div className="style-body">
-        <div className="style-stage-col">
-          <div
-            className="style-face"
-            style={{
-              background: `radial-gradient(circle at 50% 35%, #fffaf0 0%, ${PLAYER_COLORS[seat]}24 100%)`,
-              borderColor: `${PLAYER_COLORS[seat]}66`,
-            }}
-            onPointerDown={(e) => {
-              dragX.current = e.clientX;
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              if (dragX.current === null) return;
-              const delta = e.clientX - dragX.current;
-              dragX.current = e.clientX;
-              setAngle((prev) => prev + delta * 0.9);
-            }}
-            onPointerUp={() => {
-              dragX.current = null;
-            }}
-            onPointerCancel={() => {
-              dragX.current = null;
-            }}
-          >
-            <Suspense fallback={<Portrait seat={seat} {...look} />}>
-              <ModelStage
-                seat={seat}
-                place="Hà Nội"
-                angle={angle}
-                zoom={1.18}
-              />
-            </Suspense>
-            <span className="style-rotate-hint" aria-hidden="true">
-              ↻ 360°
-            </span>
-          </div>
-          <button
-            type="button"
-            className="shuffle-style"
-            onClick={() =>
-              save((look.value + 1 + Math.floor(Math.random() * 74843)) % 74844)
-            }
-          >
-            🎲 {t("Au hasard", "Randomize", "Phối ngẫu nhiên")}
-          </button>
-        </div>
-        <div className="wardrobe-groups">
-          {rows.map(([label, options, current, weight]) => (
-            <div key={label} className="wardrobe-group">
-              <span className="wardrobe-label">{label}</span>
-              <div className="wardrobe-chips">
-                {options.map((v, i) => (
-                  <button
-                    key={v}
-                    type="button"
-                    className="wardrobe-chip"
-                    aria-pressed={i === current}
-                    onClick={() => save(look.value + (i - current) * weight)}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <WardrobeEditor seat={seat} value={look.value} onChange={save} />
     </fieldset>
   );
 }

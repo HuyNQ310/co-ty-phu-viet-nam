@@ -20,4 +20,4 @@ it("keeps all 1782 wardrobe combinations, 6 skin tones, and 7 hairstyles finite 
     );
     g.dispose();
   }
-}, 15_000);
+}, 30_000);

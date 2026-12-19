@@ -6,6 +6,7 @@ import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
+import { WardrobeEditor } from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
@@ -234,163 +235,12 @@ function ChooseLook({
           </section>
         ) : (
           <>
-            <PlayerAvatar
+            <WardrobeEditor
               seat={seat}
-              look={draft}
+              value={draft}
+              onChange={setDraft}
               previewColor={PALETTE[color]}
             />
-            <h3>
-              {t(
-                "Choix libre",
-                "Duplicates allowed",
-                "Được chọn trùng nhân vật",
-              )}
-            </h3>
-            <div>
-              {names.map((name, i) => (
-                <button
-                  type="button"
-                  key={name}
-                  aria-pressed={draft % 11 === i}
-                  onClick={() => setDraft(draft - (draft % 11) + i)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            <label>
-              {t("Chapeau", "Headwear", "Phụ kiện")}{" "}
-              <select
-                value={Math.floor(draft / 11) % 6}
-                onChange={(e) =>
-                  setDraft(
-                    draft +
-                      (Number(e.target.value) - (Math.floor(draft / 11) % 6)) *
-                        11,
-                  )
-                }
-              >
-                {[
-                  t("Aucun", "None", "Không mũ"),
-                  "Nón lá",
-                  t("Couronne", "Crown", "Vương miện"),
-                  t("Bonnet", "Beanie", "Mũ len"),
-                  t("Bandeau", "Bandana", "Băng đô"),
-                  t("Aviateur", "Aviator", "Kính ngầu"),
-                ].map((v, i) => (
-                  <option key={v} value={i}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("Coiffure", "Hairstyle", "Kiểu tóc")}{" "}
-              <select
-                value={Math.floor(draft / 10692) % 7}
-                onChange={(e) =>
-                  setDraft(
-                    draft +
-                      (Number(e.target.value) -
-                        (Math.floor(draft / 10692) % 7)) *
-                        10692,
-                  )
-                }
-              >
-                {[
-                  t("Défaut", "Default", "Mặc định"),
-                  t("Court", "Short", "Tóc ngắn"),
-                  t("Blanc hérissé", "White Spikes", "Tóc Gojo"),
-                  t("Flamme", "Orange Spikes", "Tóc gai cam"),
-                  t("Couettes", "Twin-tails", "Tóc 2 chùm"),
-                  t("Brume", "Mist Long", "Tóc Muichiro"),
-                  t("Frieren", "Frieren Twin-tails", "Tóc Frieren"),
-                ].map((v, i) => (
-                  <option key={v} value={i}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("Tenue", "Outfit", "Trang phục")}{" "}
-              <select
-                value={Math.floor(draft / 198) % 9}
-                onChange={(e) =>
-                  setDraft(
-                    draft +
-                      (Number(e.target.value) - (Math.floor(draft / 198) % 9)) *
-                        198,
-                  )
-                }
-              >
-                {[
-                  t("Classique", "Classic", "Mặc định"),
-                  t("Blouson", "Jacket", "Áo khoác"),
-                  t("Marin", "Sailor", "Thủy thủ"),
-                  t("Costume", "Tycoon Suit", "Vest Tỷ Phú"),
-                  t("Áo dài", "Áo dài", "Áo dài"),
-                  t("Armure", "Cyber Armor", "Giáp công nghệ"),
-                  t("Jujutsu", "Jujutsu", "Chú Thuật"),
-                  t("Pourfendeur", "Slayer", "Diệt Quỷ"),
-                  t("Mage", "Mage", "Pháp Sư"),
-                ].map((v, i) => (
-                  <option key={v} value={i}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("Teint", "Skin tone", "Màu da")}{" "}
-              <select
-                value={Math.floor(draft / 1782) % 6}
-                onChange={(e) =>
-                  setDraft(
-                    draft +
-                      (Number(e.target.value) -
-                        (Math.floor(draft / 1782) % 6)) *
-                        1782,
-                  )
-                }
-              >
-                {[
-                  t("Défaut", "Default", "Mặc định"),
-                  t("Clair", "Porcelain", "Trắng sứ"),
-                  t("Pêche", "Peach", "Tự nhiên"),
-                  t("Miel", "Honey", "Mật ong"),
-                  t("Caramel", "Warm Tan", "Nâu ấm"),
-                  t("Jade", "Mint", "Ngọc bích"),
-                ].map((v, i) => (
-                  <option key={v} value={i}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t("Expression", "Expression", "Biểu cảm")}{" "}
-              <select
-                value={Math.floor(draft / 66) % 3}
-                onChange={(e) =>
-                  setDraft(
-                    draft +
-                      (Number(e.target.value) - (Math.floor(draft / 66) % 3)) *
-                        66,
-                  )
-                }
-              >
-                {[
-                  t("Sourire", "Smile", "Mỉm cười"),
-                  t("Clin d’œil", "Wink", "Nháy mắt"),
-                  t("Rire", "Laugh", "Cười tít mắt"),
-                ].map((v, i) => (
-                  <option key={v} value={i}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
             <fieldset className="ownership-colors">
               <legend>
                 {t("Couleur", "Property color", "Màu sở hữu")} · {labels[color]}
