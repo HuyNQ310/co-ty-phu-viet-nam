@@ -565,6 +565,9 @@
   gap: 10px;
   margin-top: 0;
 }
+.game-shell .decision-panel[data-kind="roll"] .roll-control:has(+ *) {
+  margin-bottom: 34px;
+}
 .game-shell .decision-panel .skill-button {
   --push: 5px;
   position: relative;

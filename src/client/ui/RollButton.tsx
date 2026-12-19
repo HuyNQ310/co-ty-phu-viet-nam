@@ -21,11 +21,26 @@ export default function RollButton({
 }) {
   const [power, setPower] = useState<number | null>(null);
   const start = useRef<number | null>(null),
-    frame = useRef(0);
+    frame = useRef(0),
+    pointerDown = useRef(false),
+    skipNextClick = useRef(false);
   function cancel() {
     cancelAnimationFrame(frame.current);
     start.current = null;
+    pointerDown.current = false;
     setPower(null);
+  }
+  function releaseThrow() {
+    if (disabled) {
+      cancel();
+      return;
+    }
+    const value =
+      start.current === null
+        ? 35
+        : throwStrength(performance.now() - start.current);
+    cancel();
+    roll(value);
   }
   useEffect(() => {
     const reset = () => {
@@ -76,9 +91,19 @@ export default function RollButton({
         aria-description={hint}
         onPointerDown={(e) => {
           if (!disabled && e.isPrimary && e.button === 0) {
-            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            pointerDown.current = true;
+            skipNextClick.current = false;
             charge();
           }
+        }}
+        onPointerUp={(e) => {
+          if (!pointerDown.current) return;
+          if (e.currentTarget.hasPointerCapture?.(e.pointerId))
+            e.currentTarget.releasePointerCapture?.(e.pointerId);
+          pointerDown.current = false;
+          skipNextClick.current = true;
+          releaseThrow();
         }}
         onPointerCancel={cancel}
         onBlur={cancel}
@@ -87,12 +112,11 @@ export default function RollButton({
           if (e.key === " " && !e.repeat) charge();
         }}
         onClick={() => {
-          const value =
-            start.current === null
-              ? 35
-              : throwStrength(performance.now() - start.current);
-          cancel();
-          roll(value);
+          if (skipNextClick.current) {
+            skipNextClick.current = false;
+            return;
+          }
+          releaseThrow();
         }}
       >
         <Icon name="dice" size={24} />
