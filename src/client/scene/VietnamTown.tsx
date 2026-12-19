@@ -210,62 +210,117 @@ function OnePillarPagoda() {
         <coneGeometry args={[0.014, 0.04, 6]} />
         <meshStandardMaterial color={GOLD} />
       </mesh>
+      {/* Lotus pads and pink lotus blossoms in the pond */}
+      {[
+        [-0.1, 0.07],
+        [0.11, 0.06],
+        [-0.08, -0.1],
+        [0.09, -0.09],
+        [0.13, -0.01],
+        [-0.13, -0.02],
+      ].map(([lx, lz]) => (
+        <group key={`${lx}-${lz}`} position={[lx, 0.035, lz]}>
+          <mesh>
+            <cylinderGeometry args={[0.03, 0.03, 0.005, 10]} />
+            <meshStandardMaterial color="#3f9a4a" />
+          </mesh>
+          <mesh position={[0, 0.014, 0]}>
+            <coneGeometry args={[0.016, 0.026, 7]} />
+            <meshStandardMaterial color="#ff8fb8" />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
 
 const PADS = [
-  [-0.1, 0.06, 0.05],
-  [0.04, -0.1, 0.06],
-  [0.12, 0.08, 0.045],
-  [-0.05, -0.04, 0.04],
-  [0.15, -0.05, 0.035],
-  [-0.16, -0.08, 0.04],
+  [-0.12, 0.07, 0.042],
+  [0.12, 0.09, 0.038],
+  [-0.14, -0.08, 0.04],
+  [0.14, -0.07, 0.035],
 ] as const;
 
-// A lotus pond with a basket boat (thuyen thung) paddling in slow circles.
+// Hoan Kiem Lake (Ho Guom): Turtle Tower (Thap Rua), red The Huc Bridge, and slow-drifting boat.
 function LotusPond({ animated }: { animated: boolean }) {
   const boat = useRef<THREE.Group>(null);
   const [x, z] = POND.position;
   useFrame(({ clock }) => {
     const time = animated ? clock.elapsedTime : 0;
     if (!boat.current) return;
-    const a = time * 0.3;
+    const a = time * 0.28;
     boat.current.position.set(
-      Math.cos(a) * 0.1,
-      0.02 + Math.sin(time * 2) * 0.004,
-      Math.sin(a) * 0.1,
+      Math.cos(a) * 0.145,
+      0.022 + Math.sin(time * 2) * 0.004,
+      Math.sin(a) * 0.12,
     );
-    boat.current.rotation.set(Math.sin(time * 1.6) * 0.05, -a, 0);
+    boat.current.rotation.set(Math.sin(time * 1.6) * 0.04, -a, 0);
   });
   return (
     <group position={[x, LAWN_TOP, z]}>
+      {/* Ho Guom lake stone rim and emerald water */}
+      <mesh position={[0, 0.008, 0]} receiveShadow>
+        <cylinderGeometry args={[0.25, 0.26, 0.016, 20]} />
+        <meshStandardMaterial color={STONE} roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.018, 0]} receiveShadow>
+        <cylinderGeometry args={[0.225, 0.225, 0.008, 20]} />
+        <meshStandardMaterial color="#37a89a" roughness={0.25} />
+      </mesh>
+      {/* Turtle Island + Thap Rua */}
+      <mesh position={[0, 0.026, 0]} receiveShadow>
+        <cylinderGeometry args={[0.068, 0.078, 0.018, 12]} />
+        <meshStandardMaterial color="#68a84f" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.056, 0]} castShadow>
+        <boxGeometry args={[0.066, 0.045, 0.054]} />
+        <meshStandardMaterial color="#dfd1b2" roughness={0.82} />
+      </mesh>
+      <mesh position={[0, 0.095, 0]} castShadow>
+        <boxGeometry args={[0.052, 0.036, 0.042]} />
+        <meshStandardMaterial color="#e6d9bc" roughness={0.82} />
+      </mesh>
+      <mesh position={[0, 0.128, 0]} castShadow>
+        <coneGeometry args={[0.046, 0.032, 4]} />
+        <meshStandardMaterial color="#a6432e" roughness={0.75} />
+      </mesh>
+      {/* Red The Huc Bridge arching from shore to island */}
+      <group position={[0.135, 0.032, 0]} rotation={[0, 0.18, 0]}>
+        <mesh position={[0, 0.012, 0]} castShadow>
+          <boxGeometry args={[0.16, 0.014, 0.042]} />
+          <meshStandardMaterial color="#d62d20" roughness={0.65} />
+        </mesh>
+        {[-0.018, 0.018].map((rz) => (
+          <mesh key={rz} position={[0, 0.026, rz]}>
+            <boxGeometry args={[0.16, 0.012, 0.006]} />
+            <meshStandardMaterial color={GOLD} roughness={0.5} />
+          </mesh>
+        ))}
+      </group>
       {PADS.map(([px, pz, r]) => (
-        <group key={`${px}${pz}`} position={[px, 0.012, pz]}>
-          <mesh scale={[r, 0.006, r]}>
-            <cylinderGeometry args={[1, 1, 1, 12]} />
+        <group key={`${px}${pz}`} position={[px, 0.022, pz]}>
+          <mesh scale={[r, 0.005, r]}>
+            <cylinderGeometry args={[1, 1, 1, 10]} />
             <meshStandardMaterial color="#3f9a4a" />
           </mesh>
-          {r > 0.04 && (
-            <mesh position={[0, 0.02, 0]}>
-              <coneGeometry args={[0.022, 0.04, 7]} />
-              <meshStandardMaterial color="#ff8fb8" />
-            </mesh>
-          )}
+          <mesh position={[0, 0.014, 0]}>
+            <coneGeometry args={[0.016, 0.026, 7]} />
+            <meshStandardMaterial color="#ff8fb8" />
+          </mesh>
         </group>
       ))}
       <group ref={boat}>
         <mesh
-          scale={[0.07, 0.04, 0.07]}
-          position={[0, 0.02, 0]}
+          scale={[0.045, 0.025, 0.045]}
+          position={[0, 0.014, 0]}
           castShadow
           rotation={[Math.PI, 0, 0]}
         >
-          <sphereGeometry args={[1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <sphereGeometry args={[1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2]} />
           <meshStandardMaterial color="#8a5a2b" side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, 0.07, 0]} castShadow>
-          <coneGeometry args={[0.05, 0.035, 12]} />
+        <mesh position={[0, 0.046, 0]} castShadow>
+          <coneGeometry args={[0.032, 0.022, 10]} />
           <meshStandardMaterial color="#f1dda0" />
         </mesh>
       </group>
@@ -273,14 +328,29 @@ function LotusPond({ animated }: { animated: boolean }) {
   );
 }
 
-// Terraced rice fields stepping up a small hill, with a farm hut on top.
-function RiceTerraces() {
+// Terraced rice fields with a water buffalo, farmer in non la, and flying kite.
+function RiceTerraces({ animated }: { animated: boolean }) {
+  const kite = useRef<THREE.Group>(null);
   const [x, z] = HELIPAD.position;
   const steps = [
     [0.22, "#7fb24a"],
     [0.17, "#a6c852"],
     [0.12, "#d9c75a"],
   ] as const;
+  useFrame(({ clock }) => {
+    if (!kite.current) return;
+    const t = animated ? clock.elapsedTime : 0;
+    kite.current.position.set(
+      0.06 + Math.sin(t * 1.1) * 0.06,
+      0.34 + Math.sin(t * 2.1) * 0.025,
+      -0.04 + Math.cos(t * 0.9) * 0.04,
+    );
+    kite.current.rotation.set(
+      0.35,
+      Math.sin(t * 1.4) * 0.2,
+      Math.sin(t * 2) * 0.15,
+    );
+  });
   return (
     <group position={[x, LAWN_TOP, z]}>
       {steps.map(([radius, color], index) => (
@@ -314,6 +384,53 @@ function RiceTerraces() {
         <coneGeometry args={[0.05, 0.04, 4]} />
         <meshStandardMaterial color="#d8b25a" flatShading />
       </mesh>
+      {/* Water buffalo (con trau) grazing beside the terraces */}
+      <group position={[-0.18, 0.025, 0.14]} rotation={[0, 0.45, 0]}>
+        <mesh position={[0, 0.022, 0]} castShadow>
+          <boxGeometry args={[0.055, 0.032, 0.028]} />
+          <meshStandardMaterial color="#3c424a" roughness={0.85} />
+        </mesh>
+        <mesh position={[0.032, 0.028, 0]} castShadow>
+          <boxGeometry args={[0.022, 0.022, 0.022]} />
+          <meshStandardMaterial color="#3c424a" roughness={0.85} />
+        </mesh>
+        {[-0.014, 0.014].map((hz) => (
+          <mesh
+            key={hz}
+            position={[0.036, 0.042, hz]}
+            rotation={[hz > 0 ? 0.4 : -0.4, 0, 0]}
+          >
+            <coneGeometry args={[0.004, 0.02, 5]} />
+            <meshStandardMaterial color="#d6d0c4" />
+          </mesh>
+        ))}
+      </group>
+      {/* Farmer wearing a conical hat (non la) */}
+      <group position={[0.16, 0.025, 0.13]}>
+        <mesh position={[0, 0.024, 0]} castShadow>
+          <capsuleGeometry args={[0.013, 0.02, 4, 6]} />
+          <meshStandardMaterial color="#7b5234" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.05, 0]} castShadow>
+          <sphereGeometry args={[0.012, 8, 6]} />
+          <meshStandardMaterial color="#f2c49b" />
+        </mesh>
+        <mesh position={[0, 0.064, 0]} castShadow>
+          <coneGeometry args={[0.026, 0.018, 10]} />
+          <meshStandardMaterial color="#f1dda0" />
+        </mesh>
+      </group>
+      {/* Animated flying kite above the rice fields */}
+      <group ref={kite} position={[0.06, 0.34, -0.04]}>
+        <mesh castShadow>
+          <octahedronGeometry args={[0.042, 0]} />
+          <meshStandardMaterial color="#ff5a4a" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, -0.06, 0]} rotation={[0.2, 0, 0]}>
+          <boxGeometry args={[0.008, 0.09, 0.004]} />
+          <meshStandardMaterial color="#ffd23f" />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -758,22 +875,56 @@ function FloodRoad({ visible }: { visible: boolean }) {
   );
 }
 
-const FLOWER_COLORS = ["#f05a7e", "#ffbe3b", "#ff7c43", "#e664b5"];
+/** Twinkling fireflies (dom dom) drifting over the park at night. */
+function NightFireflies({
+  animated,
+  visible,
+}: {
+  animated: boolean;
+  visible: boolean;
+}) {
+  const flies = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame(({ clock }) => {
+    const mesh = flies.current;
+    if (!mesh || !visible) return;
+    const t = animated ? clock.elapsedTime : 0;
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + t * 0.14;
+      const r = 1.65 + (i % 3) * 0.35 + Math.sin(t * 0.9 + i) * 0.08;
+      const y = LAWN_TOP + 0.14 + Math.sin(t * 2.4 + i * 1.3) * 0.06;
+      const s = 0.6 + Math.max(0, Math.sin(t * 4.5 + i * 2.1)) * 0.8;
+      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  if (!visible) return null;
+  return (
+    <instancedMesh ref={flies} args={[undefined, undefined, 18]}>
+      <sphereGeometry args={[0.014, 6, 5]} />
+      <meshBasicMaterial color="#e8ff7a" toneMapped={false} />
+    </instancedMesh>
+  );
+}
+
+const FLOWER_COLORS = ["#ffbe3b", "#e8384f", "#ff7eb6"];
 
 /** Fills the inner park quadrants and roundabout rim with Vietnamese park life. */
-function InnerParkDecor() {
+function InnerParkDecor({ animated }: { animated: boolean }) {
   const flowerBeds = useMemo(() => {
     const spots: { x: number; z: number; color: string }[] = [];
+    // Continuous flowerbed strips along the roundabout rim (yellow, red, pink).
     for (let side = 0; side < 4; side++) {
-      for (const degOffset of [-21, 21]) {
+      for (const degOffset of [-25, -18, -12, -5, 5, 12, 18, 25]) {
         const rad = ((side * 90 + degOffset) * Math.PI) / 180;
         spots.push({
-          x: Math.cos(rad) * 1.72,
-          z: Math.sin(rad) * 1.72,
+          x: Math.cos(rad) * 1.71,
+          z: Math.sin(rad) * 1.71,
           color:
-            FLOWER_COLORS[
-              (side + (degOffset > 0 ? 1 : 0)) % FLOWER_COLORS.length
-            ],
+            FLOWER_COLORS[Math.abs(side + degOffset) % FLOWER_COLORS.length],
         });
       }
     }
@@ -794,6 +945,74 @@ function InnerParkDecor() {
     }
     return spots;
   }, []);
+
+  const ringPalms = useMemo(() => {
+    const list: { x: number; z: number; coconut: boolean; angle: number }[] =
+      [];
+    for (let side = 0; side < 4; side++) {
+      for (const [idx, degOffset] of [-22, -6, 6, 22].entries()) {
+        const rad = ((side * 90 + degOffset) * Math.PI) / 180;
+        list.push({
+          x: Math.cos(rad) * 1.78,
+          z: Math.sin(rad) * 1.78,
+          coconut: idx % 2 === 0,
+          angle: rad,
+        });
+      }
+    }
+    return list;
+  }, []);
+
+  const ringFlags = useMemo(() => {
+    const list: { x: number; z: number; rotY: number }[] = [];
+    for (let side = 0; side < 4; side++) {
+      for (const degOffset of [-16, -8, 0, 8, 16]) {
+        const rad = ((side * 90 + degOffset) * Math.PI) / 180;
+        list.push({
+          x: Math.cos(rad) * 1.69,
+          z: Math.sin(rad) * 1.69,
+          rotY: -rad + Math.PI / 2,
+        });
+      }
+    }
+    return list;
+  }, []);
+
+  const walkers = useRef<THREE.InstancedMesh>(null);
+  const walkerHats = useRef<THREE.InstancedMesh>(null);
+  const marketBoats = useRef<THREE.Group>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame(({ clock }) => {
+    const t = animated ? clock.elapsedTime : 0;
+    const wBody = walkers.current;
+    const wHat = walkerHats.current;
+    if (wBody && wHat) {
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + t * 0.22;
+        const r = 1.65;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const bob = animated ? Math.abs(Math.sin(t * 7 + i)) * 0.008 : 0;
+        dummy.position.set(x, LAWN_TOP + 0.024 + bob, z);
+        dummy.rotation.set(0, -a, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        wBody.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(x, LAWN_TOP + 0.056 + bob, z);
+        dummy.updateMatrix();
+        wHat.setMatrixAt(i, dummy.matrix);
+      }
+      wBody.instanceMatrix.needsUpdate = true;
+      wHat.instanceMatrix.needsUpdate = true;
+    }
+    if (marketBoats.current) {
+      marketBoats.current.position.x = Math.sin(t * 0.5) * 0.035;
+      marketBoats.current.position.y =
+        0.014 + (animated ? Math.sin(t * 2.2) * 0.003 : 0);
+    }
+  });
 
   const ringLanterns = useMemo(() => {
     const list: { x: number; z: number }[] = [];
@@ -1045,8 +1264,8 @@ function InnerParkDecor() {
         ))}
       </group>
 
-      {/* Bamboo groves and park benches in remaining inner quadrants */}
-      {bambooSpots.map(([bx, bz]) => (
+      {/* Bamboo groves and village well (gieng lang) */}
+      {bambooSpots.map(([bx, bz], idx) => (
         <group key={`${bx}-${bz}`} position={[bx, LAWN_TOP, bz]}>
           <mesh position={[0, 0.01, 0]} receiveShadow>
             <cylinderGeometry args={[0.1, 0.11, 0.02, 8]} />
@@ -1069,8 +1288,197 @@ function InnerParkDecor() {
               </mesh>
             </group>
           ))}
+          {idx === 0 && (
+            <group position={[0.08, 0.01, 0.06]}>
+              <mesh position={[0, 0.016, 0]} castShadow>
+                <cylinderGeometry args={[0.042, 0.046, 0.032, 10]} />
+                <meshStandardMaterial color="#a8553a" roughness={0.88} />
+              </mesh>
+              <mesh position={[0, 0.03, 0]}>
+                <cylinderGeometry args={[0.03, 0.03, 0.006, 10]} />
+                <meshStandardMaterial color="#3798b4" roughness={0.25} />
+              </mesh>
+              {[-0.032, 0.032].map((px) => (
+                <mesh key={px} position={[px, 0.055, 0]}>
+                  <cylinderGeometry args={[0.004, 0.004, 0.06, 5]} />
+                  <meshStandardMaterial color="#6d4a30" />
+                </mesh>
+              ))}
+              <mesh position={[0, 0.09, 0]} castShadow>
+                <coneGeometry args={[0.05, 0.03, 4]} />
+                <meshStandardMaterial color="#b9482e" roughness={0.75} />
+              </mesh>
+            </group>
+          )}
         </group>
       ))}
+
+      {/* Coconut and areca palm trees alternating along the roundabout rim */}
+      {ringPalms.map(({ x, z, coconut, angle }) => (
+        <group
+          key={`palm-${x.toFixed(2)}-${z.toFixed(2)}`}
+          position={[x, LAWN_TOP, z]}
+          rotation={[0, -angle, 0]}
+        >
+          {coconut ? (
+            <group>
+              <mesh
+                position={[0.012, 0.09, 0]}
+                rotation={[0, 0, -0.18]}
+                castShadow
+              >
+                <cylinderGeometry args={[0.009, 0.015, 0.18, 6]} />
+                <meshStandardMaterial color="#7b5234" roughness={0.9} />
+              </mesh>
+              {[0, 1, 2, 3, 4].map((f) => {
+                const fa = (f * Math.PI * 2) / 5;
+                return (
+                  <mesh
+                    key={f}
+                    position={[
+                      0.024 + Math.cos(fa) * 0.036,
+                      0.175,
+                      Math.sin(fa) * 0.036,
+                    ]}
+                    rotation={[Math.sin(fa) * 0.45, -fa, -0.35]}
+                    castShadow
+                  >
+                    <boxGeometry args={[0.075, 0.008, 0.022]} />
+                    <meshStandardMaterial color="#4ca64f" roughness={0.75} />
+                  </mesh>
+                );
+              })}
+            </group>
+          ) : (
+            <group>
+              <mesh position={[0, 0.11, 0]} castShadow>
+                <cylinderGeometry args={[0.006, 0.009, 0.22, 6]} />
+                <meshStandardMaterial color="#8d9b58" roughness={0.85} />
+              </mesh>
+              <mesh position={[0, 0.22, 0]} castShadow>
+                <dodecahedronGeometry args={[0.032, 0]} />
+                <meshStandardMaterial color="#5eb857" roughness={0.75} />
+              </mesh>
+            </group>
+          )}
+        </group>
+      ))}
+
+      {/* Strings of small red flags with yellow stars along the roundabout */}
+      {ringFlags.map(({ x, z, rotY }) => (
+        <group
+          key={`flag-${x.toFixed(2)}-${z.toFixed(2)}`}
+          position={[x, LAWN_TOP + 0.125, z]}
+          rotation={[0, rotY, 0]}
+        >
+          <mesh>
+            <boxGeometry args={[0.044, 0.028, 0.004]} />
+            <meshStandardMaterial color="#da251d" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0, 0.003]}>
+            <octahedronGeometry args={[0.007, 0]} />
+            <meshStandardMaterial color="#ffdf33" />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Animated pedestrians wearing non la strolling around the roundabout */}
+      <instancedMesh ref={walkers} args={[undefined, undefined, 4]}>
+        <capsuleGeometry args={[0.013, 0.022, 4, 6]} />
+        <meshStandardMaterial color="#3c8dad" roughness={0.75} />
+      </instancedMesh>
+      <instancedMesh ref={walkerHats} args={[undefined, undefined, 4]}>
+        <coneGeometry args={[0.024, 0.016, 10]} />
+        <meshStandardMaterial color="#f1dda0" roughness={0.7} />
+      </instancedMesh>
+
+      {/* Corner 0: Floating market (Cho noi) canal with fruit-laden boats */}
+      <group
+        position={[
+          avenuePoint(0, 2.48, 0.56)[0],
+          LAWN_TOP,
+          avenuePoint(0, 2.48, 0.56)[1],
+        ]}
+      >
+        <mesh position={[0, 0.008, 0]} receiveShadow>
+          <boxGeometry args={[0.28, 0.014, 0.14]} />
+          <meshStandardMaterial color="#37a89a" roughness={0.25} />
+        </mesh>
+        <group ref={marketBoats} position={[0, 0.014, 0]}>
+          {[-0.065, 0.015, 0.08].map((bx, idx) => (
+            <group key={bx} position={[bx, 0.01, idx === 1 ? 0.025 : -0.02]}>
+              <mesh castShadow>
+                <boxGeometry args={[0.065, 0.016, 0.028]} />
+                <meshStandardMaterial color="#8a5a2b" roughness={0.85} />
+              </mesh>
+              <mesh position={[0, 0.015, 0]}>
+                <sphereGeometry args={[0.012, 6, 5]} />
+                <meshStandardMaterial
+                  color={
+                    idx === 0 ? "#48b04f" : idx === 1 ? "#ffbe3b" : "#f05a7e"
+                  }
+                />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      </group>
+
+      {/* Street food carts (Xe pho, Xe banh mi) and sidewalk cafe with red/blue stools */}
+      {[
+        { pos: avenuePoint(0, 2.5, -0.56), awning: "#d93829", pot: true },
+        { pos: avenuePoint(2, 2.5, 0.56), awning: "#f4b942", pot: false },
+      ].map(({ pos, awning, pot }) => (
+        <group key={awning} position={[pos[0], LAWN_TOP, pos[1]]}>
+          <mesh position={[0, 0.032, 0]} castShadow>
+            <boxGeometry args={[0.09, 0.055, 0.055]} />
+            <meshStandardMaterial color="#dfe6eb" roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.075, 0]} castShadow>
+            <boxGeometry args={[0.105, 0.016, 0.07]} />
+            <meshStandardMaterial color={awning} roughness={0.65} />
+          </mesh>
+          {pot && (
+            <mesh position={[0.02, 0.066, 0]}>
+              <cylinderGeometry args={[0.014, 0.014, 0.016, 8]} />
+              <meshStandardMaterial
+                color="#b8c0c8"
+                metalness={0.5}
+                roughness={0.3}
+              />
+            </mesh>
+          )}
+        </group>
+      ))}
+
+      {/* Sidewalk cafe with red and blue plastic stools (ghe nhua xanh do) */}
+      <group
+        position={[
+          avenuePoint(3, 2.5, 0.56)[0],
+          LAWN_TOP,
+          avenuePoint(3, 2.5, 0.56)[1],
+        ]}
+      >
+        <mesh position={[0, 0.025, 0]} castShadow>
+          <boxGeometry args={[0.065, 0.032, 0.048]} />
+          <meshStandardMaterial color="#7d4f2e" roughness={0.85} />
+        </mesh>
+        {[
+          [-0.055, -0.02, "#e03a3e"],
+          [0.055, -0.02, "#2f7fd4"],
+          [-0.05, 0.035, "#2f7fd4"],
+          [0.05, 0.035, "#e03a3e"],
+        ].map(([sx, sz, color]) => (
+          <mesh
+            key={`${sx}-${sz}`}
+            position={[sx as number, 0.016, sz as number]}
+            castShadow
+          >
+            <boxGeometry args={[0.022, 0.018, 0.022]} />
+            <meshStandardMaterial color={color as string} roughness={0.65} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 }
@@ -1098,8 +1506,8 @@ export function VietnamTown({
       <VillageHouse />
       <OnePillarPagoda />
       <LotusPond animated={animated} />
-      <RiceTerraces />
-      <InnerParkDecor />
+      <RiceTerraces animated={animated} />
+      <InnerParkDecor animated={animated} />
       <Cyclo animated={animated} />
       <MotorbikeConvoy animated={animated} />
       <StreetVendor animated={animated} />
@@ -1107,6 +1515,7 @@ export function VietnamTown({
       <FloatingMarket animated={animated} />
       <FestivalParade animated={animated} />
       <HoiAnLanterns animated={animated} visible={showHoiAn} />
+      <NightFireflies animated={animated} visible={showHoiAn} />
       <TetDecor visible={showTet} />
       <MidAutumnDecor animated={animated} visible={showMidAutumn} />
       <FloodRoad visible={showFlood} />
