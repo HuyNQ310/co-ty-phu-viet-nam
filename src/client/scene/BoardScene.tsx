@@ -1189,9 +1189,20 @@ function Towns({
           // A low bungalow under a wide thatch roof, beside the parasol.
           building(0.2, 0.36, 0.14, 0.26, 0.1, 0.14);
         } else if (level >= 1 && level <= 3) {
-          const offsets =
-            level === 1 ? [0] : level === 2 ? [-0.2, 0.2] : [-0.3, 0, 0.3];
-          for (const x of offsets) smallHouse(x);
+          if (vietnam) {
+            if (level === 1) {
+              smallHouse(0);
+            } else if (level === 2) {
+              building(0, 0.34, 0.26, 0.28);
+            } else {
+              building(0, 0.38, 0.38, 0.3);
+              building(-0.28, 0.16, 0.18, 0.22);
+            }
+          } else {
+            const offsets =
+              level === 1 ? [0] : level === 2 ? [-0.2, 0.2] : [-0.3, 0, 0.3];
+            for (const x of offsets) smallHouse(x);
+          }
         } else if (level === 4) {
           building(0, 0.44, 0.44, 0.32);
           building(-0.34, 0.14, 0.2);
