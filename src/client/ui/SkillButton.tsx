@@ -94,14 +94,17 @@ export function SkillButton({
 
   const card = cards[skill];
   if (!card) return null;
+  const label = t(card[0], card[1], card[2]);
   return (
     <button
       className="button skill-button"
       type="button"
+      aria-label={label}
       disabled={blocked}
       onClick={onUse}
     >
-      {t(card[0], card[1], card[2])}
+      <span aria-hidden="true">✦</span>
+      <span>{label}</span>
     </button>
   );
 }
