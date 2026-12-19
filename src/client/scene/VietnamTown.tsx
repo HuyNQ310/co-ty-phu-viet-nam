@@ -6,6 +6,7 @@ import { nightAt, useSettings } from "../settings/store.js";
 import { seasonFor, skyFor } from "../weather.js";
 import { LAWN_TOP } from "./board-layout.js";
 import {
+  avenuePoint,
   CAROUSEL,
   FERRIS_WHEEL,
   FOUNTAINS,
@@ -757,6 +758,323 @@ function FloodRoad({ visible }: { visible: boolean }) {
   );
 }
 
+const FLOWER_COLORS = ["#f05a7e", "#ffbe3b", "#ff7c43", "#e664b5"];
+
+/** Fills the inner park quadrants and roundabout rim with Vietnamese park life. */
+function InnerParkDecor() {
+  const flowerBeds = useMemo(() => {
+    const spots: { x: number; z: number; color: string }[] = [];
+    for (let side = 0; side < 4; side++) {
+      for (const degOffset of [-21, 21]) {
+        const rad = ((side * 90 + degOffset) * Math.PI) / 180;
+        spots.push({
+          x: Math.cos(rad) * 1.72,
+          z: Math.sin(rad) * 1.72,
+          color:
+            FLOWER_COLORS[
+              (side + (degOffset > 0 ? 1 : 0)) % FLOWER_COLORS.length
+            ],
+        });
+      }
+    }
+    for (let corner = 0; corner < 4; corner++) {
+      for (const dist of [2.04, 2.52]) {
+        for (const across of [-0.24, 0.24]) {
+          const [x, z] = avenuePoint(corner, dist, across);
+          spots.push({
+            x,
+            z,
+            color:
+              FLOWER_COLORS[
+                (corner + (across > 0 ? 2 : 0)) % FLOWER_COLORS.length
+              ],
+          });
+        }
+      }
+    }
+    return spots;
+  }, []);
+
+  const ringLanterns = useMemo(() => {
+    const list: { x: number; z: number }[] = [];
+    for (let side = 0; side < 4; side++) {
+      for (const degOffset of [-10, 10]) {
+        const rad = ((side * 90 + degOffset) * Math.PI) / 180;
+        list.push({
+          x: Math.cos(rad) * 1.69,
+          z: Math.sin(rad) * 1.69,
+        });
+      }
+    }
+    return list;
+  }, []);
+
+  const plazaBollards = useMemo(() => {
+    const list: { x: number; z: number }[] = [];
+    for (let side = 0; side < 4; side++) {
+      for (const degOffset of [-19, 19]) {
+        const rad = ((side * 90 + degOffset) * Math.PI) / 180;
+        list.push({
+          x: Math.cos(rad) * 1.32,
+          z: Math.sin(rad) * 1.32,
+        });
+      }
+    }
+    return list;
+  }, []);
+
+  const flowerHeads = useRef<THREE.InstancedMesh>(null);
+  const flowerBases = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const heads = flowerHeads.current;
+    const bases = flowerBases.current;
+    if (!heads || !bases) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < flowerBeds.length; i++) {
+      const spot = flowerBeds[i];
+      dummy.position.set(spot.x, LAWN_TOP + 0.014, spot.z);
+      dummy.rotation.set(0, i * 0.7, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bases.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(spot.x, LAWN_TOP + 0.036, spot.z);
+      dummy.updateMatrix();
+      heads.setMatrixAt(i, dummy.matrix);
+      col.set(spot.color);
+      heads.setColorAt(i, col);
+    }
+    bases.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
+  }, [flowerBeds]);
+
+  const [pavX, pavZ] = avenuePoint(0, 2.18, 0.56);
+  const [teaX, teaZ] = avenuePoint(1, 2.18, -0.56);
+  const [rockX, rockZ] = avenuePoint(1, 2.18, 0.56);
+  const [steleX, steleZ] = avenuePoint(2, 2.18, 0.56);
+  const [koiX, koiZ] = avenuePoint(3, 2.18, 0.56);
+
+  const bambooSpots = useMemo(
+    () => [
+      avenuePoint(0, 2.18, -0.56),
+      avenuePoint(2, 2.18, -0.56),
+      avenuePoint(3, 2.18, -0.56),
+    ],
+    [],
+  );
+
+  return (
+    <group>
+      {/* Roundabout and avenue flower beds */}
+      <instancedMesh
+        ref={flowerBases}
+        args={[undefined, undefined, flowerBeds.length]}
+        receiveShadow
+      >
+        <cylinderGeometry args={[0.056, 0.062, 0.024, 8]} />
+        <meshStandardMaterial color={STONE} roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh
+        ref={flowerHeads}
+        args={[undefined, undefined, flowerBeds.length]}
+        castShadow
+      >
+        <dodecahedronGeometry args={[0.044, 0]} />
+        <meshStandardMaterial roughness={0.75} />
+      </instancedMesh>
+
+      {/* Roundabout warm park lanterns */}
+      {ringLanterns.map(({ x, z }) => (
+        <group
+          key={`rl-${x.toFixed(2)}-${z.toFixed(2)}`}
+          position={[x, LAWN_TOP, z]}
+        >
+          <mesh position={[0, 0.075, 0]} castShadow>
+            <cylinderGeometry args={[0.007, 0.01, 0.15, 6]} />
+            <meshStandardMaterial color="#373c44" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.16, 0]}>
+            <sphereGeometry args={[0.019, 8, 6]} />
+            <meshStandardMaterial
+              color="#ffe28a"
+              emissive="#ff9f33"
+              emissiveIntensity={0.75}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Inner Vietnam map plaza golden bollards */}
+      {plazaBollards.map(({ x, z }) => (
+        <group
+          key={`pb-${x.toFixed(2)}-${z.toFixed(2)}`}
+          position={[x, LAWN_TOP, z]}
+        >
+          <mesh position={[0, 0.024, 0]} castShadow>
+            <cylinderGeometry args={[0.012, 0.016, 0.048, 8]} />
+            <meshStandardMaterial color={LACQUER} roughness={0.7} />
+          </mesh>
+          <mesh position={[0, 0.054, 0]}>
+            <sphereGeometry args={[0.013, 8, 6]} />
+            <meshStandardMaterial
+              color={GOLD}
+              metalness={0.3}
+              roughness={0.4}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Corner 0: Octagonal Vietnamese rest pavilion */}
+      <group position={[pavX, LAWN_TOP, pavZ]}>
+        <mesh position={[0, 0.012, 0]} receiveShadow>
+          <cylinderGeometry args={[0.13, 0.14, 0.024, 8]} />
+          <meshStandardMaterial color={STONE} roughness={0.85} />
+        </mesh>
+        {[0, 1, 2, 3].map((p) => {
+          const a = (p * Math.PI) / 2 + Math.PI / 4;
+          return (
+            <mesh
+              key={p}
+              position={[Math.cos(a) * 0.085, 0.08, Math.sin(a) * 0.085]}
+              castShadow
+            >
+              <cylinderGeometry args={[0.009, 0.011, 0.12, 6]} />
+              <meshStandardMaterial color={LACQUER} roughness={0.75} />
+            </mesh>
+          );
+        })}
+        <mesh position={[0, 0.165, 0]} castShadow>
+          <coneGeometry args={[0.15, 0.075, 8]} />
+          <meshStandardMaterial color="#b9482e" roughness={0.7} />
+        </mesh>
+        <mesh position={[0, 0.21, 0]}>
+          <sphereGeometry args={[0.016, 8, 6]} />
+          <meshStandardMaterial color={GOLD} />
+        </mesh>
+      </group>
+
+      {/* Corner 1: Sidewalk iced tea stall */}
+      <group position={[teaX, LAWN_TOP, teaZ]}>
+        <mesh position={[0, 0.008, 0]} receiveShadow>
+          <cylinderGeometry args={[0.11, 0.115, 0.016, 10]} />
+          <meshStandardMaterial color="#d8ccb8" roughness={0.9} />
+        </mesh>
+        <mesh position={[0, 0.032, 0]} castShadow>
+          <boxGeometry args={[0.07, 0.032, 0.05]} />
+          <meshStandardMaterial color="#7d4f2e" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.1, 0]}>
+          <cylinderGeometry args={[0.006, 0.006, 0.16, 6]} />
+          <meshStandardMaterial color="#4a4e54" />
+        </mesh>
+        <mesh position={[0, 0.175, 0]} castShadow>
+          <coneGeometry args={[0.105, 0.045, 8]} />
+          <meshStandardMaterial color="#d94538" roughness={0.75} />
+        </mesh>
+        {[-0.06, 0.06].map((sx) => (
+          <mesh key={sx} position={[sx, 0.024, 0.04]} castShadow>
+            <boxGeometry args={[0.026, 0.018, 0.026]} />
+            <meshStandardMaterial color="#2f7fd4" roughness={0.7} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Corner 1: Ornamental rockery garden */}
+      <group position={[rockX, LAWN_TOP, rockZ]}>
+        <mesh position={[0, 0.01, 0]} receiveShadow>
+          <cylinderGeometry args={[0.12, 0.125, 0.02, 12]} />
+          <meshStandardMaterial color="#3c9db8" roughness={0.3} />
+        </mesh>
+        <mesh position={[0, 0.055, 0]} castShadow>
+          <dodecahedronGeometry args={[0.058, 0]} />
+          <meshStandardMaterial color="#7c7a74" roughness={0.92} />
+        </mesh>
+        <mesh position={[0.04, 0.04, 0.03]} castShadow>
+          <dodecahedronGeometry args={[0.036, 0]} />
+          <meshStandardMaterial color="#8f8c84" roughness={0.92} />
+        </mesh>
+        <mesh position={[0, 0.11, 0]} castShadow>
+          <dodecahedronGeometry args={[0.034, 0]} />
+          <meshStandardMaterial color="#4b9956" />
+        </mesh>
+      </group>
+
+      {/* Corner 2: Stone stele and incense burner */}
+      <group position={[steleX, LAWN_TOP, steleZ]}>
+        <mesh position={[0, 0.012, 0]} receiveShadow>
+          <boxGeometry args={[0.18, 0.024, 0.16]} />
+          <meshStandardMaterial color={STONE} roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.085, -0.025]} castShadow>
+          <boxGeometry args={[0.08, 0.12, 0.024]} />
+          <meshStandardMaterial color="#9c9383" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.155, -0.025]} castShadow>
+          <boxGeometry args={[0.11, 0.024, 0.045]} />
+          <meshStandardMaterial color="#a6432e" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.042, 0.04]} castShadow>
+          <cylinderGeometry args={[0.024, 0.018, 0.036, 8]} />
+          <meshStandardMaterial
+            color="#c89a3e"
+            metalness={0.35}
+            roughness={0.45}
+          />
+        </mesh>
+      </group>
+
+      {/* Corner 3: Red arch bridge over koi pond */}
+      <group position={[koiX, LAWN_TOP, koiZ]}>
+        <mesh position={[0, 0.008, 0]} receiveShadow>
+          <cylinderGeometry args={[0.13, 0.135, 0.016, 14]} />
+          <meshStandardMaterial color="#3798b4" roughness={0.28} />
+        </mesh>
+        <mesh position={[0, 0.032, 0]} castShadow>
+          <boxGeometry args={[0.16, 0.018, 0.065]} />
+          <meshStandardMaterial color="#c93b2b" roughness={0.72} />
+        </mesh>
+        {[-0.028, 0.028].map((rz) => (
+          <mesh key={rz} position={[0, 0.052, rz]} castShadow>
+            <boxGeometry args={[0.16, 0.012, 0.008]} />
+            <meshStandardMaterial color={GOLD} roughness={0.5} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Bamboo groves and park benches in remaining inner quadrants */}
+      {bambooSpots.map(([bx, bz]) => (
+        <group key={`${bx}-${bz}`} position={[bx, LAWN_TOP, bz]}>
+          <mesh position={[0, 0.01, 0]} receiveShadow>
+            <cylinderGeometry args={[0.1, 0.11, 0.02, 8]} />
+            <meshStandardMaterial color="#87a660" roughness={0.9} />
+          </mesh>
+          {[
+            [-0.035, -0.02, 0.17],
+            [0.025, -0.03, 0.2],
+            [0.04, 0.025, 0.15],
+            [-0.02, 0.035, 0.18],
+          ].map(([ox, oz, h]) => (
+            <group key={`${ox}-${oz}`} position={[ox, 0.02, oz]}>
+              <mesh position={[0, h / 2, 0]} castShadow>
+                <cylinderGeometry args={[0.007, 0.009, h, 6]} />
+                <meshStandardMaterial color="#589b44" roughness={0.75} />
+              </mesh>
+              <mesh position={[0, h, 0]} castShadow>
+                <dodecahedronGeometry args={[0.026, 0]} />
+                <meshStandardMaterial color="#468e49" roughness={0.8} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 export function VietnamTown({
   animated,
   state,
@@ -781,6 +1099,7 @@ export function VietnamTown({
       <OnePillarPagoda />
       <LotusPond animated={animated} />
       <RiceTerraces />
+      <InnerParkDecor />
       <Cyclo animated={animated} />
       <MotorbikeConvoy animated={animated} />
       <StreetVendor animated={animated} />
