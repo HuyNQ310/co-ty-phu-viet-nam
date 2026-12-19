@@ -1729,19 +1729,37 @@ export default function DecisionPanel({
               <CityIllustration
                 level={selectedLevel}
                 color={
-                  PLAYER_COLORS[construction ? seat : (owner?.seat ?? seat)]
+                  PLAYER_COLORS[
+                    construction || pending?.kind === "buyout"
+                      ? seat
+                      : (owner?.seat ?? seat)
+                  ]
                 }
                 resort={resort}
                 flag
               />
             )}
-            {owner && (
-              <span className="decision-property">
+            {owner && pending?.kind === "buyout" && active ? (
+              <div className="buyout-transfer">
                 <span style={{ color: PLAYER_COLORS[owner.seat] }}>
                   {owner.name}
-                </span>{" "}
-                · {levelName(property?.level ?? 0)}
-              </span>
+                </span>
+                <span className="buyout-arrow" aria-hidden="true">
+                  -&gt;
+                </span>
+                <span style={{ color: PLAYER_COLORS[active.seat] }}>
+                  {active.name}
+                </span>
+              </div>
+            ) : (
+              owner && (
+                <span className="decision-property">
+                  <span style={{ color: PLAYER_COLORS[owner.seat] }}>
+                    {owner.name}
+                  </span>{" "}
+                  · {levelName(property?.level ?? 0)}
+                </span>
+              )
             )}
           </div>
           {pending?.kind !== "tai-xiu" && (
@@ -1753,13 +1771,15 @@ export default function DecisionPanel({
                       "End of your game",
                       "Bạn đã kết thúc ván",
                     )
-                  : selectedAction && "level" in selectedAction
-                    ? resort
-                      ? t("Plage", "Beach", "Bãi biển")
-                      : levelName(selectedAction.level)
-                    : selectedAction
-                      ? actionLabel(selectedAction, state)
-                      : t("Votre choix", "Your choice", "Lựa chọn của bạn")}
+                  : pending?.kind === "buyout"
+                    ? levelName(property?.level ?? 0)
+                    : selectedAction && "level" in selectedAction
+                      ? resort
+                        ? t("Plage", "Beach", "Bãi biển")
+                        : levelName(selectedAction.level)
+                      : selectedAction
+                        ? actionLabel(selectedAction, state)
+                        : t("Votre choix", "Your choice", "Lựa chọn của bạn")}
               </span>
               <dl className="decision-ledger">
                 {pending?.kind === "rent-card" ? (
@@ -1801,7 +1821,9 @@ export default function DecisionPanel({
                               "Building cost",
                               "Chi phí xây",
                             )
-                          : t("À payer", "Amount due", "Cần thanh toán")}
+                          : pending?.kind === "buyout"
+                            ? t("Prix de rachat", "Buyout price", "Giá mua đứt")
+                            : t("À payer", "Amount due", "Cần thanh toán")}
                     </dt>
                     <dd>{money(cost)}</dd>
                   </div>

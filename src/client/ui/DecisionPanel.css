@@ -668,6 +668,23 @@
     gap: 10px;
   }
 }
+.buyout-transfer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: -6px auto 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.92);
+  border: 1px solid #d9cbb3;
+  font-size: 13px;
+  font-weight: 800;
+}
+.buyout-arrow {
+  color: #6b5d47;
+  font-weight: 700;
+}
 :root[data-reduced-motion="true"] {
   .decision-popup .construction-choice {
     transition: none;
