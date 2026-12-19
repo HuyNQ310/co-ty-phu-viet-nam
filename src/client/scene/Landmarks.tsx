@@ -1379,14 +1379,96 @@ export const LANDMARK_PEAKS = landmarkPeaks();
 // Screen-down offset (toward the camera) of each corner's printed name.
 const LABEL_DROP: Record<number, number> = { 8: 0.42, 16: 0.28, 24: 0.42 };
 
+function HoaLoDecor({
+  animated,
+  hasPrisoner,
+}: {
+  animated: boolean;
+  hasPrisoner: boolean;
+}) {
+  const beacon = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!beacon.current) return;
+    const t = animated ? clock.elapsedTime : 0;
+    beacon.current.rotation.y = t * 2.2;
+  });
+  return (
+    <group>
+      {/* Gate iron bars */}
+      {[-0.042, -0.014, 0.014, 0.042].map((bx) => (
+        <mesh key={bx} position={[bx, 0.13, 0.128]}>
+          <cylinderGeometry args={[0.004, 0.004, 0.14, 6]} />
+          <meshStandardMaterial
+            color="#3c424a"
+            metalness={0.5}
+            roughness={0.4}
+          />
+        </mesh>
+      ))}
+      {/* Warm gate lanterns */}
+      {[-0.14, 0.14].map((lx) => (
+        <group key={lx} position={[lx, 0.27, 0.14]}>
+          <mesh>
+            <sphereGeometry args={[0.02, 8, 6]} />
+            <meshStandardMaterial
+              color="#ffd670"
+              emissive="#ff9f33"
+              emissiveIntensity={0.85}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Corner watchtowers */}
+      {[-0.27, 0.27].map((tx) => (
+        <group key={tx} position={[tx, 0.18, 0.24]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.036, 0.042, 0.22, 8]} />
+            <meshStandardMaterial color="#d4ab79" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.13, 0]} castShadow>
+            <coneGeometry args={[0.052, 0.06, 8]} />
+            <meshStandardMaterial color="#a6432e" roughness={0.75} />
+          </mesh>
+        </group>
+      ))}
+      {/* Courtyard trees flanking the entrance */}
+      {[-0.22, 0.22].map((px) => (
+        <group key={px} position={[px, 0.02, 0.28]}>
+          <mesh position={[0, 0.035, 0]}>
+            <cylinderGeometry args={[0.008, 0.01, 0.07, 6]} />
+            <meshStandardMaterial color="#6d4a30" />
+          </mesh>
+          <mesh position={[0, 0.085, 0]} castShadow>
+            <dodecahedronGeometry args={[0.045, 0]} />
+            <meshStandardMaterial color="#4b9956" />
+          </mesh>
+        </group>
+      ))}
+      {/* Alert beacon on top when a player is inside */}
+      {hasPrisoner && (
+        <mesh ref={beacon} position={[0, 0.44, 0.11]}>
+          <octahedronGeometry args={[0.03, 0]} />
+          <meshStandardMaterial
+            color="#ff5a4a"
+            emissive="#ff3b2e"
+            emissiveIntensity={1.2}
+          />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
 function VNLandmark({
   animated = false,
   concert,
   hostSeat,
+  hasPrisoner = false,
 }: {
   animated?: boolean;
   concert: boolean;
   hostSeat: Seat | null;
+  hasPrisoner?: boolean;
 }) {
   const geometry = useMemo(
     () => siteGeometry(concert ? "ConcertHost" : "Nhà tù Hỏa Lò"),
@@ -1416,7 +1498,10 @@ function VNLandmark({
           </mesh>
         </>
       ) : (
-        <Sign text="HỎA LÒ" position={[0, 0.352, 0.134]} width={0.235} />
+        <>
+          <Sign text="HỎA LÒ" position={[0, 0.352, 0.134]} width={0.235} />
+          <HoaLoDecor animated={animated} hasPrisoner={hasPrisoner} />
+        </>
       )}
     </group>
   );
@@ -1539,7 +1624,12 @@ export function Landmarks({
     <group>
       {vietnam ? (
         <>
-          <VNLandmark concert={false} hostSeat={null} />
+          <VNLandmark
+            concert={false}
+            hostSeat={null}
+            animated={animated}
+            hasPrisoner={Boolean(state?.players.some((p) => p.onIsland))}
+          />
           <VNLandmark concert animated={animated} hostSeat={hostSeat} />
           <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
             <mesh position={[0.09, 0.21, -0.44]}>
