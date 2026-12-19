@@ -2598,18 +2598,19 @@ function SceneContent(props: BoardProps) {
                 const start = shake + index * stagger;
                 const fromX = rest[0] - inward[0] * reach;
                 const fromZ = rest[2] - inward[1] * reach;
+                const fromY = DIE_REST_Y + 0.16 + height * 0.18;
+                timeline.set(die.position, { x: fromX, y: fromY, z: fromZ }, 0);
                 timeline.set(
-                  die.position,
-                  { x: fromX, y: DIE_REST_Y + 0.55, z: fromZ },
+                  die.rotation,
+                  { x: 0.25, y: index * 0.7, z: -0.15 },
                   0,
                 );
-                timeline.set(die.rotation, { x: 0.3, y: index, z: -0.2 }, 0);
                 timeline.to(
                   die.rotation,
                   {
                     keyframes: [
-                      { z: 0.25, duration: shake / 3 },
-                      { z: -0.25, duration: shake / 3 },
+                      { z: 0.18, duration: shake / 3 },
+                      { z: -0.18, duration: shake / 3 },
                       { z: 0, duration: shake / 3 },
                     ],
                     ease: "sine.inOut",
@@ -2622,7 +2623,7 @@ function SceneContent(props: BoardProps) {
                     x: rest[0],
                     z: rest[2],
                     duration: throwTime,
-                    ease: "power1.out",
+                    ease: "power2.out",
                   },
                   start,
                 );
@@ -2632,33 +2633,33 @@ function SceneContent(props: BoardProps) {
                     keyframes: [
                       {
                         y: DIE_REST_Y + height,
-                        duration: throwTime * 0.27,
-                        ease: "power1.out",
+                        duration: throwTime * 0.26,
+                        ease: "power2.out",
                       },
                       {
                         y: DIE_REST_Y,
-                        duration: throwTime * 0.36,
-                        ease: "power1.in",
+                        duration: throwTime * 0.34,
+                        ease: "power2.in",
                       },
                       {
-                        y: DIE_REST_Y + height * 0.19,
-                        duration: throwTime * 0.125,
-                        ease: "power1.out",
+                        y: DIE_REST_Y + height * 0.22,
+                        duration: throwTime * 0.14,
+                        ease: "power2.out",
                       },
                       {
                         y: DIE_REST_Y,
-                        duration: throwTime * 0.125,
-                        ease: "power1.in",
+                        duration: throwTime * 0.14,
+                        ease: "power2.in",
                       },
                       {
-                        y: DIE_REST_Y + height * 0.04,
+                        y: DIE_REST_Y + height * 0.05,
                         duration: throwTime * 0.06,
-                        ease: "power1.out",
+                        ease: "power2.out",
                       },
                       {
                         y: DIE_REST_Y,
                         duration: throwTime * 0.06,
-                        ease: "power1.in",
+                        ease: "power2.in",
                       },
                     ],
                   },
@@ -2671,7 +2672,7 @@ function SceneContent(props: BoardProps) {
                     y: target[1] + Math.PI * 2 * spins,
                     z: target[2] + Math.PI * 2 * spins,
                     duration: throwTime,
-                    ease: "power1.out",
+                    ease: "power2.out",
                   },
                   start,
                 );
