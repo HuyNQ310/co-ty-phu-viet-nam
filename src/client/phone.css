@@ -539,6 +539,7 @@
     color: #ccefff;
   }
   .phone-turn strong {
+    color: #fff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
