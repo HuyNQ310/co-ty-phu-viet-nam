@@ -204,6 +204,9 @@ export function StageShow({
   );
 }
 
+const HOST_CROWD_COLORS = ["#44f5ff", "#ff439b", "#ffca38", "#a970ff"];
+const HOST_CROWD_COUNT = 10;
+
 export function ConcertHost({
   tile,
   multiplier,
@@ -216,11 +219,82 @@ export function ConcertHost({
   const [x, z] = tilePoint(tile, 0, buildingBandZ(tile));
   const stage = useMemo(() => siteGeometry("ConcertHost"), []);
   const tag = useMemo(() => marquee(multiplier), [multiplier]);
+  const leftBeam = useRef<THREE.Mesh>(null);
+  const rightBeam = useRef<THREE.Mesh>(null);
+  const crowd = useRef<THREE.InstancedMesh>(null);
+  const sticks = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
   useEffect(() => () => stage.dispose(), [stage]);
   useEffect(() => () => tag.dispose(), [tag]);
+  useEffect(() => {
+    const cMesh = crowd.current;
+    const sMesh = sticks.current;
+    if (!cMesh || !sMesh) return;
+    const col = new THREE.Color();
+    for (let i = 0; i < HOST_CROWD_COUNT; i++) {
+      col.set(i % 2 === 0 ? "#382468" : "#512e94");
+      cMesh.setColorAt(i, col);
+      col.set(HOST_CROWD_COLORS[i % HOST_CROWD_COLORS.length]);
+      sMesh.setColorAt(i, col);
+    }
+    if (cMesh.instanceColor) cMesh.instanceColor.needsUpdate = true;
+    if (sMesh.instanceColor) sMesh.instanceColor.needsUpdate = true;
+  }, []);
+  useFrame(({ clock }) => {
+    const t = animated ? clock.elapsedTime : 0;
+    if (leftBeam.current) {
+      leftBeam.current.rotation.z = -0.3 + Math.sin(t * 1.8) * 0.24;
+      leftBeam.current.rotation.x = 0.24 + Math.cos(t * 1.2) * 0.1;
+    }
+    if (rightBeam.current) {
+      rightBeam.current.rotation.z = 0.3 - Math.sin(t * 1.8 + 0.8) * 0.24;
+      rightBeam.current.rotation.x = 0.24 + Math.cos(t * 1.2 + 0.8) * 0.1;
+    }
+    const cMesh = crowd.current;
+    const sMesh = sticks.current;
+    if (!cMesh || !sMesh) return;
+    for (let i = 0; i < HOST_CROWD_COUNT; i++) {
+      const fx = -0.34 + (i / (HOST_CROWD_COUNT - 1)) * 0.68;
+      const fz = 0.22 + (i % 2) * 0.03;
+      const hop = animated ? Math.abs(Math.sin(t * 5.4 + i * 0.8)) * 0.014 : 0;
+      dummy.position.set(fx, 0.034 + hop, fz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cMesh.setMatrixAt(i, dummy.matrix);
+
+      const sway = animated ? Math.sin(t * 6.5 + i * 0.9) * 0.35 : 0;
+      dummy.position.set(fx + 0.012, 0.056 + hop, fz - 0.004);
+      dummy.rotation.set(0.25, 0, sway);
+      dummy.updateMatrix();
+      sMesh.setMatrixAt(i, dummy.matrix);
+    }
+    cMesh.instanceMatrix.needsUpdate = true;
+    sMesh.instanceMatrix.needsUpdate = true;
+  });
   return (
     <group position={[x, LOT_TOP, z]} rotation={[0, faceRotation(tile), 0]}>
-      <mesh geometry={stage} scale={[1, 0.955, 0.92]} castShadow>
+      {/* Neon festival stage plinth */}
+      <mesh position={[0, 0.01, 0.03]} receiveShadow>
+        <boxGeometry args={[0.92, 0.02, 0.5]} />
+        <meshStandardMaterial color="#23123f" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.021, 0.276]}>
+        <boxGeometry args={[0.92, 0.008, 0.012]} />
+        <meshBasicMaterial color="#44f5ff" toneMapped={false} />
+      </mesh>
+      {[-0.454, 0.454].map((ex) => (
+        <mesh key={ex} position={[ex, 0.021, 0.03]}>
+          <boxGeometry args={[0.012, 0.008, 0.5]} />
+          <meshBasicMaterial color="#ff439b" toneMapped={false} />
+        </mesh>
+      ))}
+      <mesh
+        geometry={stage}
+        position={[0, 0.018, 0]}
+        scale={[1, 0.955, 0.92]}
+        castShadow
+      >
         <meshStandardMaterial
           vertexColors
           roughness={0.65}
@@ -229,11 +303,65 @@ export function ConcertHost({
           emissiveIntensity={0.24}
         />
       </mesh>
-      <StageShow animated={animated} />
-      <group position={[0, 0.355, -0.083]} scale={0.91}>
+      <group position={[0, 0.018, 0]}>
+        <StageShow animated={animated} singer />
+      </group>
+      {/* Twin compact speaker and laser towers */}
+      {[-0.41, 0.41].map((sx) => (
+        <group key={sx} position={[sx, 0.02, 0.06]}>
+          <mesh position={[0, 0.11, 0]} castShadow>
+            <boxGeometry args={[0.075, 0.22, 0.075]} />
+            <meshStandardMaterial color="#1f1638" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0.17, 0.04]}>
+            <boxGeometry args={[0.06, 0.012, 0.006]} />
+            <meshBasicMaterial color="#44f5ff" toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0.23, 0]}>
+            <sphereGeometry args={[0.016, 8, 6]} />
+            <meshBasicMaterial color="#ffca38" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      <mesh ref={leftBeam} position={[-0.41, 0.24, 0.06]}>
+        <coneGeometry args={[0.075, 0.34, 8, 1, true]} />
+        <meshBasicMaterial
+          color="#44f5ff"
+          transparent
+          opacity={0.16}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh ref={rightBeam} position={[0.41, 0.24, 0.06]}>
+        <coneGeometry args={[0.075, 0.34, 8, 1, true]} />
+        <meshBasicMaterial
+          color="#ff439b"
+          transparent
+          opacity={0.16}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {/* Front-row dancing audience with glowing lightsticks */}
+      <instancedMesh
+        ref={crowd}
+        args={[undefined, undefined, HOST_CROWD_COUNT]}
+      >
+        <capsuleGeometry args={[0.012, 0.018, 4, 6]} />
+        <meshStandardMaterial roughness={0.7} />
+      </instancedMesh>
+      <instancedMesh
+        ref={sticks}
+        args={[undefined, undefined, HOST_CROWD_COUNT]}
+      >
+        <cylinderGeometry args={[0.003, 0.003, 0.028, 5]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+      <group position={[0, 0.37, -0.083]} scale={0.91}>
         <ConcertLights compact animated={animated} />
       </group>
-      <sprite position={[0, 0.461, 0.092]} scale={[0.33, 0.155, 1]}>
+      <sprite position={[0, 0.51, 0.08]} scale={[0.31, 0.145, 1]}>
         <spriteMaterial
           map={tag}
           depthTest={false}
