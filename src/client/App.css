@@ -4201,8 +4201,10 @@ dialog .world-notice {
 .skill-moment-banner {
   position: fixed;
   top: max(74px, calc(env(safe-area-inset-top) + 64px));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -4226,8 +4228,11 @@ dialog .world-notice {
 .regional-greeting {
   position: fixed;
   bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 28px);
   z-index: 20;
   pointer-events: none;
   display: inline-flex;
@@ -4264,8 +4269,11 @@ dialog .world-notice {
 .your-turn-banner {
   position: fixed;
   top: 22%;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100vw - 28px);
   z-index: 26;
   pointer-events: none;
   padding: 10px 26px;
