@@ -8,9 +8,9 @@ const BALLOON_COLORS = ["#ff7eb6", "#66e3ff", "#ffd15c", "#8be89e"];
 const FIREWORK_COLORS = ["#ff5c93", "#ffd15c", "#44f5ff", "#a78bfa", "#ff8c42"];
 
 /**
- * Polytour Dream City: detailed 5-zone miniature tourism city inside the Vietnam board
- * (Amusement Park, Food Street, Ecological Garden, Festival Plaza, Luxury Resort)
- * plus 9 detailed landmarks and subtle environmental animations.
+ * Polytour Dream City: polished, pastel-vibrant 5-zone miniature tourism city
+ * inside the Vietnam board with rich silhouettes, cohesive zone plazas,
+ * 9 landmarks, and subtle environmental animations.
  */
 export function TourismCity({
   animated,
@@ -31,7 +31,8 @@ export function TourismCity({
   const aquariumFishRef = useRef<THREE.Group>(null);
   const swayTreesRef = useRef<THREE.Group>(null);
   const resortPalmsRef = useRef<THREE.Group>(null);
-  const cableCarRef = useRef<THREE.Group>(null);
+  const cableCarARef = useRef<THREE.Group>(null);
+  const cableCarBRef = useRef<THREE.Group>(null);
   const lavaRef = useRef<THREE.Mesh>(null);
   const smokeRef = useRef<THREE.Mesh>(null);
   const ledLeftRef = useRef<THREE.MeshBasicMaterial>(null);
@@ -45,7 +46,7 @@ export function TourismCity({
 
   const [amuseA, amuseB, amuseC] = useMemo(
     () => [
-      avenuePoint(0, 2.58, -0.58),
+      avenuePoint(0, 2.56, -0.58),
       avenuePoint(0, 2.52, 0.58),
       avenuePoint(0, 2.02, 0.56),
     ],
@@ -53,7 +54,7 @@ export function TourismCity({
   );
   const [gardenA, gardenB, gardenC, lightBridgePos] = useMemo(
     () => [
-      avenuePoint(1, 2.58, -0.58),
+      avenuePoint(1, 2.56, -0.58),
       avenuePoint(1, 2.52, 0.58),
       avenuePoint(1, 2.02, 0.56),
       avenuePoint(1, 2.02, -0.56),
@@ -62,7 +63,7 @@ export function TourismCity({
   );
   const [festA, festB, castlePos] = useMemo(
     () => [
-      avenuePoint(2, 2.58, -0.58),
+      avenuePoint(2, 2.56, -0.58),
       avenuePoint(2, 2.52, 0.58),
       avenuePoint(2, 2.02, 0.56),
     ],
@@ -70,7 +71,7 @@ export function TourismCity({
   );
   const [resortA, resortB, volcanoPos] = useMemo(
     () => [
-      avenuePoint(3, 2.58, -0.58),
+      avenuePoint(3, 2.56, -0.58),
       avenuePoint(3, 2.52, 0.58),
       avenuePoint(3, 2.02, 0.56),
     ],
@@ -111,49 +112,52 @@ export function TourismCity({
     if (trainRef.current) {
       const a = t * 1.4;
       trainRef.current.position.set(
-        Math.cos(a) * 0.135,
-        0.072 + Math.sin(a * 2) * 0.015,
-        Math.sin(a) * 0.095,
+        Math.cos(a) * 0.145,
+        0.078 + Math.sin(a * 2) * 0.015,
+        Math.sin(a) * 0.105,
       );
       trainRef.current.rotation.y = -a;
     }
     if (fountainRef.current) {
-      const s = 0.85 + Math.sin(t * 4.2) * 0.2;
+      const s = 0.85 + Math.sin(t * 4.2) * 0.22;
       fountainRef.current.scale.set(1, s, 1);
     }
     if (fountainRingRef.current) {
-      const r = 0.85 + Math.sin(t * 3.8) * 0.18;
+      const r = 0.85 + Math.sin(t * 3.8) * 0.2;
       fountainRingRef.current.scale.set(r, 1, r);
     }
     if (balloonsRef.current) {
-      balloonsRef.current.position.y = 0.21 + Math.sin(t * 1.8) * 0.02;
+      balloonsRef.current.position.y = 0.23 + Math.sin(t * 1.8) * 0.022;
       balloonsRef.current.rotation.z = Math.sin(t * 1.2) * 0.08;
     }
     if (festBalloonsRef.current) {
-      festBalloonsRef.current.position.y = 0.19 + Math.cos(t * 1.6) * 0.018;
+      festBalloonsRef.current.position.y = 0.2 + Math.cos(t * 1.6) * 0.02;
     }
     if (waterfallRef.current) {
       waterfallRef.current.scale.x = 0.92 + Math.sin(t * 6) * 0.08;
     }
     if (koiRef.current) koiRef.current.rotation.y = t * 0.65;
-    if (aquariumFishRef.current) aquariumFishRef.current.rotation.y = -t * 0.9;
+    if (aquariumFishRef.current) aquariumFishRef.current.rotation.y = -t * 0.95;
     if (swayTreesRef.current) {
       swayTreesRef.current.rotation.z = Math.sin(t * 1.1) * 0.038;
     }
     if (resortPalmsRef.current) {
       resortPalmsRef.current.rotation.z = Math.sin(t * 1.3 + 0.8) * 0.042;
     }
-    if (cableCarRef.current) {
-      cableCarRef.current.position.x = Math.sin(t * 0.85) * 0.11;
+    if (cableCarARef.current) {
+      cableCarARef.current.position.x = Math.sin(t * 0.85) * 0.12;
+    }
+    if (cableCarBRef.current) {
+      cableCarBRef.current.position.x = -Math.sin(t * 0.85) * 0.12;
     }
     if (lavaRef.current) {
-      const pulse = 0.9 + Math.sin(t * 3.2) * 0.15;
+      const pulse = 0.9 + Math.sin(t * 3.2) * 0.16;
       lavaRef.current.scale.set(pulse, 1, pulse);
     }
     if (smokeRef.current) {
       const rise = (t * 0.45) % 1;
-      smokeRef.current.position.y = 0.18 + rise * 0.08;
-      smokeRef.current.scale.setScalar(0.6 + rise * 0.7);
+      smokeRef.current.position.y = 0.2 + rise * 0.09;
+      smokeRef.current.scale.setScalar(0.65 + rise * 0.75);
     }
     if (ledLeftRef.current) {
       ledLeftRef.current.color.set(
@@ -187,7 +191,7 @@ export function TourismCity({
         const rad = 1.95 + (i % 2) * 0.45;
         dummy.position.set(
           Math.cos(angle) * rad,
-          LAWN_TOP + 0.7 + Math.sin(t * 2.8 + i) * 0.05,
+          LAWN_TOP + 0.72 + Math.sin(t * 2.8 + i) * 0.05,
           Math.sin(angle) * rad,
         );
         dummy.rotation.set(0, -angle, Math.sin(t * 8 + i) * 0.15);
@@ -200,18 +204,18 @@ export function TourismCity({
     const fwMesh = fireworksRef.current;
     if (fwMesh) {
       const burstPhase = (t * 0.75) % 1;
-      const spread = 0.04 + burstPhase * 0.24;
+      const spread = 0.05 + burstPhase * 0.28;
       const fade = Math.max(0.01, 1 - burstPhase);
       for (let i = 0; i < 24; i++) {
         const phi = (i / 24) * Math.PI * 2;
-        const elev = (i % 4) * 0.045;
+        const elev = (i % 4) * 0.05;
         dummy.position.set(
           festA[0] + Math.cos(phi) * spread,
-          LAWN_TOP + 0.34 + Math.sin(burstPhase * Math.PI) * 0.16 + elev,
+          LAWN_TOP + 0.36 + Math.sin(burstPhase * Math.PI) * 0.18 + elev,
           festA[1] + Math.sin(phi) * spread,
         );
         dummy.rotation.set(t + i, t * 0.7, 0);
-        dummy.scale.setScalar(fade * (animated ? 1 : 0.6));
+        dummy.scale.setScalar(fade * (animated ? 1.1 : 0.6));
         dummy.updateMatrix();
         fwMesh.setMatrixAt(i, dummy.matrix);
       }
@@ -223,87 +227,85 @@ export function TourismCity({
     <group>
       {/* 1. AMUSEMENT PARK (Corner 0) */}
       <group position={[amuseA[0], LAWN_TOP, amuseA[1]]}>
-        {/* Paved Plaza Base + Trim */}
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.27, 0.28, 0.02, 20]} />
-          <meshStandardMaterial color="#f5e6cf" roughness={0.85} />
+          <cylinderGeometry args={[0.31, 0.32, 0.02, 24]} />
+          <meshStandardMaterial color="#fff3e0" roughness={0.85} />
         </mesh>
-        <mesh position={[0, 0.021, 0]} receiveShadow>
-          <cylinderGeometry args={[0.22, 0.22, 0.004, 20]} />
+        <mesh position={[0, 0.022, 0]} receiveShadow>
+          <cylinderGeometry args={[0.25, 0.25, 0.005, 24]} />
           <meshStandardMaterial color="#ffe0ec" roughness={0.8} />
         </mesh>
 
-        {/* Detailed Amusement Park Entrance Arch + Ticket Booth */}
-        <group position={[0.02, 0.02, 0.18]}>
-          {[-0.085, 0.085].map((px) => (
+        {/* Amusement Park Entrance Arch + Ticket Booth */}
+        <group position={[0.02, 0.022, 0.2]}>
+          {[-0.095, 0.095].map((px) => (
             <group key={px} position={[px, 0, 0]}>
-              <mesh position={[0, 0.055, 0]} castShadow>
-                <cylinderGeometry args={[0.014, 0.018, 0.11, 8]} />
+              <mesh position={[0, 0.06, 0]} castShadow>
+                <cylinderGeometry args={[0.016, 0.02, 0.12, 8]} />
                 <meshStandardMaterial color="#ff7eb6" />
               </mesh>
-              <mesh position={[0, 0.118, 0]}>
-                <sphereGeometry args={[0.018, 8, 6]} />
+              <mesh position={[0, 0.128, 0]}>
+                <sphereGeometry args={[0.02, 8, 6]} />
                 <meshStandardMaterial color="#ffd15c" />
               </mesh>
             </group>
           ))}
-          <mesh position={[0, 0.115, 0]} castShadow>
-            <boxGeometry args={[0.21, 0.032, 0.034]} />
+          <mesh position={[0, 0.125, 0]} castShadow>
+            <boxGeometry args={[0.23, 0.036, 0.036]} />
             <meshStandardMaterial color="#ffd15c" />
           </mesh>
-          <mesh position={[0, 0.115, 0.019]}>
-            <boxGeometry args={[0.16, 0.016, 0.004]} />
+          <mesh position={[0, 0.125, 0.02]}>
+            <boxGeometry args={[0.18, 0.018, 0.004]} />
             <meshBasicMaterial color="#44f5ff" toneMapped={false} />
           </mesh>
-          {/* Ticket Booth */}
-          <mesh position={[-0.13, 0.03, -0.02]} castShadow>
-            <boxGeometry args={[0.05, 0.058, 0.048]} />
+          <mesh position={[-0.145, 0.034, -0.02]} castShadow>
+            <boxGeometry args={[0.056, 0.066, 0.052]} />
             <meshStandardMaterial color="#fff8e8" />
           </mesh>
-          <mesh position={[-0.13, 0.068, -0.02]} castShadow>
-            <coneGeometry args={[0.04, 0.026, 4]} />
+          <mesh position={[-0.145, 0.078, -0.02]} castShadow>
+            <coneGeometry args={[0.044, 0.03, 4]} />
             <meshStandardMaterial color="#ff6b6b" />
           </mesh>
         </group>
 
-        {/* Giant Pastel Ferris Wheel with A-Frame Legs, Spokes, Hub & Canopied Gondolas */}
-        <group position={[-0.05, 0.02, -0.03]}>
-          {[-0.045, 0.045].map((pz) => (
+        {/* Giant Pastel Ferris Wheel (Scaled Up with Glowing Rim Bulbs) */}
+        <group position={[-0.05, 0.022, -0.03]}>
+          {[-0.05, 0.05].map((pz) => (
             <group key={pz} position={[0, 0, pz]}>
               <mesh
-                position={[-0.035, 0.14, 0]}
+                position={[-0.045, 0.17, 0]}
                 rotation={[0, 0, -0.22]}
                 castShadow
               >
-                <cylinderGeometry args={[0.009, 0.014, 0.3, 6]} />
-                <meshStandardMaterial color="#ff7eb6" roughness={0.55} />
+                <cylinderGeometry args={[0.01, 0.016, 0.36, 6]} />
+                <meshStandardMaterial color="#ff7eb6" roughness={0.5} />
               </mesh>
               <mesh
-                position={[0.035, 0.14, 0]}
+                position={[0.045, 0.17, 0]}
                 rotation={[0, 0, 0.22]}
                 castShadow
               >
-                <cylinderGeometry args={[0.009, 0.014, 0.3, 6]} />
-                <meshStandardMaterial color="#ff7eb6" roughness={0.55} />
+                <cylinderGeometry args={[0.01, 0.016, 0.36, 6]} />
+                <meshStandardMaterial color="#ff7eb6" roughness={0.5} />
               </mesh>
             </group>
           ))}
-          <group ref={wheelRef} position={[0, 0.28, 0]}>
+          <group ref={wheelRef} position={[0, 0.34, 0]}>
             <mesh>
-              <torusGeometry args={[0.155, 0.012, 8, 28]} />
+              <torusGeometry args={[0.185, 0.014, 8, 28]} />
               <meshStandardMaterial color="#ffd15c" roughness={0.45} />
             </mesh>
             <mesh>
-              <torusGeometry args={[0.11, 0.006, 6, 24]} />
+              <torusGeometry args={[0.13, 0.007, 6, 24]} />
               <meshStandardMaterial color="#66e3ff" roughness={0.45} />
             </mesh>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.025, 0.025, 0.095, 10]} />
+              <cylinderGeometry args={[0.028, 0.028, 0.105, 10]} />
               <meshStandardMaterial color="#ff7eb6" />
             </mesh>
             {[0, 1, 2, 3].map((s) => (
               <mesh key={`spoke-${s}`} rotation={[0, 0, (s * Math.PI) / 4]}>
-                <boxGeometry args={[0.31, 0.007, 0.007]} />
+                <boxGeometry args={[0.37, 0.008, 0.008]} />
                 <meshStandardMaterial color="#fff8e8" />
               </mesh>
             ))}
@@ -313,14 +315,14 @@ export function TourismCity({
               return (
                 <group
                   key={`gondola-${slot}`}
-                  position={[Math.cos(a) * 0.155, Math.sin(a) * 0.155, 0]}
+                  position={[Math.cos(a) * 0.185, Math.sin(a) * 0.185, 0]}
                 >
                   <mesh castShadow>
-                    <boxGeometry args={[0.036, 0.034, 0.038]} />
-                    <meshStandardMaterial color={c} roughness={0.5} />
+                    <boxGeometry args={[0.042, 0.038, 0.044]} />
+                    <meshStandardMaterial color={c} roughness={0.45} />
                   </mesh>
-                  <mesh position={[0, 0.024, 0]}>
-                    <coneGeometry args={[0.028, 0.016, 6]} />
+                  <mesh position={[0, 0.026, 0]}>
+                    <coneGeometry args={[0.032, 0.018, 6]} />
                     <meshStandardMaterial color="#fff8e8" />
                   </mesh>
                 </group>
@@ -329,23 +331,23 @@ export function TourismCity({
           </group>
         </group>
 
-        {/* Floating Balloons Cluster with Strings */}
-        <group ref={balloonsRef} position={[0.15, 0.21, 0.05]}>
+        {/* Floating Balloons Cluster */}
+        <group ref={balloonsRef} position={[0.16, 0.23, 0.05]}>
           {BALLOON_COLORS.map((c, i) => (
             <group
               key={c}
               position={[
-                Math.cos(i * 1.6) * 0.032,
-                (i % 2) * 0.032,
-                Math.sin(i * 1.6) * 0.032,
+                Math.cos(i * 1.6) * 0.036,
+                (i % 2) * 0.034,
+                Math.sin(i * 1.6) * 0.036,
               ]}
             >
               <mesh castShadow>
-                <sphereGeometry args={[0.026, 10, 8]} />
+                <sphereGeometry args={[0.028, 10, 8]} />
                 <meshStandardMaterial color={c} roughness={0.35} />
               </mesh>
-              <mesh position={[0, -0.055, 0]}>
-                <cylinderGeometry args={[0.002, 0.002, 0.08, 4]} />
+              <mesh position={[0, -0.06, 0]}>
+                <cylinderGeometry args={[0.002, 0.002, 0.09, 4]} />
                 <meshStandardMaterial color="#e2e8f0" />
               </mesh>
             </group>
@@ -353,72 +355,69 @@ export function TourismCity({
         </group>
       </group>
 
-      {/* Mini Roller Coaster + Detailed Tourist Train + Multi-Tier Animated Fountain */}
+      {/* Mini Roller Coaster + Tourist Train + Fountain */}
       <group position={[amuseB[0], LAWN_TOP, amuseB[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.25, 0.26, 0.02, 20]} />
+          <cylinderGeometry args={[0.28, 0.29, 0.02, 24]} />
           <meshStandardMaterial color="#e8f5e9" roughness={0.85} />
         </mesh>
-        {/* Coaster Support Pillars */}
         {[0, 1, 2, 3, 4, 5].map((p) => {
           const pa = (p / 6) * Math.PI * 2;
           return (
             <mesh
               key={`pillar-${p}`}
-              position={[Math.cos(pa) * 0.135, 0.036, Math.sin(pa) * 0.135]}
+              position={[Math.cos(pa) * 0.145, 0.038, Math.sin(pa) * 0.145]}
               castShadow
             >
-              <cylinderGeometry args={[0.007, 0.009, 0.045, 6]} />
+              <cylinderGeometry args={[0.007, 0.01, 0.05, 6]} />
               <meshStandardMaterial color="#fff8e8" />
             </mesh>
           );
         })}
-        <mesh position={[0, 0.058, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.135, 0.012, 6, 24]} />
+        <mesh position={[0, 0.062, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.145, 0.013, 6, 24]} />
           <meshStandardMaterial color="#ff85a1" roughness={0.45} />
         </mesh>
-        {/* Detailed 3-Car Tourist Train */}
-        <group ref={trainRef} position={[0.135, 0.072, 0]}>
+        <group ref={trainRef} position={[0.145, 0.078, 0]}>
           <mesh castShadow>
-            <boxGeometry args={[0.058, 0.034, 0.034]} />
+            <boxGeometry args={[0.062, 0.036, 0.036]} />
             <meshStandardMaterial color="#44d4ff" roughness={0.4} />
           </mesh>
-          <mesh position={[0.016, 0.024, 0]}>
-            <cylinderGeometry args={[0.008, 0.01, 0.018, 6]} />
+          <mesh position={[0.018, 0.026, 0]}>
+            <cylinderGeometry args={[0.008, 0.01, 0.02, 6]} />
             <meshStandardMaterial color="#ffd15c" />
           </mesh>
-          <mesh position={[-0.048, 0, 0]} castShadow>
-            <boxGeometry args={[0.042, 0.028, 0.03]} />
+          <mesh position={[-0.052, 0, 0]} castShadow>
+            <boxGeometry args={[0.044, 0.03, 0.032]} />
             <meshStandardMaterial color="#ffd15c" roughness={0.45} />
           </mesh>
-          <mesh position={[-0.092, 0, 0]} castShadow>
-            <boxGeometry args={[0.038, 0.026, 0.028]} />
+          <mesh position={[-0.098, 0, 0]} castShadow>
+            <boxGeometry args={[0.04, 0.028, 0.03]} />
             <meshStandardMaterial color="#8be89e" roughness={0.45} />
           </mesh>
         </group>
-        {/* Multi-Tier Fountain */}
         <mesh position={[0, 0.024, 0]} castShadow>
-          <cylinderGeometry args={[0.076, 0.086, 0.022, 16]} />
+          <cylinderGeometry args={[0.082, 0.092, 0.024, 16]} />
           <meshStandardMaterial color="#fff8e8" roughness={0.7} />
         </mesh>
-        <mesh position={[0, 0.036, 0]}>
-          <cylinderGeometry args={[0.066, 0.066, 0.006, 16]} />
+        <mesh position={[0, 0.038, 0]}>
+          <cylinderGeometry args={[0.072, 0.072, 0.006, 16]} />
           <meshStandardMaterial color="#44e5ff" roughness={0.2} />
         </mesh>
-        <mesh position={[0, 0.05, 0]} castShadow>
-          <cylinderGeometry args={[0.034, 0.018, 0.028, 12]} />
+        <mesh position={[0, 0.054, 0]} castShadow>
+          <cylinderGeometry args={[0.036, 0.02, 0.03, 12]} />
           <meshStandardMaterial color="#fff8e8" />
         </mesh>
         <mesh
           ref={fountainRingRef}
-          position={[0, 0.04, 0]}
+          position={[0, 0.042, 0]}
           rotation={[Math.PI / 2, 0, 0]}
         >
-          <torusGeometry args={[0.046, 0.004, 6, 16]} />
+          <torusGeometry args={[0.05, 0.005, 6, 16]} />
           <meshBasicMaterial color="#9ef7ff" />
         </mesh>
-        <mesh ref={fountainRef} position={[0, 0.085, 0]}>
-          <coneGeometry args={[0.03, 0.075, 8]} />
+        <mesh ref={fountainRef} position={[0, 0.092, 0]}>
+          <coneGeometry args={[0.034, 0.085, 8]} />
           <meshStandardMaterial
             color="#66e3ff"
             transparent
@@ -428,15 +427,15 @@ export function TourismCity({
         </mesh>
       </group>
 
-      {/* Detailed Carousel Attraction */}
+      {/* Colorful Carousel Attraction */}
       <group position={[amuseC[0], LAWN_TOP, amuseC[1]]}>
         <mesh position={[0, 0.012, 0]} castShadow>
-          <cylinderGeometry args={[0.145, 0.155, 0.024, 16]} />
+          <cylinderGeometry args={[0.16, 0.17, 0.024, 16]} />
           <meshStandardMaterial color="#ffe0ec" />
         </mesh>
         <group ref={carouselRef}>
-          <mesh position={[0, 0.08, 0]} castShadow>
-            <cylinderGeometry args={[0.022, 0.024, 0.12, 8]} />
+          <mesh position={[0, 0.085, 0]} castShadow>
+            <cylinderGeometry args={[0.024, 0.026, 0.13, 8]} />
             <meshStandardMaterial color="#ffd15c" />
           </mesh>
           {[0, 1, 2, 3].map((i) => {
@@ -444,25 +443,25 @@ export function TourismCity({
             return (
               <group
                 key={i}
-                position={[Math.cos(a) * 0.085, 0.06, Math.sin(a) * 0.085]}
+                position={[Math.cos(a) * 0.095, 0.065, Math.sin(a) * 0.095]}
               >
                 <mesh position={[0, 0.02, 0]}>
-                  <cylinderGeometry args={[0.004, 0.004, 0.1, 5]} />
+                  <cylinderGeometry args={[0.004, 0.004, 0.105, 5]} />
                   <meshStandardMaterial color="#ffd15c" />
                 </mesh>
                 <mesh castShadow>
-                  <boxGeometry args={[0.032, 0.032, 0.032]} />
+                  <boxGeometry args={[0.036, 0.034, 0.036]} />
                   <meshStandardMaterial color={BALLOON_COLORS[i]} />
                 </mesh>
               </group>
             );
           })}
-          <mesh position={[0, 0.145, 0]} castShadow>
-            <coneGeometry args={[0.145, 0.065, 12]} />
+          <mesh position={[0, 0.155, 0]} castShadow>
+            <coneGeometry args={[0.16, 0.072, 12]} />
             <meshStandardMaterial color="#ff7eb6" />
           </mesh>
-          <mesh position={[0, 0.188, 0]}>
-            <sphereGeometry args={[0.016, 8, 6]} />
+          <mesh position={[0, 0.2, 0]}>
+            <sphereGeometry args={[0.018, 8, 6]} />
             <meshStandardMaterial color="#ffd15c" />
           </mesh>
         </group>
@@ -479,49 +478,47 @@ export function TourismCity({
           key={`food-${pos[0].toFixed(2)}-${pos[1].toFixed(2)}`}
           position={[pos[0], LAWN_TOP, pos[1]]}
           rotation={[0, rot, 0]}
+          scale={1.12}
         >
-          {/* Sidewalk Terrace Base */}
+          {/* Cobblestone Promenade Base */}
           <mesh position={[0.01, 0.006, 0.02]} receiveShadow>
-            <boxGeometry args={[0.38, 0.012, 0.22]} />
+            <boxGeometry args={[0.4, 0.012, 0.23]} />
             <meshStandardMaterial color="#f5ebe0" roughness={0.85} />
           </mesh>
 
-          {/* Multi-Story Bubble Tea Shop / Restaurant */}
-          <group position={[-0.09, 0.012, -0.02]}>
-            <mesh position={[0, 0.055, 0]} castShadow>
-              <boxGeometry args={[0.14, 0.11, 0.12]} />
+          {/* Bubble Tea Shop / Restaurant */}
+          <group position={[-0.095, 0.012, -0.02]}>
+            <mesh position={[0, 0.06, 0]} castShadow>
+              <boxGeometry args={[0.15, 0.12, 0.125]} />
               <meshStandardMaterial
                 color={idx % 2 === 0 ? "#ffe0ec" : "#dff7f5"}
-                roughness={0.7}
+                roughness={0.68}
               />
             </mesh>
-            {/* Warm Glowing Storefront Window */}
-            <mesh position={[0, 0.036, 0.062]}>
-              <boxGeometry args={[0.1, 0.044, 0.004]} />
+            <mesh position={[0, 0.038, 0.064]}>
+              <boxGeometry args={[0.105, 0.048, 0.004]} />
               <meshBasicMaterial color="#ffe599" />
             </mesh>
-            {/* Striped Awning */}
             <mesh
-              position={[0, 0.068, 0.072]}
+              position={[0, 0.072, 0.074]}
               rotation={[0.3, 0, 0]}
               castShadow
             >
-              <boxGeometry args={[0.145, 0.012, 0.035]} />
+              <boxGeometry args={[0.155, 0.014, 0.038]} />
               <meshStandardMaterial
                 color={idx % 2 === 0 ? "#ff7eb6" : "#4ecdc4"}
               />
             </mesh>
-            {/* Roof Cornice */}
-            <mesh position={[0, 0.118, 0]} castShadow>
-              <boxGeometry args={[0.158, 0.02, 0.138]} />
+            <mesh position={[0, 0.128, 0]} castShadow>
+              <boxGeometry args={[0.168, 0.022, 0.145]} />
               <meshStandardMaterial
                 color={idx % 2 === 0 ? "#ff7eb6" : "#4ecdc4"}
                 roughness={0.55}
               />
             </mesh>
-            {/* Detailed Giant Boba Cup + Straw + Neon Marquee */}
-            <mesh position={[0, 0.158, 0.01]}>
-              <cylinderGeometry args={[0.026, 0.02, 0.052, 10]} />
+            {/* Giant Boba Cup + Cream Top + Straw */}
+            <mesh position={[0, 0.17, 0.01]}>
+              <cylinderGeometry args={[0.028, 0.022, 0.056, 10]} />
               <meshBasicMaterial
                 ref={
                   idx === 0 ? bobaLedRef : idx === 2 ? foodNeonRef : undefined
@@ -530,80 +527,84 @@ export function TourismCity({
                 toneMapped={false}
               />
             </mesh>
-            <mesh position={[0.008, 0.195, 0.01]} rotation={[0, 0, -0.22]}>
-              <cylinderGeometry args={[0.004, 0.004, 0.035, 6]} />
+            <mesh position={[0, 0.198, 0.01]}>
+              <sphereGeometry
+                args={[0.024, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]}
+              />
+              <meshStandardMaterial color="#fff8e8" />
+            </mesh>
+            <mesh position={[0.008, 0.212, 0.01]} rotation={[0, 0, -0.22]}>
+              <cylinderGeometry args={[0.004, 0.004, 0.038, 6]} />
               <meshStandardMaterial color="#ffd15c" />
             </mesh>
           </group>
 
-          {/* Detailed Food Truck */}
-          <group position={[0.11, 0.012, -0.02]}>
-            <mesh position={[0, 0.042, 0]} castShadow>
-              <boxGeometry args={[0.115, 0.062, 0.068]} />
+          {/* Retro Food Truck */}
+          <group position={[0.115, 0.012, -0.02]}>
+            <mesh position={[0, 0.044, 0]} castShadow>
+              <boxGeometry args={[0.12, 0.066, 0.072]} />
               <meshStandardMaterial
                 color={idx % 2 === 0 ? "#fff3b0" : "#ffd6e0"}
                 roughness={0.6}
               />
             </mesh>
-            {/* Serving Window */}
-            <mesh position={[-0.01, 0.048, 0.036]}>
-              <boxGeometry args={[0.06, 0.026, 0.004]} />
+            <mesh position={[-0.01, 0.05, 0.038]}>
+              <boxGeometry args={[0.064, 0.028, 0.004]} />
               <meshBasicMaterial color="#ffe599" />
             </mesh>
-            {/* Cab Windshield */}
-            <mesh position={[0.042, 0.048, 0]}>
-              <boxGeometry args={[0.034, 0.024, 0.062]} />
+            <mesh position={[0.044, 0.05, 0]}>
+              <boxGeometry args={[0.036, 0.026, 0.064]} />
               <meshStandardMaterial color="#7dd3fc" roughness={0.2} />
             </mesh>
-            <mesh position={[0, 0.08, 0]} castShadow>
-              <boxGeometry args={[0.125, 0.016, 0.08]} />
+            <mesh position={[0, 0.084, 0]} castShadow>
+              <boxGeometry args={[0.13, 0.018, 0.084]} />
               <meshStandardMaterial
                 color={idx % 2 === 0 ? "#ff9f43" : "#ff6b6b"}
                 roughness={0.55}
               />
             </mesh>
-            {[-0.036, 0.036].map((wx) => (
+            {[-0.038, 0.038].map((wx) => (
               <mesh
                 key={wx}
-                position={[wx, 0.014, 0.034]}
+                position={[wx, 0.014, 0.036]}
                 rotation={[Math.PI / 2, 0, 0]}
               >
-                <cylinderGeometry args={[0.014, 0.014, 0.01, 8]} />
+                <cylinderGeometry args={[0.015, 0.015, 0.01, 8]} />
                 <meshStandardMaterial color="#2f3542" />
               </mesh>
             ))}
           </group>
 
-          {/* Outdoor Seating: Bistro Table + Chairs + Parasol + Hanging Lanterns */}
-          <group position={[0.06, 0.012, 0.08]}>
-            <mesh position={[0, 0.03, 0]} castShadow>
-              <cylinderGeometry args={[0.026, 0.026, 0.006, 10]} />
+          {/* Bistro Outdoor Seating + Parasol + Warm Street Lanterns */}
+          <group position={[0.06, 0.012, 0.085]}>
+            <mesh position={[0, 0.032, 0]} castShadow>
+              <cylinderGeometry args={[0.028, 0.028, 0.006, 10]} />
               <meshStandardMaterial color="#fff8e8" />
             </mesh>
-            <mesh position={[0, 0.015, 0]}>
-              <cylinderGeometry args={[0.005, 0.005, 0.03, 6]} />
+            <mesh position={[0, 0.016, 0]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.032, 6]} />
               <meshStandardMaterial color="#6d4a30" />
             </mesh>
-            {[-0.032, 0.032].map((cx) => (
-              <mesh key={cx} position={[cx, 0.014, 0]} castShadow>
-                <boxGeometry args={[0.016, 0.022, 0.016]} />
+            {[-0.034, 0.034].map((cx) => (
+              <mesh key={cx} position={[cx, 0.015, 0]} castShadow>
+                <boxGeometry args={[0.018, 0.024, 0.018]} />
                 <meshStandardMaterial
                   color={idx % 2 === 0 ? "#ff7eb6" : "#4ecdc4"}
                 />
               </mesh>
             ))}
-            <mesh position={[0, 0.045, 0]}>
-              <cylinderGeometry args={[0.004, 0.004, 0.09, 6]} />
+            <mesh position={[0, 0.048, 0]}>
+              <cylinderGeometry args={[0.004, 0.004, 0.095, 6]} />
               <meshStandardMaterial color="#6d4a30" />
             </mesh>
-            <mesh position={[0, 0.092, 0]} castShadow>
-              <coneGeometry args={[0.056, 0.028, 8]} />
+            <mesh position={[0, 0.098, 0]} castShadow>
+              <coneGeometry args={[0.06, 0.03, 8]} />
               <meshStandardMaterial color="#ff9f43" roughness={0.6} />
             </mesh>
           </group>
           {[-0.02, 0.04].map((lx) => (
-            <mesh key={lx} position={[lx, 0.145, 0.055]}>
-              <sphereGeometry args={[0.014, 8, 6]} />
+            <mesh key={lx} position={[lx, 0.155, 0.055]}>
+              <sphereGeometry args={[0.016, 8, 6]} />
               <meshBasicMaterial color="#ff5c5c" toneMapped={false} />
             </mesh>
           ))}
@@ -613,127 +614,127 @@ export function TourismCity({
       {/* 3. ECOLOGICAL GARDEN (Corner 1) */}
       <group position={[gardenA[0], LAWN_TOP, gardenA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.26, 0.27, 0.02, 20]} />
+          <cylinderGeometry args={[0.29, 0.3, 0.02, 24]} />
           <meshStandardMaterial color="#a6db8b" roughness={0.88} />
         </mesh>
         <mesh position={[0, 0.022, 0.02]}>
-          <cylinderGeometry args={[0.2, 0.2, 0.01, 20]} />
+          <cylinderGeometry args={[0.22, 0.22, 0.01, 24]} />
           <meshStandardMaterial color="#37b7c3" roughness={0.22} />
         </mesh>
-        {/* Layered Rock Cliff + Waterfall + Foam */}
-        <mesh position={[0, 0.095, -0.14]} castShadow>
-          <dodecahedronGeometry args={[0.115, 0]} />
+        <mesh position={[0, 0.105, -0.15]} castShadow>
+          <dodecahedronGeometry args={[0.125, 0]} />
           <meshStandardMaterial color="#8d99a6" roughness={0.9} />
         </mesh>
-        <mesh position={[-0.08, 0.06, -0.12]} castShadow>
+        <mesh position={[-0.09, 0.065, -0.13]} castShadow>
+          <dodecahedronGeometry args={[0.065, 0]} />
+          <meshStandardMaterial color="#9aa5b1" roughness={0.9} />
+        </mesh>
+        <mesh position={[0.09, 0.065, -0.13]} castShadow>
           <dodecahedronGeometry args={[0.06, 0]} />
           <meshStandardMaterial color="#9aa5b1" roughness={0.9} />
         </mesh>
-        <mesh position={[0.08, 0.06, -0.12]} castShadow>
-          <dodecahedronGeometry args={[0.055, 0]} />
-          <meshStandardMaterial color="#9aa5b1" roughness={0.9} />
-        </mesh>
-        <mesh ref={waterfallRef} position={[0, 0.075, -0.075]}>
-          <boxGeometry args={[0.072, 0.11, 0.02]} />
+        <mesh ref={waterfallRef} position={[0, 0.08, -0.08]}>
+          <boxGeometry args={[0.078, 0.12, 0.022]} />
           <meshBasicMaterial color="#8cf2ff" />
         </mesh>
-        <mesh position={[0, 0.028, -0.068]}>
-          <cylinderGeometry args={[0.055, 0.065, 0.01, 10]} />
+        <mesh position={[0, 0.028, -0.07]}>
+          <cylinderGeometry args={[0.06, 0.072, 0.01, 12]} />
           <meshBasicMaterial color="#e0fbff" />
         </mesh>
-        {/* Detailed Arched Wooden Bridge with Handrails */}
-        <group position={[0, 0.044, 0.045]}>
+        <group position={[0, 0.046, 0.05]}>
           <mesh castShadow>
-            <boxGeometry args={[0.22, 0.016, 0.068]} />
+            <boxGeometry args={[0.24, 0.018, 0.072]} />
             <meshStandardMaterial color="#c94b34" roughness={0.7} />
           </mesh>
-          {[-0.03, 0.03].map((rz) => (
-            <group key={rz} position={[0, 0.02, rz]}>
+          {[-0.032, 0.032].map((rz) => (
+            <group key={rz} position={[0, 0.022, rz]}>
               <mesh>
-                <boxGeometry args={[0.22, 0.008, 0.008]} />
+                <boxGeometry args={[0.24, 0.008, 0.008]} />
                 <meshStandardMaterial color="#e07a5f" />
               </mesh>
-              {[-0.09, 0, 0.09].map((px) => (
+              {[-0.095, 0, 0.095].map((px) => (
                 <mesh key={px} position={[px, -0.01, 0]}>
-                  <boxGeometry args={[0.01, 0.024, 0.01]} />
+                  <boxGeometry args={[0.01, 0.026, 0.01]} />
                   <meshStandardMaterial color="#8c2a1f" />
                 </mesh>
               ))}
             </group>
           ))}
         </group>
-        {/* Lily Pads + Swimming Koi */}
         {[
-          [-0.1, 0.12],
-          [0.11, 0.1],
+          [-0.11, 0.13],
+          [0.12, 0.11],
         ].map(([lx, lz]) => (
           <mesh key={`${lx}-${lz}`} position={[lx, 0.028, lz]}>
-            <cylinderGeometry args={[0.022, 0.022, 0.004, 8]} />
+            <cylinderGeometry args={[0.024, 0.024, 0.004, 8]} />
             <meshStandardMaterial color="#4ca64f" />
           </mesh>
         ))}
-        <group ref={koiRef} position={[0, 0.028, 0.03]}>
-          <mesh position={[0.085, 0, 0]}>
-            <boxGeometry args={[0.032, 0.01, 0.014]} />
+        <group ref={koiRef} position={[0, 0.029, 0.03]}>
+          <mesh position={[0.09, 0, 0]}>
+            <boxGeometry args={[0.034, 0.01, 0.016]} />
             <meshStandardMaterial color="#ff7733" />
           </mesh>
-          <mesh position={[-0.075, 0, 0.04]}>
-            <boxGeometry args={[0.028, 0.01, 0.012]} />
+          <mesh position={[-0.08, 0, 0.04]}>
+            <boxGeometry args={[0.03, 0.01, 0.014]} />
             <meshStandardMaterial color="#fff8e8" />
           </mesh>
         </group>
       </group>
 
-      {/* Fluffy Cherry Blossom Trees + Decorative Plants & Flowers */}
+      {/* Lush Cherry Blossom Grove + Flowerbeds */}
       <group position={[gardenB[0], LAWN_TOP, gardenB[1]]}>
+        <mesh position={[0, 0.008, 0]} receiveShadow>
+          <cylinderGeometry args={[0.22, 0.23, 0.014, 18]} />
+          <meshStandardMaterial color="#c3f0ca" roughness={0.88} />
+        </mesh>
         <group ref={swayTreesRef}>
           {[
-            [-0.09, -0.05, "#ff9ec4", "#ffb8d4", 1.15],
-            [0.09, -0.04, "#ffb3d1", "#ffd1e3", 1.05],
-            [0.02, 0.08, "#58b368", "#74c67a", 0.95],
+            [-0.095, -0.055, "#ff9ec4", "#ffb8d4", 1.25],
+            [0.095, -0.045, "#ffb3d1", "#ffd1e3", 1.15],
+            [0.02, 0.085, "#58b368", "#74c67a", 1.05],
           ].map(([tx, tz, c1, c2, sc]) => (
             <group
               key={`${tx}-${tz}`}
               position={[tx as number, 0, tz as number]}
               scale={sc as number}
             >
-              <mesh position={[0, 0.055, 0]} castShadow>
-                <cylinderGeometry args={[0.012, 0.018, 0.11, 6]} />
+              <mesh position={[0, 0.06, 0]} castShadow>
+                <cylinderGeometry args={[0.012, 0.018, 0.12, 6]} />
                 <meshStandardMaterial color="#7b5234" />
               </mesh>
-              <mesh position={[0, 0.135, 0]} castShadow>
-                <dodecahedronGeometry args={[0.062, 0]} />
+              <mesh position={[0, 0.145, 0]} castShadow>
+                <dodecahedronGeometry args={[0.065, 0]} />
                 <meshStandardMaterial color={c1 as string} roughness={0.8} />
               </mesh>
-              <mesh position={[0.032, 0.12, 0.02]} castShadow>
-                <dodecahedronGeometry args={[0.042, 0]} />
+              <mesh position={[0.034, 0.128, 0.02]} castShadow>
+                <dodecahedronGeometry args={[0.044, 0]} />
                 <meshStandardMaterial color={c2 as string} roughness={0.8} />
               </mesh>
-              <mesh position={[-0.03, 0.125, -0.018]} castShadow>
-                <dodecahedronGeometry args={[0.04, 0]} />
+              <mesh position={[-0.032, 0.132, -0.018]} castShadow>
+                <dodecahedronGeometry args={[0.042, 0]} />
                 <meshStandardMaterial color={c2 as string} roughness={0.8} />
               </mesh>
             </group>
           ))}
         </group>
-        {/* Flower Planters */}
         {[
-          [-0.09, 0.09, "#ffbe3b"],
-          [0.09, 0.08, "#ff7eb6"],
-          [-0.02, -0.1, "#44d4ff"],
+          [-0.1, 0.1, "#ffbe3b"],
+          [0.1, 0.09, "#ff7eb6"],
+          [-0.02, -0.11, "#44d4ff"],
         ].map(([fx, fz, fc]) => (
           <mesh
             key={`${fx}-${fz}`}
-            position={[fx as number, 0.016, fz as number]}
+            position={[fx as number, 0.02, fz as number]}
           >
-            <sphereGeometry args={[0.024, 6, 5]} />
+            <sphereGeometry args={[0.028, 6, 5]} />
             <meshStandardMaterial color={fc as string} />
           </mesh>
         ))}
       </group>
 
-      {/* Detailed Aquarium Dome */}
-      <group position={[gardenC[0], LAWN_TOP, gardenC[1]]}>
+      {/* Aquarium Dome */}
+      <group position={[gardenC[0], LAWN_TOP, gardenC[1]]} scale={1.15}>
         <mesh position={[0, 0.016, 0]} castShadow>
           <cylinderGeometry args={[0.145, 0.155, 0.032, 16]} />
           <meshStandardMaterial color="#e0f7fa" />
@@ -765,8 +766,11 @@ export function TourismCity({
         </group>
       </group>
 
-      {/* Detailed Light Bridge */}
-      <group position={[lightBridgePos[0], LAWN_TOP, lightBridgePos[1]]}>
+      {/* Light Bridge */}
+      <group
+        position={[lightBridgePos[0], LAWN_TOP, lightBridgePos[1]]}
+        scale={1.15}
+      >
         <mesh position={[0, 0.024, 0]} castShadow>
           <boxGeometry args={[0.24, 0.02, 0.085]} />
           <meshStandardMaterial color="#f5e6cf" />
@@ -782,59 +786,60 @@ export function TourismCity({
       {/* 4. FESTIVAL PLAZA (Corner 2) */}
       <group position={[festA[0], LAWN_TOP, festA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.26, 0.27, 0.02, 20]} />
+          <cylinderGeometry args={[0.29, 0.3, 0.02, 24]} />
           <meshStandardMaterial color="#311b59" roughness={0.78} />
         </mesh>
-        <mesh position={[0, 0.032, 0]} castShadow>
-          <boxGeometry args={[0.29, 0.036, 0.21]} />
+        <mesh position={[0, 0.022, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.26, 0.006, 6, 28]} />
+          <meshBasicMaterial color="#ff439b" toneMapped={false} />
+        </mesh>
+        <mesh position={[0, 0.034, 0]} castShadow>
+          <boxGeometry args={[0.31, 0.04, 0.22]} />
           <meshStandardMaterial color="#4a2682" roughness={0.65} />
         </mesh>
-        {/* Stage Truss Pillars + Overhead Lighting Rig */}
-        {[-0.13, 0.13].map((tx) => (
-          <mesh key={tx} position={[tx, 0.115, -0.08]} castShadow>
-            <cylinderGeometry args={[0.01, 0.012, 0.16, 6]} />
+        {[-0.14, 0.14].map((tx) => (
+          <mesh key={tx} position={[tx, 0.125, -0.08]} castShadow>
+            <cylinderGeometry args={[0.01, 0.012, 0.18, 6]} />
             <meshStandardMaterial color="#cbd5e1" />
           </mesh>
         ))}
-        <mesh position={[0, 0.195, -0.08]}>
-          <boxGeometry args={[0.28, 0.016, 0.016]} />
+        <mesh position={[0, 0.215, -0.08]}>
+          <boxGeometry args={[0.3, 0.018, 0.018]} />
           <meshStandardMaterial color="#cbd5e1" />
         </mesh>
-        {/* Animated Pulsing LED Screens */}
-        <mesh position={[-0.075, 0.115, -0.065]}>
-          <boxGeometry args={[0.11, 0.09, 0.016]} />
+        <mesh position={[-0.08, 0.125, -0.065]}>
+          <boxGeometry args={[0.118, 0.098, 0.018]} />
           <meshBasicMaterial
             ref={ledLeftRef}
             color="#44f5ff"
             toneMapped={false}
           />
         </mesh>
-        <mesh position={[0.075, 0.115, -0.065]}>
-          <boxGeometry args={[0.11, 0.09, 0.016]} />
+        <mesh position={[0.08, 0.125, -0.065]}>
+          <boxGeometry args={[0.118, 0.098, 0.018]} />
           <meshBasicMaterial
             ref={ledRightRef}
             color="#ff439b"
             toneMapped={false}
           />
         </mesh>
-        <mesh position={[0, 0.185, -0.05]}>
-          <octahedronGeometry args={[0.036, 0]} />
+        <mesh position={[0, 0.2, -0.05]}>
+          <octahedronGeometry args={[0.04, 0]} />
           <meshBasicMaterial color="#ffca38" toneMapped={false} />
         </mesh>
-        {/* Speaker Stacks */}
-        {[-0.125, 0.125].map((sx) => (
-          <mesh key={sx} position={[sx, 0.07, 0.04]} castShadow>
-            <boxGeometry args={[0.038, 0.056, 0.038]} />
+        {[-0.135, 0.135].map((sx) => (
+          <mesh key={sx} position={[sx, 0.075, 0.045]} castShadow>
+            <boxGeometry args={[0.042, 0.062, 0.042]} />
             <meshStandardMaterial color="#1e1b4b" />
           </mesh>
         ))}
       </group>
 
       <group position={[festB[0], LAWN_TOP, festB[1]]}>
-        <group ref={festBalloonsRef} position={[0, 0.19, 0]}>
-          {[-0.08, 0, 0.08].map((lx, i) => (
-            <mesh key={lx} position={[lx, (i % 2) * 0.03, (i % 2) * 0.04]}>
-              <sphereGeometry args={[0.026, 8, 6]} />
+        <group ref={festBalloonsRef} position={[0, 0.2, 0]}>
+          {[-0.09, 0, 0.09].map((lx, i) => (
+            <mesh key={lx} position={[lx, (i % 2) * 0.032, (i % 2) * 0.04]}>
+              <sphereGeometry args={[0.028, 8, 6]} />
               <meshBasicMaterial
                 color={BALLOON_COLORS[i % BALLOON_COLORS.length]}
                 toneMapped={false}
@@ -842,16 +847,16 @@ export function TourismCity({
             </mesh>
           ))}
         </group>
-        {[-0.08, 0, 0.08].map((lx, i) => (
-          <mesh key={lx} position={[lx, 0.08, (i % 2) * 0.04]} castShadow>
-            <cylinderGeometry args={[0.008, 0.01, 0.16, 6]} />
+        {[-0.09, 0, 0.09].map((lx, i) => (
+          <mesh key={lx} position={[lx, 0.085, (i % 2) * 0.04]} castShadow>
+            <cylinderGeometry args={[0.008, 0.01, 0.17, 6]} />
             <meshStandardMaterial color="#271448" />
           </mesh>
         ))}
       </group>
 
-      {/* Detailed Pastel Tourism Castle */}
-      <group position={[castlePos[0], LAWN_TOP, castlePos[1]]}>
+      {/* Tourism Castle (Hero Scale) */}
+      <group position={[castlePos[0], LAWN_TOP, castlePos[1]]} scale={1.2}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
           <cylinderGeometry args={[0.17, 0.18, 0.02, 16]} />
           <meshStandardMaterial color="#f5e6cf" />
@@ -860,7 +865,6 @@ export function TourismCity({
           <boxGeometry args={[0.17, 0.12, 0.13]} />
           <meshStandardMaterial color="#ffe4f2" roughness={0.68} />
         </mesh>
-        {/* Arched Castle Gate */}
         <mesh position={[0, 0.044, 0.067]}>
           <boxGeometry args={[0.044, 0.052, 0.006]} />
           <meshStandardMaterial color="#7b5234" />
@@ -895,84 +899,81 @@ export function TourismCity({
       {/* 5. LUXURY RESORT (Corner 3) */}
       <group position={[resortA[0], LAWN_TOP, resortA[1]]}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
-          <cylinderGeometry args={[0.26, 0.27, 0.02, 20]} />
-          <meshStandardMaterial color="#f5e6cf" roughness={0.85} />
+          <cylinderGeometry args={[0.3, 0.31, 0.02, 24]} />
+          <meshStandardMaterial color="#fde4b8" roughness={0.85} />
         </mesh>
-        {/* Detailed Boutique Pastel Mini Hotel */}
-        <group position={[0, 0.02, -0.055]}>
-          <mesh position={[0, 0.09, 0]} castShadow>
-            <boxGeometry args={[0.24, 0.18, 0.14]} />
+        {/* Tiered Boutique Pastel Mini Hotel */}
+        <group position={[0, 0.02, -0.065]}>
+          <mesh position={[0, 0.1, 0]} castShadow>
+            <boxGeometry args={[0.26, 0.2, 0.15]} />
             <meshStandardMaterial
               color={night ? "#ffe4b5" : "#fff5e1"}
               roughness={0.75}
             />
           </mesh>
-          {/* Glowing Window Grid */}
-          {[-0.07, 0, 0.07].map((wx) =>
-            [0.06, 0.12].map((wy) => (
-              <mesh key={`${wx}-${wy}`} position={[wx, wy, 0.072]}>
-                <boxGeometry args={[0.032, 0.026, 0.004]} />
+          {[-0.075, 0, 0.075].map((wx) =>
+            [0.065, 0.135].map((wy) => (
+              <mesh key={`${wx}-${wy}`} position={[wx, wy, 0.077]}>
+                <boxGeometry args={[0.036, 0.028, 0.004]} />
                 <meshBasicMaterial color={night ? "#ffd15c" : "#7dd3fc"} />
               </mesh>
             )),
           )}
-          <mesh position={[0, 0.195, 0]} castShadow>
-            <boxGeometry args={[0.26, 0.028, 0.16]} />
-            <meshStandardMaterial color="#ff7a6b" roughness={0.65} />
+          <mesh position={[0, 0.215, 0]} castShadow>
+            <boxGeometry args={[0.28, 0.032, 0.17]} />
+            <meshStandardMaterial color="#ff7a6b" roughness={0.62} />
           </mesh>
         </group>
-        {/* Swimming Pool with Tiled Rim & Swim Ring */}
-        <mesh position={[-0.03, 0.022, 0.095]} receiveShadow>
-          <boxGeometry args={[0.19, 0.01, 0.105]} />
+        {/* Swimming Pool + Swim Ring + Sun Loungers + Poolside Bar */}
+        <mesh position={[-0.03, 0.022, 0.1]} receiveShadow>
+          <boxGeometry args={[0.21, 0.01, 0.115]} />
           <meshStandardMaterial color="#ffffff" />
         </mesh>
-        <mesh position={[-0.03, 0.026, 0.095]} receiveShadow>
-          <boxGeometry args={[0.17, 0.01, 0.088]} />
+        <mesh position={[-0.03, 0.026, 0.1]} receiveShadow>
+          <boxGeometry args={[0.19, 0.01, 0.098]} />
           <meshStandardMaterial color="#44e5ff" roughness={0.2} />
         </mesh>
-        <mesh position={[-0.05, 0.034, 0.095]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.018, 0.007, 6, 12]} />
+        <mesh position={[-0.055, 0.034, 0.1]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.02, 0.008, 6, 12]} />
           <meshStandardMaterial color="#ff7eb6" />
         </mesh>
-        {/* Sun Loungers + Beach Umbrellas */}
-        {[-0.08, -0.02].map((lx) => (
-          <group key={lx} position={[lx, 0.026, 0.175]}>
+        {[-0.09, -0.02].map((lx) => (
+          <group key={lx} position={[lx, 0.026, 0.19]}>
             <mesh castShadow>
-              <boxGeometry args={[0.036, 0.012, 0.056]} />
+              <boxGeometry args={[0.04, 0.014, 0.06]} />
               <meshStandardMaterial color="#ffffff" />
             </mesh>
-            <mesh position={[0, 0.012, -0.018]} rotation={[0.45, 0, 0]}>
-              <boxGeometry args={[0.034, 0.01, 0.024]} />
+            <mesh position={[0, 0.014, -0.02]} rotation={[0.45, 0, 0]}>
+              <boxGeometry args={[0.038, 0.012, 0.026]} />
               <meshStandardMaterial color="#ff7eb6" />
             </mesh>
           </group>
         ))}
-        {/* Poolside Bar */}
-        <group position={[0.145, 0.02, 0.095]}>
-          <mesh position={[0, 0.026, 0]} castShadow>
-            <boxGeometry args={[0.075, 0.052, 0.058]} />
+        <group position={[0.16, 0.02, 0.1]}>
+          <mesh position={[0, 0.028, 0]} castShadow>
+            <boxGeometry args={[0.082, 0.056, 0.064]} />
             <meshStandardMaterial color="#d4a373" />
           </mesh>
-          {[-0.018, 0.018].map((px) => (
-            <mesh key={px} position={[px, 0.06, -0.02]}>
-              <cylinderGeometry args={[0.005, 0.005, 0.05, 5]} />
+          {[-0.02, 0.02].map((px) => (
+            <mesh key={px} position={[px, 0.065, -0.02]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.055, 5]} />
               <meshStandardMaterial color="#7b5234" />
             </mesh>
           ))}
-          <mesh position={[0, 0.088, 0]} castShadow>
-            <coneGeometry args={[0.06, 0.036, 6]} />
+          <mesh position={[0, 0.095, 0]} castShadow>
+            <coneGeometry args={[0.065, 0.038, 6]} />
             <meshStandardMaterial color="#ffd15c" />
           </mesh>
         </group>
       </group>
 
       {/* Swaying Palm Trees */}
-      <group position={[resortB[0], LAWN_TOP, resortB[1]]}>
+      <group position={[resortB[0], LAWN_TOP, resortB[1]]} scale={1.15}>
         <group ref={resortPalmsRef}>
-          {[-0.08, 0.08].map((px) => (
+          {[-0.085, 0.085].map((px) => (
             <group key={px} position={[px, 0, px * 0.4]}>
-              <mesh position={[0, 0.09, 0]} castShadow>
-                <cylinderGeometry args={[0.01, 0.016, 0.18, 6]} />
+              <mesh position={[0, 0.095, 0]} castShadow>
+                <cylinderGeometry args={[0.01, 0.016, 0.19, 6]} />
                 <meshStandardMaterial color="#7b5234" />
               </mesh>
               {[0, 1, 2, 3, 4, 5].map((f) => {
@@ -981,14 +982,14 @@ export function TourismCity({
                   <mesh
                     key={f}
                     position={[
-                      Math.cos(fa) * 0.045,
-                      0.175,
-                      Math.sin(fa) * 0.045,
+                      Math.cos(fa) * 0.048,
+                      0.185,
+                      Math.sin(fa) * 0.048,
                     ]}
                     rotation={[Math.sin(fa) * 0.4, -fa, -0.35]}
                     castShadow
                   >
-                    <boxGeometry args={[0.078, 0.008, 0.025]} />
+                    <boxGeometry args={[0.084, 0.009, 0.028]} />
                     <meshStandardMaterial color="#3bb259" roughness={0.75} />
                   </mesh>
                 );
@@ -998,8 +999,8 @@ export function TourismCity({
         </group>
       </group>
 
-      {/* Detailed Miniature Volcano with Lava Crater & Animated Smoke */}
-      <group position={[volcanoPos[0], LAWN_TOP, volcanoPos[1]]}>
+      {/* Miniature Volcano with Lava Stream */}
+      <group position={[volcanoPos[0], LAWN_TOP, volcanoPos[1]]} scale={1.18}>
         <mesh position={[0, 0.01, 0]} receiveShadow>
           <cylinderGeometry args={[0.155, 0.165, 0.02, 14]} />
           <meshStandardMaterial color="#a6db8b" />
@@ -1008,91 +1009,96 @@ export function TourismCity({
           <coneGeometry args={[0.135, 0.15, 12]} />
           <meshStandardMaterial color="#8d6e63" roughness={0.9} />
         </mesh>
+        <mesh position={[0, 0.085, 0.055]} rotation={[-0.68, 0, 0]}>
+          <boxGeometry args={[0.026, 0.12, 0.012]} />
+          <meshBasicMaterial color="#ff7043" toneMapped={false} />
+        </mesh>
         <mesh ref={lavaRef} position={[0, 0.155, 0]}>
           <cylinderGeometry args={[0.036, 0.044, 0.02, 10]} />
           <meshBasicMaterial color="#ff5722" toneMapped={false} />
         </mesh>
-        <mesh ref={smokeRef} position={[0, 0.19, 0]}>
-          <sphereGeometry args={[0.024, 8, 6]} />
-          <meshStandardMaterial color="#f1f5f9" transparent opacity={0.7} />
+        <mesh ref={smokeRef} position={[0, 0.2, 0]}>
+          <sphereGeometry args={[0.026, 8, 6]} />
+          <meshStandardMaterial color="#f1f5f9" transparent opacity={0.72} />
         </mesh>
       </group>
 
       {/* ADDITIONAL LANDMARKS ON SIDES 2 & 3 */}
-      {/* Detailed Shopping Mall */}
-      <group position={[mallPos[0], LAWN_TOP, mallPos[1]]}>
-        <mesh position={[0, 0.065, 0]} castShadow>
-          <boxGeometry args={[0.25, 0.13, 0.17]} />
+      {/* Shopping Mall */}
+      <group position={[mallPos[0], LAWN_TOP, mallPos[1]]} scale={1.16}>
+        <mesh position={[0, 0.068, 0]} castShadow>
+          <boxGeometry args={[0.26, 0.135, 0.175]} />
           <meshStandardMaterial color="#fff0f5" roughness={0.65} />
         </mesh>
-        <mesh position={[0, 0.142, 0]} castShadow>
-          <boxGeometry args={[0.27, 0.024, 0.19]} />
+        <mesh position={[0, 0.146, 0]} castShadow>
+          <boxGeometry args={[0.28, 0.024, 0.195]} />
           <meshStandardMaterial color="#66e3ff" roughness={0.35} />
         </mesh>
-        <mesh position={[0, 0.165, 0]}>
+        <mesh position={[0, 0.168, 0]}>
           <sphereGeometry
-            args={[0.065, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
+            args={[0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
           />
-          <meshStandardMaterial color="#a5f3fc" transparent opacity={0.8} />
+          <meshStandardMaterial color="#a5f3fc" transparent opacity={0.82} />
         </mesh>
-        <mesh position={[0, 0.04, 0.087]}>
-          <boxGeometry args={[0.12, 0.056, 0.006]} />
+        <mesh position={[0, 0.042, 0.09]}>
+          <boxGeometry args={[0.13, 0.058, 0.006]} />
           <meshBasicMaterial color="#fef08a" />
         </mesh>
-        <mesh position={[0, 0.105, 0.088]}>
-          <boxGeometry args={[0.14, 0.03, 0.008]} />
+        <mesh position={[0, 0.108, 0.091]}>
+          <boxGeometry args={[0.15, 0.032, 0.008]} />
           <meshBasicMaterial color="#ff7eb6" toneMapped={false} />
         </mesh>
       </group>
 
-      {/* Detailed Children's Playground (Slide + Swing Set + Seesaw) */}
-      <group position={[playgroundPos[0], LAWN_TOP, playgroundPos[1]]}>
+      {/* Children's Playground */}
+      <group
+        position={[playgroundPos[0], LAWN_TOP, playgroundPos[1]]}
+        scale={1.18}
+      >
         <mesh position={[0, 0.008, 0]} receiveShadow>
-          <boxGeometry args={[0.24, 0.014, 0.18]} />
+          <boxGeometry args={[0.25, 0.014, 0.19]} />
           <meshStandardMaterial color="#a8e6cf" />
         </mesh>
-        {/* Slide + Ladder */}
-        <mesh position={[-0.065, 0.055, 0]} castShadow>
-          <boxGeometry args={[0.03, 0.09, 0.038]} />
+        <mesh position={[-0.07, 0.058, 0]} castShadow>
+          <boxGeometry args={[0.032, 0.095, 0.04]} />
           <meshStandardMaterial color="#ffd15c" />
         </mesh>
-        <mesh position={[-0.02, 0.05, 0]} rotation={[0, 0, -0.58]} castShadow>
-          <boxGeometry args={[0.1, 0.016, 0.038]} />
+        <mesh position={[-0.02, 0.052, 0]} rotation={[0, 0, -0.58]} castShadow>
+          <boxGeometry args={[0.105, 0.018, 0.04]} />
           <meshStandardMaterial color="#ff8b94" />
         </mesh>
-        {/* Swing Set */}
-        {[0.03, 0.1].map((sx) => (
-          <mesh key={sx} position={[sx, 0.045, 0]} castShadow>
-            <cylinderGeometry args={[0.006, 0.008, 0.085, 6]} />
+        {[0.03, 0.105].map((sx) => (
+          <mesh key={sx} position={[sx, 0.048, 0]} castShadow>
+            <cylinderGeometry args={[0.007, 0.009, 0.09, 6]} />
             <meshStandardMaterial color="#66e3ff" />
           </mesh>
         ))}
-        <mesh position={[0.065, 0.088, 0]} castShadow>
-          <boxGeometry args={[0.085, 0.01, 0.012]} />
+        <mesh position={[0.068, 0.092, 0]} castShadow>
+          <boxGeometry args={[0.09, 0.012, 0.014]} />
           <meshStandardMaterial color="#ffd15c" />
         </mesh>
       </group>
 
-      {/* Detailed Observation Tower */}
-      <group position={[towerPos[0], LAWN_TOP, towerPos[1]]}>
+      {/* Observation Tower */}
+      <group position={[towerPos[0], LAWN_TOP, towerPos[1]]} scale={1.18}>
         <mesh position={[0, 0.025, 0]} castShadow>
-          <cylinderGeometry args={[0.065, 0.075, 0.045, 12]} />
+          <cylinderGeometry args={[0.068, 0.078, 0.048, 12]} />
           <meshStandardMaterial color="#ffe0ec" />
         </mesh>
-        <mesh position={[0, 0.16, 0]} castShadow>
-          <cylinderGeometry args={[0.022, 0.044, 0.28, 12]} />
+        <mesh position={[0, 0.165, 0]} castShadow>
+          <cylinderGeometry args={[0.024, 0.046, 0.29, 12]} />
           <meshStandardMaterial color="#f8f9fa" roughness={0.45} />
         </mesh>
-        <mesh position={[0, 0.255, 0]} castShadow>
-          <cylinderGeometry args={[0.076, 0.054, 0.048, 14]} />
+        <mesh position={[0, 0.265, 0]} castShadow>
+          <cylinderGeometry args={[0.082, 0.058, 0.05, 14]} />
           <meshStandardMaterial color="#66e3ff" roughness={0.25} />
         </mesh>
-        <mesh position={[0, 0.285, 0]} castShadow>
-          <cylinderGeometry args={[0.055, 0.076, 0.02, 14]} />
+        <mesh position={[0, 0.295, 0]} castShadow>
+          <cylinderGeometry args={[0.058, 0.082, 0.02, 14]} />
           <meshStandardMaterial color="#ffffff" />
         </mesh>
-        <mesh position={[0, 0.33, 0]}>
-          <sphereGeometry args={[0.022, 8, 8]} />
+        <mesh position={[0, 0.34, 0]}>
+          <sphereGeometry args={[0.024, 8, 8]} />
           <meshBasicMaterial
             ref={towerBeaconRef}
             color="#ff5c93"
@@ -1101,49 +1107,69 @@ export function TourismCity({
         </mesh>
       </group>
 
-      {/* Detailed Mini Cable Car */}
-      <group position={[cablePos[0], LAWN_TOP, cablePos[1]]}>
-        {[-0.13, 0.13].map((px) => (
+      {/* Dual Mini Cable Car */}
+      <group position={[cablePos[0], LAWN_TOP, cablePos[1]]} scale={1.15}>
+        {[-0.14, 0.14].map((px) => (
           <group key={px} position={[px, 0, 0]}>
-            <mesh position={[0, 0.1, 0]} castShadow>
-              <cylinderGeometry args={[0.014, 0.02, 0.2, 6]} />
+            <mesh position={[0, 0.105, 0]} castShadow>
+              <cylinderGeometry args={[0.015, 0.022, 0.21, 6]} />
               <meshStandardMaterial color="#7c83fd" />
             </mesh>
-            <mesh position={[0, 0.195, 0]}>
-              <boxGeometry args={[0.022, 0.014, 0.04]} />
+            <mesh position={[0, 0.205, 0]}>
+              <boxGeometry args={[0.024, 0.016, 0.065]} />
               <meshStandardMaterial color="#ffd15c" />
             </mesh>
           </group>
         ))}
-        <mesh position={[0, 0.195, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.004, 0.004, 0.26, 6]} />
-          <meshStandardMaterial color="#334155" />
-        </mesh>
-        <group ref={cableCarRef} position={[0, 0.155, 0]}>
+        {[-0.022, 0.022].map((cz) => (
+          <mesh
+            key={cz}
+            position={[0, 0.205, cz]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[0.004, 0.004, 0.28, 6]} />
+            <meshStandardMaterial color="#334155" />
+          </mesh>
+        ))}
+        <group ref={cableCarARef} position={[0, 0.165, -0.022]}>
           <mesh position={[0, 0.028, 0]}>
             <cylinderGeometry args={[0.003, 0.003, 0.025, 4]} />
             <meshStandardMaterial color="#334155" />
           </mesh>
           <mesh castShadow>
-            <boxGeometry args={[0.056, 0.044, 0.044]} />
+            <boxGeometry args={[0.056, 0.044, 0.042]} />
             <meshStandardMaterial color="#ff7eb6" />
           </mesh>
-          <mesh position={[0, 0.004, 0.023]}>
+          <mesh position={[0, 0.004, 0.022]}>
             <boxGeometry args={[0.036, 0.02, 0.002]} />
             <meshBasicMaterial color="#bae6fd" />
+          </mesh>
+        </group>
+        <group ref={cableCarBRef} position={[0, 0.165, 0.022]}>
+          <mesh position={[0, 0.028, 0]}>
+            <cylinderGeometry args={[0.003, 0.003, 0.025, 4]} />
+            <meshStandardMaterial color="#334155" />
+          </mesh>
+          <mesh castShadow>
+            <boxGeometry args={[0.056, 0.044, 0.042]} />
+            <meshStandardMaterial color="#66e3ff" />
+          </mesh>
+          <mesh position={[0, 0.004, 0.022]}>
+            <boxGeometry args={[0.036, 0.02, 0.002]} />
+            <meshBasicMaterial color="#fef08a" />
           </mesh>
         </group>
       </group>
 
       {/* Dynamic Festival Fireworks */}
       <instancedMesh ref={fireworksRef} args={[undefined, undefined, 24]}>
-        <octahedronGeometry args={[0.022, 0]} />
+        <octahedronGeometry args={[0.024, 0]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
 
       {/* Flying Birds */}
       <instancedMesh ref={birdsRef} args={[undefined, undefined, 6]}>
-        <boxGeometry args={[0.048, 0.008, 0.02]} />
+        <boxGeometry args={[0.052, 0.008, 0.022]} />
         <meshStandardMaterial color="#ffffff" roughness={0.6} />
       </instancedMesh>
     </group>
