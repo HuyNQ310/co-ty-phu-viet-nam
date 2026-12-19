@@ -1574,29 +1574,30 @@ export default function DecisionPanel({
             {pending?.kind === "roll" &&
               active?.chosenRoll === true &&
               actions.some((a) => a.type === "Roll") && (
-                <div
-                  className="chosen-roll-picker"
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "4px",
-                    justifyContent: "center",
-                    marginTop: "6px",
-                  }}
-                >
-                  {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((total) => (
-                    <ActionButton
-                      key={total}
-                      type="button"
-                      className="button secondary"
-                      disabled={blocked}
-                      disabledReason={unavailableReason}
-                      onClick={() => act({ type: "Roll", chosenTotal: total })}
-                      style={{ minWidth: "34px", padding: "4px 6px" }}
-                    >
-                      {total}
-                    </ActionButton>
-                  ))}
+                <div className="chosen-roll-picker">
+                  <span className="chosen-roll-label">
+                    {t(
+                      "Choisir le total (2-12)",
+                      "Pick roll total (2-12)",
+                      "Chọn tổng xúc xắc (2-12)",
+                    )}
+                  </span>
+                  <div className="chosen-roll-grid">
+                    {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((total) => (
+                      <ActionButton
+                        key={total}
+                        type="button"
+                        className="chosen-roll-chip"
+                        disabled={blocked}
+                        disabledReason={unavailableReason}
+                        onClick={() =>
+                          act({ type: "Roll", chosenTotal: total })
+                        }
+                      >
+                        {total}
+                      </ActionButton>
+                    ))}
+                  </div>
                 </div>
               )}
             {pending?.kind === "roll" &&

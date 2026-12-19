@@ -148,6 +148,7 @@
   display: block;
   width: 100%;
   height: auto;
+  filter: drop-shadow(0 6px 14px rgba(15, 44, 58, 0.14));
 }
 .decision-popup .decision-property {
   display: block;
@@ -691,6 +692,51 @@
 .buyout-arrow {
   color: #6b5d47;
   font-weight: 700;
+}
+.chosen-roll-picker {
+  display: grid;
+  gap: 6px;
+  max-width: min(320px, 88vw);
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.94);
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 3px 0 #4fa6bb,
+    0 8px 18px rgba(15, 44, 58, 0.22);
+}
+.chosen-roll-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #245566;
+  text-align: center;
+}
+.chosen-roll-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.chosen-roll-chip {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #d9cbb3;
+  border-radius: 8px;
+  background: #fffdf6;
+  color: #163744;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #c9baa0;
+}
+.chosen-roll-chip:hover:not(:disabled) {
+  background: #ffe89e;
+  border-color: #d99b26;
+}
+.chosen-roll-chip:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #c9baa0;
 }
 :root[data-reduced-motion="true"] {
   .decision-popup .construction-choice {
