@@ -193,6 +193,73 @@ export function skillRent(
   return total;
 }
 
+/** Rent after a gossip shield, which halves it up to a cap. */
+export function skillRentRelief(
+  state: PublicState,
+  from: Seat,
+  amount: number,
+): number {
+  const player = getPlayer(state, from);
+  if (
+    state.config.activeSkills !== true ||
+    player.skill !== 10 ||
+    player.skillArmed !== true ||
+    amount <= 0
+  )
+    return amount;
+  return (
+    amount -
+    Math.min(
+      SKILL_CARDS.gossipCap,
+      Math.floor((amount * SKILL_CARDS.gossipPercent) / 100),
+    )
+  );
+}
+/** The richest other player, whom the drinker may tap. */
+function drinkTarget(state: PublicState, seat: Seat): Seat | null {
+  const me = getPlayer(state, seat);
+  let best: PlayerState | null = null;
+  for (const p of state.players)
+    if (p.seat !== seat && !p.bankrupt && (!best || p.cash > best.cash))
+      best = p;
+  return best && best.cash > me.cash && best.cash >= SKILL_CARDS.drinkSteal
+    ? best.seat
+    : null;
+}
+function nextPlayer(state: PublicState, seat: Seat): Seat | null {
+  const order = state.turnOrder;
+  const start = order.indexOf(seat);
+  for (let i = 1; i < order.length; i++) {
+    const candidate = order[(start + i) % order.length];
+    if (!getPlayer(state, candidate).bankrupt) return candidate;
+  }
+  return null;
+}
+/** Whether a hand-used skill card may be played now, before a roll. */
+export function skillUsable(state: PublicState, seat: Seat): boolean {
+  const player = getPlayer(state, seat);
+  if (
+    state.config.activeSkills !== true ||
+    player.bankrupt ||
+    player.skill === undefined ||
+    player.skill < 8 ||
+    player.skill > 11 ||
+    player.skillArmed === true ||
+    state.round < (player.skillReadyRound ?? 0)
+  )
+    return false;
+  switch (player.skill) {
+    case 8:
+      return !player.onIsland && player.cash >= SKILL_CARDS.motoFee;
+    case 9:
+      return drinkTarget(state, seat) !== null;
+    case 11:
+      return nextPlayer(state, seat) !== null;
+    default:
+      return true;
+  }
+}
+
 export function skillBonus(state: PublicState, player: PlayerState) {
   if (!state.config.startSalary) return 0;
   if (player.skill !== undefined) {
@@ -213,6 +280,11 @@ export function skillBonus(state: PublicState, player: PlayerState) {
                 (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
               ).length,
         );
+      case 8:
+      case 9:
+      case 10:
+      case 11:
+        return state.config.activeSkills === true ? SKILL_CARDS.activeStart : 0;
       case 4:
       case 5:
       case 6:
@@ -659,6 +731,10 @@ export function actionCost(state: PublicState, action: Action): number {
         : 0;
     case "Deposit":
       return BANK_TERMS.principal;
+    case "UseSkill":
+      return getPlayer(state, pending.seat).skill === 8
+        ? SKILL_CARDS.motoFee
+        : 0;
     case "Bid":
       return pending.kind === "auction" ? pending.asking : 0;
     case "Buyout":
@@ -693,6 +769,7 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
         if (state.config.startSalary >= BANK_TERMS.repayment)
           options.push({ type: "Borrow" });
       }
+      if (skillUsable(state, seat)) options.push({ type: "UseSkill" });
       return options;
     }
     case "auction":
@@ -1329,6 +1406,13 @@ function resolver(
   const moveTo = (seat: Seat, target: number) => {
     move(seat, clockwiseSteps(state, getPlayer(state, seat).position, target));
   };
+  /** A gossip shield halves the next rent, then is spent. */
+  const relieved = (from: Seat, amount: number) => {
+    const reduced = skillRentRelief(state, from, amount);
+    if (reduced !== amount)
+      emit({ type: "SkillUsed", seat: from, skill: 10, armed: false });
+    return reduced;
+  };
   const roll = (seat: Seat) => {
     const player = getPlayer(state, seat);
     let dice = context.dice;
@@ -1371,7 +1455,12 @@ function resolver(
           !isEscapeRoll && isDouble && state.config.extraRollOnDouble !== false,
         turnEnded: false,
       });
-      move(seat, dice[0] + dice[1]);
+      const hurry =
+        state.config.activeSkills === true &&
+        player.skill === 8 &&
+        player.skillArmed === true;
+      if (hurry) emit({ type: "SkillUsed", seat, skill: 8, armed: false });
+      move(seat, dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0));
       prepend({ kind: "landing", seat }, { kind: "finish" });
     }
   };
@@ -1926,7 +2015,10 @@ function resolver(
           payment(
             task.from,
             task.to,
-            skillRent(state, task.from, task.to, task.amount),
+            relieved(
+              task.from,
+              skillRent(state, task.from, task.to, task.amount),
+            ),
             "Rent",
             task.tile,
           );
@@ -1983,6 +2075,58 @@ function resolver(
           amount: BANK_TERMS.principal,
           reason: action.type,
           account: saving ? "savings" : "loan",
+        });
+        emit({ type: "DecisionOpened", pending });
+        break;
+      }
+      case "UseSkill": {
+        const skill = getPlayer(state, seat).skill ?? 0;
+        const pay = (to: Seat, amount: number) =>
+          emit({
+            type: "MoneyTransferred",
+            from: null,
+            to,
+            amount,
+            reason: "Skill",
+          });
+        let armed: boolean | undefined;
+        let rest = 0;
+        if (skill === 8) {
+          emit({
+            type: "MoneyTransferred",
+            from: seat,
+            to: null,
+            amount: SKILL_CARDS.motoFee,
+            reason: "Skill",
+          });
+          armed = true;
+          rest = SKILL_CARDS.motoRest;
+        } else if (skill === 9) {
+          const victim = drinkTarget(state, seat);
+          if (victim !== null)
+            emit({
+              type: "MoneyTransferred",
+              from: victim,
+              to: seat,
+              amount: SKILL_CARDS.drinkSteal,
+              reason: "Skill",
+            });
+          rest = SKILL_CARDS.drinkRest;
+        } else if (skill === 10) {
+          armed = true;
+          rest = SKILL_CARDS.gossipRest;
+        } else if (skill === 11) {
+          const friend = nextPlayer(state, seat);
+          pay(seat, SKILL_CARDS.matchPay);
+          if (friend !== null) pay(friend, SKILL_CARDS.matchPay);
+          rest = SKILL_CARDS.matchRest;
+        }
+        emit({
+          type: "SkillUsed",
+          seat,
+          skill,
+          readyRound: state.round + rest,
+          ...(armed === undefined ? {} : { armed }),
         });
         emit({ type: "DecisionOpened", pending });
         break;
@@ -3121,7 +3265,7 @@ export function botAction(
             actions[0])
         : timeoutAction(state);
     case "roll":
-      return actions[0];
+      return actions.find((a) => a.type === "UseSkill") ?? actions[0];
   }
 }
 export function createGame(
