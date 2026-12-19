@@ -5,4 +5,4 @@
 - Added regional Vietnamese city greetings (voice + floating toast) when landing on cities on the Vietnam board.
 - Filled unowned center town plots with sidewalk cafe umbrellas, vendor stalls, and mini lotus ponds until purchased.
 - Improved turn bar contrast and added a bold "Your turn!" banner with a chime when it becomes your turn.
-- Decorated the Hoa Lo Prison corner with iron gate bars, warm lanterns, twin watchtowers, courtyard trees, and an active prisoner beacon.
+- Decorated the Hoa Lo Prison corner with fortress perimeter walls, four watchtowers, a stone courtyard, sentry booth, lanterns, trees, and a sweeping searchlight beacon, and enriched the Concert corner with a neon festival plaza, flanking speaker/truss towers, sweeping laser beams, sound booth, and an animated lightstick crowd.
