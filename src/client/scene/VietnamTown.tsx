@@ -8,9 +8,11 @@ import { LAWN_TOP } from "./board-layout.js";
 import {
   avenuePoint,
   CAROUSEL,
+  cornerDirection,
   FERRIS_WHEEL,
   FOUNTAINS,
   HELIPAD,
+  lawnPoint,
   POND,
   townCircuit,
 } from "./town-layout.js";
@@ -1004,6 +1006,73 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
     return spots;
   }, []);
 
+  const oldQuarterSpots = useMemo(() => {
+    const list: {
+      x: number;
+      z: number;
+      rotY: number;
+      wallColor: string;
+      roofColor: string;
+    }[] = [];
+    const walls = ["#ffcb55", "#f6d88b", "#f4b942", "#ffe08a"];
+    const roofs = ["#c4422c", "#a63a28", "#b9482e", "#8f3624"];
+    for (let side = 0; side < 4; side++) {
+      for (const [idx, along] of [-1.62, -0.88, 0.88, 1.62].entries()) {
+        const [x, z] = lawnPoint(side, along, 0.2);
+        list.push({
+          x,
+          z,
+          rotY: side % 2 === 0 ? 0 : Math.PI / 2,
+          wallColor: walls[(side + idx) % walls.length],
+          roofColor: roofs[(side + idx) % roofs.length],
+        });
+      }
+    }
+    return list;
+  }, []);
+
+  const tamQuanGates = useMemo(() => {
+    return [0, 1, 2, 3].map((corner) => {
+      const [x, z] = avenuePoint(corner, 1.98, 0);
+      const [dx, dz] = cornerDirection(corner);
+      return { corner, x, z, rotY: Math.atan2(dx, dz) };
+    });
+  }, []);
+
+  const shophouseWalls = useRef<THREE.InstancedMesh>(null);
+  const shophouseRoofs = useRef<THREE.InstancedMesh>(null);
+  const shophouseRoofGeo = useMemo(tiledRoof, []);
+  useEffect(() => () => shophouseRoofGeo.dispose(), [shophouseRoofGeo]);
+
+  useEffect(() => {
+    const wMesh = shophouseWalls.current;
+    const rMesh = shophouseRoofs.current;
+    if (!wMesh || !rMesh) return;
+    const obj = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < oldQuarterSpots.length; i++) {
+      const s = oldQuarterSpots[i];
+      obj.position.set(s.x, LAWN_TOP + 0.065, s.z);
+      obj.rotation.set(0, s.rotY, 0);
+      obj.scale.set(1, 1, 1);
+      obj.updateMatrix();
+      wMesh.setMatrixAt(i, obj.matrix);
+      col.set(s.wallColor);
+      wMesh.setColorAt(i, col);
+
+      obj.position.set(s.x, LAWN_TOP + 0.13, s.z);
+      obj.scale.set(0.24, 0.095, 0.22);
+      obj.updateMatrix();
+      rMesh.setMatrixAt(i, obj.matrix);
+      col.set(s.roofColor);
+      rMesh.setColorAt(i, col);
+    }
+    wMesh.instanceMatrix.needsUpdate = true;
+    rMesh.instanceMatrix.needsUpdate = true;
+    if (wMesh.instanceColor) wMesh.instanceColor.needsUpdate = true;
+    if (rMesh.instanceColor) rMesh.instanceColor.needsUpdate = true;
+  }, [oldQuarterSpots]);
+
   const bushes = useRef<THREE.InstancedMesh>(null);
   const walkers = useRef<THREE.InstancedMesh>(null);
   const walkerHats = useRef<THREE.InstancedMesh>(null);
@@ -1133,6 +1202,53 @@ function InnerParkDecor({ animated }: { animated: boolean }) {
 
   return (
     <group>
+      {/* Old Quarter shophouses lining the 4 outer brick promenades */}
+      <instancedMesh
+        ref={shophouseWalls}
+        args={[undefined, undefined, oldQuarterSpots.length]}
+        castShadow
+        receiveShadow
+      >
+        <boxGeometry args={[0.19, 0.13, 0.16]} />
+        <meshStandardMaterial roughness={0.82} />
+      </instancedMesh>
+      <instancedMesh
+        ref={shophouseRoofs}
+        geometry={shophouseRoofGeo}
+        args={[undefined, undefined, oldQuarterSpots.length]}
+        castShadow
+      >
+        <meshStandardMaterial roughness={0.76} />
+      </instancedMesh>
+
+      {/* Four Tam Quan heritage gates spanning the 4 avenues */}
+      {tamQuanGates.map(({ corner, x, z, rotY }) => (
+        <group
+          key={`tq-${corner}`}
+          position={[x, LAWN_TOP, z]}
+          rotation={[0, rotY, 0]}
+        >
+          {[-0.17, 0.17].map((px) => (
+            <mesh key={px} position={[px, 0.11, 0]} castShadow>
+              <boxGeometry args={[0.036, 0.22, 0.036]} />
+              <meshStandardMaterial color={LACQUER} roughness={0.75} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.21, 0]} castShadow>
+            <boxGeometry args={[0.39, 0.03, 0.044]} />
+            <meshStandardMaterial color={LACQUER} roughness={0.75} />
+          </mesh>
+          <mesh position={[0, 0.245, 0]} castShadow>
+            <boxGeometry args={[0.26, 0.045, 0.068]} />
+            <meshStandardMaterial color="#b9482e" roughness={0.72} />
+          </mesh>
+          <mesh position={[0, 0.278, 0]}>
+            <sphereGeometry args={[0.018, 8, 6]} />
+            <meshStandardMaterial color={GOLD} />
+          </mesh>
+        </group>
+      ))}
+
       {/* Lush park shrubs filling outer corner lawns */}
       <instancedMesh
         ref={bushes}

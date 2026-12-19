@@ -1121,6 +1121,40 @@ export function lawnTexture(
     }
     // Canvas x is world x and canvas y is world z, both in board units.
     context.setTransform(unit, 0, 0, unit, size / 2, size / 2);
+    if (vietnam) {
+      // Old Quarter brick-paved outer promenade, corner plazas, and roundabout walkway.
+      context.strokeStyle = "#dfd0b4";
+      context.lineWidth = 0.54;
+      context.strokeRect(
+        -TOWN_HALF + 0.27,
+        -TOWN_HALF + 0.27,
+        (TOWN_HALF - 0.27) * 2,
+        (TOWN_HALF - 0.27) * 2,
+      );
+      context.strokeStyle = "#cbb58e";
+      context.lineWidth = 0.04;
+      context.strokeRect(
+        -TOWN_HALF + 0.54,
+        -TOWN_HALF + 0.54,
+        (TOWN_HALF - 0.54) * 2,
+        (TOWN_HALF - 0.54) * 2,
+      );
+      for (let corner = 0; corner < 4; corner++) {
+        const [cx, cz] = avenuePoint(corner, 2.75, 0);
+        context.fillStyle = "#e5d5b8";
+        context.beginPath();
+        context.arc(cx, cz, 0.88, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "#cbb58e";
+        context.lineWidth = 0.04;
+        context.stroke();
+      }
+      context.strokeStyle = "#e5d5b8";
+      context.lineWidth = 0.28;
+      context.beginPath();
+      context.arc(0, 0, RING_RADIUS + 0.26, 0, Math.PI * 2);
+      context.stroke();
+    }
     const disc = (x: number, z: number, radius: number, fill: string) => {
       context.fillStyle = fill;
       context.beginPath();
