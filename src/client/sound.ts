@@ -578,3 +578,70 @@ export function playYourTurnChime() {
     osc.stop(end + 0.01);
   });
 }
+
+/** Two-tone police siren when a player is arrested and escorted to prison. */
+export function playPoliceSiren() {
+  const level = sfxLevel();
+  if (level <= 0) return;
+  const ctx = ensureContext();
+  if (!ctx || ctx.state !== "running") return;
+  const notes = [680, 940, 680, 940];
+  notes.forEach((hz, i) => {
+    const start = ctx.currentTime + i * 0.16;
+    const end = start + 0.15;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(hz, start);
+    osc.frequency.linearRampToValueAtTime(i % 2 === 0 ? 940 : 680, end);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level * 0.12, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(end + 0.01);
+  });
+}
+
+/** Metallic "keng" when iron prison bars slam shut. */
+export function playPrisonClang() {
+  const level = sfxLevel();
+  if (level <= 0) return;
+  const ctx = ensureContext();
+  if (!ctx || ctx.state !== "running") return;
+  [390, 615, 980].forEach((hz, i) => {
+    const start = ctx.currentTime;
+    const end = start + 0.32;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = i === 0 ? "triangle" : "sine";
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(level * (0.22 / (i + 1)), start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(end + 0.01);
+  });
+}
+
+/** Bright celebratory fanfare when released from prison. */
+export function playFreedomFanfare() {
+  const level = sfxLevel();
+  if (level <= 0) return;
+  const ctx = ensureContext();
+  if (!ctx || ctx.state !== "running") return;
+  [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => {
+    const start = ctx.currentTime + i * 0.08;
+    const end = start + 0.28;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = hz;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level * 0.25, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(start);
+    osc.stop(end + 0.01);
+  });
+}

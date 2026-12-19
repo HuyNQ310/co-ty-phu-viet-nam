@@ -9,7 +9,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { ECONOMY, getBoard, getTile } from "../shared/board/index.js";
+import {
+  ECONOMY,
+  getBoard,
+  getTile,
+  ruleEconomy,
+} from "../shared/board/index.js";
 import type {
   GameConfig,
   GameEvent,
@@ -21,6 +26,7 @@ import type {
 import {
   chanceDeck,
   decisionWindow,
+  economyRule,
   getProperty,
   legalActions,
   netWorth,
@@ -53,6 +59,7 @@ import {
   type PingState,
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
+import type { PrisonMoment } from "./scene/BoardScene.js";
 import { updateSettings, useSettings } from "./settings/store.js";
 import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
@@ -118,6 +125,14 @@ const CheerBurst = lazy(() =>
 );
 const SpectatorBar = lazy(() =>
   import("./ui/SpectatorBar.js").then((m) => ({ default: m.SpectatorBar })),
+);
+const PrisonMomentOverlay = lazy(() =>
+  import("./ui/PrisonOverlay.js").then((m) => ({
+    default: m.PrisonMomentOverlay,
+  })),
+);
+const PrisonSpeech = lazy(() =>
+  import("./ui/PrisonOverlay.js").then((m) => ({ default: m.PrisonSpeech })),
 );
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
 class SceneBoundary extends Component<
@@ -1945,6 +1960,7 @@ function MatchView({
         : null,
     [picking, decisionState, controlSeat],
   );
+  const [prisonMoment, setPrisonMoment] = useState<PrisonMoment | null>(null);
   const pickKey = boardPickKey(decisionState);
   const [pick, setPick] = useState<{
     key: string;
@@ -2109,12 +2125,22 @@ function MatchView({
               onRollAnchor={setRollAnchor}
               saleSeat={salePending ? salePending.seat : undefined}
               saleBlocked={saleBlocked}
+              onPrisonMoment={setPrisonMoment}
             />
           </Suspense>
         </SceneBoundary>
         <BoardAlertFlash />
         <SkillMoment />
         <RegionalGreeting />
+        {prisonMoment && (
+          <Suspense fallback={null}>
+            <PrisonMomentOverlay
+              moment={prisonMoment}
+              players={game.players}
+              reducedMotion={reducedMotion}
+            />
+          </Suspense>
+        )}
         <YourTurnBanner
           isOwnTurn={
             game.status === "active" &&
@@ -2376,20 +2402,45 @@ function MatchView({
               animate={{ opacity: player.bankrupt ? 0.7 : 1 }}
               transition={{ duration: reducedMotion ? 0 : 0.2 }}
             >
-              {speech && <PlayerSpeech key={speech.id} line={speech} />}
-              {own !== null &&
-              own !== player.seat &&
-              game.status === "active" ? (
-                <ReactionPicker
-                  look={player.character}
-                  seat={player.seat}
-                  name={player.name}
-                  disabled={room.chatLimited || room.connection !== "online"}
-                  send={room.reactTo}
-                />
+              {speech ? (
+                <PlayerSpeech key={speech.id} line={speech} />
               ) : (
-                <PlayerAvatar seat={player.seat} look={player.character} />
+                player.onIsland &&
+                game.status === "active" && (
+                  <Suspense fallback={null}>
+                    <PrisonSpeech seat={player.seat} round={game.round} />
+                  </Suspense>
+                )
               )}
+              <div
+                className={player.onIsland ? "avatar-prison-wrap" : undefined}
+              >
+                {own !== null &&
+                own !== player.seat &&
+                game.status === "active" ? (
+                  <ReactionPicker
+                    look={player.character}
+                    seat={player.seat}
+                    name={player.name}
+                    disabled={room.chatLimited || room.connection !== "online"}
+                    send={room.reactTo}
+                  />
+                ) : (
+                  <PlayerAvatar seat={player.seat} look={player.character} />
+                )}
+                {player.onIsland && (
+                  <>
+                    <span className="avatar-prison-bars" aria-hidden="true" />
+                    <span className="prison-turns-badge">
+                      {t(
+                        `${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} tours`,
+                        `${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} left`,
+                        `Còn ${Math.max(1, ruleEconomy(economyRule(game.config)).islandMaxFailedEscapes - player.islandTurns)} lượt`,
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
               <div className="player-card-body">
                 <div className="player-name-row">
                   <strong title={player.name}>{player.name}</strong>

@@ -38,7 +38,12 @@ import type { AnimationContext } from "../director/director.js";
 import { director, useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
 import { nightAt, useSettings } from "../settings/store.js";
-import { soundStep } from "../sound.js";
+import {
+  playFreedomFanfare,
+  playPoliceSiren,
+  playPrisonClang,
+  soundStep,
+} from "../sound.js";
 import {
   buildingColor,
   money,
@@ -119,6 +124,15 @@ import { useBoardView } from "./use-board-view.js";
 
 const DEFAULT_BOARD_ROTATION = new THREE.Quaternion();
 type BoardHitTest = (x: number, y: number) => boolean;
+export type PrisonMoment =
+  | { kind: "caught"; seat: Seat; id: number }
+  | {
+      kind: "free";
+      seat: Seat;
+      method: "doubles" | "released" | "paid" | "card";
+      id: number;
+    };
+
 type BoardProps = {
   state: PublicState | null;
   /** Frozen room rules for a lobby preview before the first game snapshot. */
@@ -145,6 +159,7 @@ type BoardProps = {
   onRollAnchor?: (point: { x: number; y: number }) => void;
   saleSeat?: Seat;
   saleBlocked?: boolean;
+  onPrisonMoment?: (moment: PrisonMoment) => void;
 };
 
 function saleTargets(state: PublicState | null, seat?: Seat): number[] {
@@ -1779,11 +1794,15 @@ function Pawn({
   seat,
   night,
   active,
+  jailed = false,
+  animated = true,
   groupRef,
 }: {
   seat: Seat;
   night: boolean;
   active: boolean;
+  jailed?: boolean;
+  animated?: boolean;
   expression?: number;
   look?: number;
   groupRef: (group: THREE.Group | null) => void;
@@ -1805,6 +1824,20 @@ function Pawn({
     [kind, hat, mood, color, outfit, tone, hair, facePhoto],
   );
   useEffect(() => () => figure.dispose(), [figure]);
+  const cageRef = useRef<THREE.Group>(null);
+  const cageDrop = useRef(0);
+  useEffect(() => {
+    if (jailed) cageDrop.current = 1;
+  }, [jailed]);
+  useFrame(({ clock }, dt) => {
+    if (!jailed || !cageRef.current) return;
+    if (cageDrop.current > 0) {
+      cageDrop.current = Math.max(0, cageDrop.current - dt * 3.2);
+    }
+    const t = animated ? clock.elapsedTime : 0;
+    const rattle = animated && t % 4.5 < 0.45 ? Math.sin(t * 28) * 0.015 : 0;
+    cageRef.current.position.set(rattle, cageDrop.current * 0.9, 0);
+  });
   return (
     <group ref={groupRef} position={pawnPosition(seat, 0)}>
       {active && (
@@ -1826,6 +1859,70 @@ function Pawn({
           />
         </mesh>
         {facePhoto && <FacePhotoHead photo={facePhoto} rimColor={color} />}
+        {jailed && (
+          <group>
+            {/* Black-and-white striped prison outfit bands */}
+            {[0.24, 0.34, 0.44].map((ry, idx) => (
+              <mesh key={ry} position={[0, ry, 0]}>
+                <cylinderGeometry args={[0.23, 0.24, 0.055, 14]} />
+                <meshStandardMaterial
+                  color={idx % 2 === 0 ? "#1f2226" : "#f2f4f7"}
+                  roughness={0.7}
+                />
+              </mesh>
+            ))}
+            {/* Iron ball and chain attached to ankle */}
+            <group position={[0.28, 0.08, 0.14]}>
+              <mesh castShadow>
+                <sphereGeometry args={[0.09, 10, 8]} />
+                <meshStandardMaterial
+                  color="#2c3036"
+                  metalness={0.6}
+                  roughness={0.35}
+                />
+              </mesh>
+              <mesh
+                position={[-0.1, 0.02, -0.05]}
+                rotation={[0, -0.45, Math.PI / 2]}
+              >
+                <cylinderGeometry args={[0.014, 0.014, 0.2, 6]} />
+                <meshStandardMaterial
+                  color="#454a52"
+                  metalness={0.6}
+                  roughness={0.4}
+                />
+              </mesh>
+            </group>
+            {/* Dropping/rattling iron prison cage bars */}
+            <group ref={cageRef}>
+              {[
+                [-0.28, 0.28],
+                [-0.1, 0.32],
+                [0.1, 0.32],
+                [0.28, 0.28],
+                [-0.28, -0.28],
+                [0.28, -0.28],
+              ].map(([bx, bz]) => (
+                <mesh key={`${bx}-${bz}`} position={[bx, 0.45, bz]}>
+                  <cylinderGeometry args={[0.018, 0.018, 0.9, 6]} />
+                  <meshStandardMaterial
+                    color="#3a4048"
+                    metalness={0.65}
+                    roughness={0.32}
+                  />
+                </mesh>
+              ))}
+              <mesh position={[0, 0.88, 0]}>
+                <boxGeometry args={[0.62, 0.035, 0.62]} />
+                <meshStandardMaterial
+                  color="#2f353d"
+                  metalness={0.6}
+                  roughness={0.38}
+                />
+              </mesh>
+            </group>
+          </group>
+        )}
       </group>
     </group>
   );
@@ -2209,6 +2306,8 @@ function SceneContent(props: BoardProps) {
     });
     return () => onBoardHitTest(() => false);
   }, [camera, gl, onBoardHitTest, rotation]);
+  const onPrisonMomentRef = useRef(props.onPrisonMoment);
+  onPrisonMomentRef.current = props.onPrisonMoment;
   useEffect(() => {
     if (preview) return;
     let flightSeat: Seat | null = null;
@@ -2975,6 +3074,12 @@ function SceneContent(props: BoardProps) {
             const car = patrol.current;
             const generation = ++trip;
             const [x, y, z] = pawnPosition(event.seat, SIDE_STEPS);
+            playPoliceSiren();
+            onPrisonMomentRef.current?.({
+              kind: "caught",
+              seat: event.seat,
+              id: Date.now(),
+            });
             car.position.copy(pawn.position);
             if (Math.hypot(x - car.position.x, z - car.position.z) < 0.25)
               car.position.x += 1.3;
@@ -3005,8 +3110,15 @@ function SceneContent(props: BoardProps) {
             car.visible = false;
             pawn.position.set(x, y, z);
             pawn.visible = true;
+            playPrisonClang();
             invalidate();
           } else {
+            playPoliceSiren();
+            onPrisonMomentRef.current?.({
+              kind: "caught",
+              seat: event.seat,
+              id: Date.now(),
+            });
             snap(context.next);
             const landing = pawn.position.y;
             await play((timeline) => {
@@ -3020,6 +3132,30 @@ function SceneContent(props: BoardProps) {
                 },
               );
             }, context);
+            playPrisonClang();
+          }
+        } else if (event.type === "LeftIsland") {
+          const pawn = pawns.current[event.seat];
+          playFreedomFanfare();
+          onPrisonMomentRef.current?.({
+            kind: "free",
+            seat: event.seat,
+            method: event.method,
+            id: Date.now(),
+          });
+          if (pawn && !context.reducedMotion) {
+            const baseY = pawn.position.y;
+            await play((timeline) => {
+              timeline.to(pawn.position, {
+                y: baseY + 0.45,
+                duration: 0.24,
+                yoyo: true,
+                repeat: 1,
+                ease: "power2.out",
+              });
+            }, context);
+          } else {
+            snap(context.next);
           }
         } else if (
           event.type === "PropertyBought" ||
@@ -3421,6 +3557,11 @@ function SceneContent(props: BoardProps) {
             <Pawn
               look={state?.players.find((p) => p.seat === seat)?.character}
               night={night}
+              jailed={Boolean(
+                !preview &&
+                  state?.players.find((p) => p.seat === seat)?.onIsland,
+              )}
+              animated={ambient}
               expression={
                 state?.players.find((p) => p.seat === seat)?.onIsland
                   ? 3

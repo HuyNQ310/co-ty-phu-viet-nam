@@ -1700,6 +1700,70 @@ export default function DecisionPanel({
                 : copy[0]}
           </h2>
         )}
+        {pending?.kind === "island" && (
+          <div className="prison-cell-graphic" aria-hidden="true">
+            <svg viewBox="0 0 180 78" width="180" height="78">
+              <title>Prison cell</title>
+              <rect
+                x="6"
+                y="4"
+                width="168"
+                height="70"
+                rx="10"
+                fill="#2c333d"
+                stroke="#596475"
+                strokeWidth="2.5"
+              />
+              <rect
+                x="18"
+                y="12"
+                width="144"
+                height="54"
+                rx="4"
+                fill="#1e242c"
+              />
+              <circle cx="90" cy="40" r="14" fill="#e8c39e" />
+              <path d="M72 66 C72 52 108 52 108 66 Z" fill="#f2f4f7" />
+              <rect x="74" y="56" width="32" height="4" fill="#1f2226" />
+              <rect x="72" y="62" width="36" height="4" fill="#1f2226" />
+              <circle cx="85" cy="39" r="2" fill="#1f2226" />
+              <circle cx="95" cy="39" r="2" fill="#1f2226" />
+              <path
+                d="M85 46 Q90 43 95 46"
+                stroke="#1f2226"
+                strokeWidth="1.8"
+                fill="none"
+              />
+              {[34, 56, 78, 102, 124, 146].map((x) => (
+                <rect
+                  key={x}
+                  x={x}
+                  y="10"
+                  width="5"
+                  height="58"
+                  rx="2"
+                  fill="#9aa4b2"
+                />
+              ))}
+              <rect
+                x="16"
+                y="10"
+                width="148"
+                height="5"
+                rx="2"
+                fill="#6f7a8a"
+              />
+              <rect
+                x="16"
+                y="63"
+                width="148"
+                height="5"
+                rx="2"
+                fill="#6f7a8a"
+              />
+            </svg>
+          </div>
+        )}
         {(bankruptcy || copy[1]) && (
           <p id="decision-description">
             {bankruptcy
