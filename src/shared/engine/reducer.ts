@@ -175,6 +175,12 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...(event.skipNextTurn === undefined
           ? {}
           : { skipNextTurn: event.skipNextTurn }),
+        ...(event.freeNextRent === undefined
+          ? {}
+          : { freeNextRent: event.freeNextRent }),
+        ...(event.chosenRoll === undefined
+          ? {}
+          : { chosenRoll: event.chosenRoll }),
       }));
     case "TileSilenced":
       return {

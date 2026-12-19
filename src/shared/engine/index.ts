@@ -51,6 +51,7 @@ export {
   skillUsable,
   toPublic,
   travelSalary,
+  trollScalePercent,
   worldTourRule,
   worldTourTargets,
 } from "./createGame.js";

@@ -38,6 +38,9 @@ a stylized 3D board with juicy, choreographed animations.
 > Version 18 shortens auctions: the player who declined a purchase stays out of the sale, bids stop at 110% of the land price and each turn lasts at most ten seconds; a room can also turn auctions off. Earlier rooms keep the original auction.
 > Version 19 adds skill cards 4 to 7 (sticky-rice seller, loan shark, big spender, block warden); earlier rooms keep the four original cards.
 > Version 20 adds hand-used skill cards 8 to 11 (moto driver, drinking buddy, gossip, matchmaker) with a rest period; earlier rooms omit them.
+> Version 21 replaces skill cards with 12 active troll cards (`trollSkills`); earlier rooms keep the previous skill cards.
+> Version 22 scales troll card cash values from x0.5 to x4 by average table net worth / 2M (`trollScaleRule: "50-400"`), updates cooldowns for Fake Jackpot (5) and Dinner Call (10), changes Play Poor to 30% rent, and always targets the richest opponent on COD Prank. Earlier rooms retain their stored rules.
+> Version 23 adds 20 funny Vietnamese Chance cards (`trollChance`) to the reworked Chance deck. Earlier rooms keep their stored deck.
 Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
 > a board event every 3 to 5 completed rounds. Earlier rooms omit these features.
 > From version 14 a forced sale stays open once the debt is settled, so the seller

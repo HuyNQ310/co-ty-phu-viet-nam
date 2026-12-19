@@ -36,8 +36,12 @@ export type GameConfig = {
   readonly skillCards?: boolean;
   /** Rules 19+: skill ids 8 to 11 can be used before a roll. */
   readonly activeSkills?: boolean;
-  /** Rules 18+: 12 active troll skill cards (ids 0 to 11) replace legacy skill cards. */
+  /** Rules 21+: 12 active troll skill cards (ids 0 to 11) replace legacy skill cards. */
   readonly trollSkills?: boolean;
+  /** Rules 22+: troll cash values scale 50%-400% from avg net worth / 2M (rounded down to 1k). */
+  readonly trollScaleRule?: "50-400";
+  /** Rules 23+: 20 funny Vietnamese Chance cards join the reworked Chance deck. */
+  readonly trollChance?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -137,7 +141,33 @@ export const MARKET_CARDS = [
   "Lantern Festival",
 ] as const;
 export type MarketCard = (typeof MARKET_CARDS)[number];
-export type ChanceCard = (typeof CHANCE_CARDS)[number] | MarketCard;
+export const TROLL_CHANCE_CARDS = [
+  "Milk Tea Mistake",
+  "Unread Terms",
+  "Wrong Restroom",
+  "Drunk Home",
+  "Wrong Boss Text",
+  "Dawn Karaoke",
+  "Neighbor's Kid",
+  "Water Balloon",
+  "Cursed Photo",
+  "Market Debt Call",
+  "Hood Lottery",
+  "Blackout Hood",
+  "Mass Move",
+  "Village Wedding",
+  "Fake Robin Hood",
+  "Found Wallet",
+  "Crush Replied",
+  "Wedding Crasher",
+  "Scrap Sale",
+  "Fortune Teller",
+] as const;
+export type TrollChanceCard = (typeof TROLL_CHANCE_CARDS)[number];
+export type ChanceCard =
+  | (typeof CHANCE_CARDS)[number]
+  | MarketCard
+  | TrollChanceCard;
 export const BANK_TERMS = {
   principal: 100_000,
   maturity: 120_000,
@@ -184,6 +214,8 @@ export type PlayerState = {
   readonly rollPenalty?: number;
   readonly buySurcharge?: boolean;
   readonly skipNextTurn?: boolean;
+  readonly freeNextRent?: boolean;
+  readonly chosenRoll?: boolean;
   readonly character?: number;
   readonly playerId: string;
   readonly name: string;
@@ -294,6 +326,19 @@ export const WORLD_EVENTS = [
   "concert",
   "tourism",
   "tax",
+  "traffic",
+  "blackout",
+  "inflation",
+  "subsidy",
+  "golden_hour",
+  "flood",
+  "food_fest",
+  "shark_tank",
+  "land_grab",
+  "tax_refund",
+  "charity_day",
+  "free_parking",
+  "night_owl",
 ] as const;
 export type WorldEvent = {
   readonly kind: (typeof WORLD_EVENTS)[number];
@@ -452,6 +497,8 @@ export type PlayerDebuffedEvent = {
   readonly rollPenalty?: number;
   readonly buySurcharge?: boolean;
   readonly skipNextTurn?: boolean;
+  readonly freeNextRent?: boolean;
+  readonly chosenRoll?: boolean;
 };
 export type TileSilencedEvent = {
   readonly type: "TileSilenced";
@@ -629,7 +676,10 @@ export type GameEvent =
       /** The new controller's name, when a person takes over a bot's place. */
       readonly name?: string;
     };
-export type RollAction = { readonly type: "Roll" };
+export type RollAction = {
+  readonly type: "Roll";
+  readonly chosenTotal?: number;
+};
 export type Action =
   | { readonly type: "Deposit" }
   | { readonly type: "Borrow" }

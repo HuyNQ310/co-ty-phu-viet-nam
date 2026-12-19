@@ -598,3 +598,9 @@ Rules version 18 sets `auctionRule: "quick"`: the player who declined a purchase
 Rules version 19 sets `skillCards: true`, enabling skill ids 4 to 7 (values in `SKILL_CARDS`, `shared/board/economy.ts`): the Start bonus comes from `skillBonus` and rent adjustments from `skillRent`, applied when a rent payment resolves. Skills may repeat in a match. Saves through version 18 carry no `skillCards`; ids 4 to 7 pay nothing there and an older lobby rejects them.
 
 Rules version 20 sets `activeSkills: true`: skill ids 8 to 11 add a `UseSkill` action offered only on the roll decision (`skillUsable`). `SkillUsed` events set `skillReadyRound` (rest) and `skillArmed` on the player; the moto driver spends the armed flag on the next roll, the gossip shield on the next rent (`skillRentRelief`). Saves through version 19 carry no `activeSkills`; those ids pay nothing there and an older lobby rejects them.
+
+Rules version 21 sets `trollSkills: true`: replaces skill ids 0 to 11 with 12 active troll cards. Saves through version 20 keep the previous skill card rules.
+
+Rules version 22 sets `trollScaleRule: "50-400"`: scales troll card cash values between 50% and 400% from average table net worth divided by 2 M (rounded down to 1 k), updates Fake Jackpot (5) and Dinner Call (10) cooldowns, sets Play Poor to 30% rent (rounded up), and targets the richest opponent on COD Prank. Saves through version 21 retain their stored troll rules.
+
+Rules version 23 sets `trollChance: true`: adds 20 funny Vietnamese Chance cards to the reworked Chance deck. Saves through version 22 retain their stored deck.

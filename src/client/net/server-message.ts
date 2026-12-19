@@ -97,6 +97,8 @@ const publicState = z.object({
       rollPenalty: integer.optional(),
       buySurcharge: z.boolean().optional(),
       skipNextTurn: z.boolean().optional(),
+      freeNextRent: z.boolean().optional(),
+      chosenRoll: z.boolean().optional(),
     }),
   ),
   properties: z.array(

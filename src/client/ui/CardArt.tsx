@@ -669,6 +669,179 @@ const ART: Record<ChanceCard, (roll?: number) => [string, ReactNode]> = {
       />
     </>,
   ],
+  "Milk Tea Mistake": () => [
+    "#d97f5c",
+    <>
+      <rect x="42" y="34" width="36" height="58" rx="6" fill="#fff5e6" />
+      <rect x="40" y="28" width="40" height="8" rx="4" fill="#d04a3a" />
+      <path d="M60 12v16" stroke="#24435a" strokeWidth="5" />
+      <circle cx="52" cy="76" r="4" fill="#3a261e" />
+      <circle cx="62" cy="82" r="4" fill="#3a261e" />
+      <circle cx="68" cy="74" r="4" fill="#3a261e" />
+    </>,
+  ],
+  "Unread Terms": () => [
+    "#c95c5c",
+    <>
+      <rect x="30" y="20" width="60" height="80" rx="6" fill="#fffdf6" />
+      <path d="M40 38h40M40 52h40M40 66h28" stroke="#6c7a89" strokeWidth="5" />
+      <path
+        d="M46 82l10 10 20-20"
+        stroke="#e04f4f"
+        strokeWidth="7"
+        fill="none"
+      />
+    </>,
+  ],
+  "Wrong Restroom": () => [
+    "#4f86b5",
+    <>
+      <path d="M84 60H32" {...ARROW} />
+      <path d="m46 42-18 18 18 18" {...ARROW} />
+    </>,
+  ],
+  "Drunk Home": () => [
+    "#7a5ba6",
+    <>
+      <House x={60} roof="#e85947" />
+      <path d="M24 90q18-16 36 0t36 0" {...ARROW} />
+    </>,
+  ],
+  "Wrong Boss Text": () => [
+    "#3a4f7a",
+    <>
+      <rect x="26" y="30" width="68" height="48" rx="10" fill="#fffdf6" />
+      <path d="M42 54h36" stroke="#e04f4f" strokeWidth="6" />
+      <circle cx="88" cy="30" r="14" fill="#e04f4f" />
+    </>,
+  ],
+  "Dawn Karaoke": () => [
+    "#e08a3c",
+    <>
+      <circle cx="48" cy="62" r="18" fill="#24435a" />
+      <path d="M74 44a22 22 0 0 1 0 36M86 34a36 36 0 0 1 0 56" {...ARROW} />
+    </>,
+  ],
+  "Neighbor's Kid": () => [
+    "#d4a24c",
+    <>
+      <circle cx="40" cy="48" r="14" fill="#ffd35c" />
+      <circle cx="80" cy="72" r="14" fill="#fffdf6" />
+      <path d="M52 54l16 12" {...ARROW} />
+    </>,
+  ],
+  "Water Balloon": () => [
+    "#3fa9d6",
+    <>
+      <circle cx="60" cy="64" r="24" fill="#7ad3f6" />
+      <path d="M60 30v10" stroke="#fffdf6" strokeWidth="6" />
+    </>,
+  ],
+  "Cursed Photo": () => [
+    "#58875a",
+    <>
+      <rect x="26" y="32" width="68" height="54" rx="8" fill="#fffdf6" />
+      <circle cx="60" cy="59" r="14" fill="#24435a" />
+      <circle cx="80" cy="42" r="5" fill="#e85947" />
+    </>,
+  ],
+  "Market Debt Call": () => [
+    "#5b9e57",
+    <>
+      <circle cx="60" cy="60" r="30" fill="#ffd35c" />
+      <path d="M60 40v40M48 50h24M48 70h24" stroke="#24435a" strokeWidth="6" />
+    </>,
+  ],
+  "Hood Lottery": () => [
+    "#d99b38",
+    <>
+      <circle cx="44" cy="54" r="16" fill="#ffd35c" />
+      <circle cx="76" cy="66" r="16" fill="#ff9f43" />
+      <circle cx="60" cy="38" r="14" fill="#fffdf6" />
+    </>,
+  ],
+  "Blackout Hood": () => [
+    "#232b3b",
+    <>
+      <path d="M68 16 38 64h20l-8 40 34-54H64Z" fill="#7f8c9a" />
+      <path d="m28 28 64 64" stroke="#ef4f4f" strokeWidth="8" />
+    </>,
+  ],
+  "Mass Move": () => [
+    "#4780a8",
+    <>
+      <path d="M30 44h56m-14-14 14 14-14 14" {...ARROW} />
+      <path d="M90 76H34m14-14-14 14 14 14" {...ARROW} />
+    </>,
+  ],
+  "Village Wedding": () => [
+    "#c9627d",
+    <path
+      key="heart"
+      d="M60 24c16-14 34 0 34 18 0 22-34 46-34 46S26 64 26 42c0-18 18-32 34-18Z"
+      fill="#fffdf6"
+    />,
+  ],
+  "Fake Robin Hood": () => [
+    "#4c8c5b",
+    <>
+      <path d="M30 74l30-42 30 42Z" fill="#ffd35c" />
+      <path d="M60 44v24" stroke="#24435a" strokeWidth="6" />
+    </>,
+  ],
+  "Found Wallet": () => [
+    "#49a078",
+    <>
+      <rect x="26" y="38" width="68" height="44" rx="8" fill="#8a5a3b" />
+      <rect x="64" y="52" width="32" height="16" rx="4" fill="#ffd35c" />
+    </>,
+  ],
+  "Crush Replied": () => [
+    "#e06d88",
+    <>
+      <rect x="26" y="32" width="68" height="48" rx="10" fill="#fffdf6" />
+      <path
+        d="M60 44c8-8 18 0 18 9 0 12-18 23-18 23S42 65 42 53c0-9 10-17 18-9Z"
+        fill="#e85947"
+      />
+    </>,
+  ],
+  "Wedding Crasher": () => [
+    "#4aa382",
+    <>
+      <circle
+        cx="48"
+        cy="60"
+        r="18"
+        fill="none"
+        stroke="#ffd35c"
+        strokeWidth="7"
+      />
+      <circle
+        cx="72"
+        cy="60"
+        r="18"
+        fill="none"
+        stroke="#fffdf6"
+        strokeWidth="7"
+      />
+    </>,
+  ],
+  "Scrap Sale": () => [
+    "#68a357",
+    <>
+      <House x={42} roof="#e85947" />
+      <circle cx="84" cy="40" r="14" fill="#ffd35c" />
+    </>,
+  ],
+  "Fortune Teller": () => [
+    "#6254a3",
+    <>
+      <circle cx="60" cy="54" r="24" fill="#9dd6f5" />
+      <rect x="40" y="80" width="40" height="12" rx="4" fill="#ffd35c" />
+      <Die value={6} />
+    </>,
+  ],
 };
 
 /** Original flat card drawings: one subject, one background, no fine detail. */

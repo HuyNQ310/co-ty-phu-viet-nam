@@ -26,6 +26,7 @@ import {
   rentCardPayment,
   type Seat,
   travelSalary,
+  trollScalePercent,
 } from "../../shared/engine/index.js";
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
@@ -1570,10 +1571,43 @@ export default function DecisionPanel({
                 )
             )}
             {pending?.kind === "roll" &&
+              active?.chosenRoll === true &&
+              actions.some((a) => a.type === "Roll") && (
+                <div
+                  className="chosen-roll-picker"
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "4px",
+                    justifyContent: "center",
+                    marginTop: "6px",
+                  }}
+                >
+                  {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((total) => (
+                    <ActionButton
+                      key={total}
+                      type="button"
+                      className="button secondary"
+                      disabled={blocked}
+                      disabledReason={unavailableReason}
+                      onClick={() => act({ type: "Roll", chosenTotal: total })}
+                      style={{ minWidth: "34px", padding: "4px 6px" }}
+                    >
+                      {total}
+                    </ActionButton>
+                  ))}
+                </div>
+              )}
+            {pending?.kind === "roll" &&
               active &&
               actions.some((a) => a.type === "UseSkill") && (
                 <SkillButton
                   skill={active.skill ?? 0}
+                  scalePercent={
+                    state.config.trollSkills === true
+                      ? trollScalePercent(state)
+                      : 100
+                  }
                   blocked={blocked}
                   onUse={() => act({ type: "UseSkill" })}
                 />

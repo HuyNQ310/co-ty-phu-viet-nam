@@ -121,9 +121,11 @@ const LOBBY_LIFETIME = 7_200_000;
  * 18 shortens auctions (see GameConfig.auctionRule);
  * 19 adds skill cards 4 to 7 (see GameConfig.skillCards);
  * 20 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills);
- * 21 replaces skill cards with 12 active troll cards (see GameConfig.trollSkills).
+ * 21 replaces skill cards with 12 active troll cards (see GameConfig.trollSkills);
+ * 22 scales troll card cash values 50%-400% with average table net worth;
+ * 23 adds 20 funny Vietnamese Chance cards (see GameConfig.trollChance).
  */
-const RULES_VERSION = 21;
+const RULES_VERSION = 23;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -145,7 +147,9 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 18 &&
     version !== 19 &&
     version !== 20 &&
-    version !== 21
+    version !== 21 &&
+    version !== 22 &&
+    version !== 23
   )
     throw new Error("Unsupported saved rules version");
   return {
@@ -154,6 +158,8 @@ function frozenRules(version: number | null, capacity = 4) {
     skillCards: version >= 19,
     activeSkills: version >= 20,
     trollSkills: version >= 21,
+    ...(version >= 22 ? { trollScaleRule: "50-400" as const } : {}),
+    ...(version >= 23 ? { trollChance: true } : {}),
     auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
@@ -388,9 +394,19 @@ export class GameRoom extends DurableObject<Env> {
     const skillCards = state.config.skillCards;
     const activeSkills = state.config.activeSkills;
     const trollSkills = state.config.trollSkills;
+    const trollScaleRule = state.config.trollScaleRule;
+    const trollChance = state.config.trollChance;
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
+      // Saves through version 22 have no troll Chance cards.
+      (rulesVersion !== null &&
+        trollChance !== frozen.trollChance &&
+        (rulesVersion >= 23 || trollChance !== undefined)) ||
+      // Saves through version 21 keep the un-clamped troll scale rule.
+      (rulesVersion !== null &&
+        trollScaleRule !== frozen.trollScaleRule &&
+        (rulesVersion >= 22 || trollScaleRule !== undefined)) ||
       // Saves through version 20 have no troll skill cards.
       (rulesVersion !== null &&
         trollSkills !== frozen.trollSkills &&

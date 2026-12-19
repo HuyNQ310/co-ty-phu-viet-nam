@@ -37,6 +37,9 @@ export const SKILL_CARDS = {
 /** 12 active troll skill cards (rules 18+): ids 0 to 11. */
 export const TROLL_CARDS = {
   scaleBase: 2000000,
+  scaleMinPercent: 50,
+  scaleMaxPercent: 400,
+  scaleStep: 1000,
   saltSteal: 30000,
   saltRest: 4,
   weddingFee: 20000,

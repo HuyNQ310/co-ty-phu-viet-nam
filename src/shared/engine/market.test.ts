@@ -7,6 +7,7 @@ import {
   applyEvent,
   applyTimeout,
   botAction,
+  chanceDeck,
   createGame,
   DEFAULT_GAME_CONFIG,
   decisionWindow,
@@ -22,7 +23,9 @@ import {
   skillBonus,
   skillRent,
   skillRentRelief,
+  TROLL_CHANCE_CARDS,
   toPublic,
+  trollScalePercent,
   WORLD_EVENTS,
 } from "./index.js";
 
@@ -278,13 +281,34 @@ describe("whole board calendar", () => {
       expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
         start.config.startingCash * 0.9,
       );
-    else if (kind === "tet")
+    else if (kind === "subsidy")
+      expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
+        start.config.startingCash + 100_000,
+      );
+    else if (kind === "food_fest")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(
+          start.config.startingCash - 20_000,
+        );
+    else if (kind === "shark_tank")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(start.config.startingCash);
+    else if (kind === "tax_refund")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(
+          start.config.startingCash + 40_000,
+        );
+    else if (kind === "charity_day") {
+      expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
+        start.config.startingCash,
+      );
+    } else if (kind === "tet")
       expect(
         next.turnOrder.map(
           (s) => getPlayer(next, s).cash - start.config.startingCash,
         ),
       ).toEqual([50000, 70000, 90000, 110000]);
-    else if (kind === "crisis") {
+    else if (kind === "crisis" || kind === "inflation") {
       const pending = {
         kind: "buy",
         tile: 3,
@@ -293,26 +317,44 @@ describe("whole board calendar", () => {
         maxLevel: 2,
       } as const;
       const buy = { type: "Buy", level: 2 } as const;
-      expect(landPrice(next, 3)).toBe(landPrice(base, 3) * 0.7);
+      const delta =
+        kind === "crisis"
+          ? -Math.round(landPrice(base, 3) * 0.3)
+          : Math.round(landPrice(base, 3) * 0.25);
+      expect(landPrice(next, 3)).toBe(landPrice(base, 3) + delta);
       expect(actionCost({ ...next, pending }, buy)).toBe(
-        actionCost({ ...base, pending }, buy) - landPrice(base, 3) * 0.3,
+        actionCost({ ...base, pending }, buy) + delta,
       );
     } else {
       expect(tiles.length).toBeGreaterThan(0);
-      if (kind === "storm") expect(tiles).toHaveLength(3);
-      if (kind === "tourism") expect(tiles).toHaveLength(4);
-      if (kind === "concert") expect(tiles).toHaveLength(1);
+      if (kind === "storm" || kind === "traffic" || kind === "flood")
+        expect(tiles).toHaveLength(3);
+      if (kind === "land_grab" || kind === "night_owl")
+        expect(tiles).toHaveLength(2);
+      if (kind === "tourism" || kind === "free_parking")
+        expect(tiles).toHaveLength(4);
+      if (kind === "concert" || kind === "golden_hour")
+        expect(tiles).toHaveLength(1);
+      const mult =
+        kind === "storm"
+          ? 0.5
+          : kind === "flood"
+            ? 0.25
+            : kind === "blackout" || kind === "free_parking"
+              ? 0
+              : kind === "tourism" || kind === "traffic"
+                ? 1.5
+                : kind === "night_owl"
+                  ? 1.75
+                  : kind === "land_grab"
+                    ? 2.5
+                    : kind === "golden_hour"
+                      ? 3
+                      : 2;
       for (const p of next.properties)
         expect(propertyRent(next, p.tile)).toBe(
           Math.round(
-            propertyRent(base, p.tile) *
-              (tiles.includes(p.tile)
-                ? kind === "storm"
-                  ? 0.5
-                  : kind === "tourism"
-                    ? 1.5
-                    : 2
-                : 1),
+            propertyRent(base, p.tile) * (tiles.includes(p.tile) ? mult : 1),
           ),
         );
     }
@@ -657,9 +699,17 @@ describe("skill rent and rent cards", () => {
 });
 
 describe("troll skill cards", () => {
-  function trollSetup(skills: number[]) {
+  function trollSetup(
+    skills: number[],
+    trollScaleRule: "50-400" | "legacy" = "50-400",
+  ) {
     return createGame(
-      { ...DEFAULT_GAME_CONFIG, trollSkills: true, timeLimitMinutes: null },
+      {
+        ...DEFAULT_GAME_CONFIG,
+        trollSkills: true,
+        ...(trollScaleRule === "50-400" ? { trollScaleRule } : {}),
+        timeLimitMinutes: null,
+      },
       skills.map((skill, i) => ({
         playerId: `p${i}`,
         name: `P${i}`,
@@ -740,5 +790,235 @@ describe("troll skill cards", () => {
     const stolen = applyAction(rich, seat, { type: "UseSkill" }, { now: 0 });
     if (!stolen.ok) throw new Error(`UseSkill failed: ${stolen.error}`);
     expect(getPlayer(stolen.state, seat).cash).toBe(6_090_000);
+  });
+
+  it("clamps table wealth multiplier at 0.5x, 1x, and 4x and keeps old saves at 1x min", () => {
+    const base = trollSetup([0, 1]);
+    const setAvg = (cash: number, rule: "50-400" | "legacy" = "50-400") => ({
+      ...trollSetup([0, 1], rule),
+      players: base.players.map((p) => ({ ...p, cash })),
+    });
+    expect(trollScalePercent(setAvg(500_000, "50-400"))).toBe(50);
+    expect(trollScalePercent(setAvg(2_000_000, "50-400"))).toBe(100);
+    expect(trollScalePercent(setAvg(10_000_000, "50-400"))).toBe(400);
+    // Saved version 21 without trollScaleRule keeps 100% floor.
+    expect(trollScalePercent(setAvg(500_000, "legacy"))).toBe(100);
+  });
+
+  it("scales all cash troll cards and charges richest opponent on Shipper (3)", () => {
+    // 0.5x table (1M avg cash -> 50%)
+    const half = (skills: number[]) => ({
+      ...trollSetup(skills),
+      players: trollSetup(skills).players.map((p) => ({
+        ...p,
+        cash: 1_000_000,
+      })),
+    });
+    // Card 0: 30k * 0.5 = 15k
+    const s0 = half([0, 1]);
+    const r0 = applyAction(s0, s0.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r0.ok) throw new Error("Card 0 failed");
+    expect(getPlayer(r0.state, s0.activeSeat).cash).toBe(1_015_000);
+
+    // Card 1: 20k * 0.5 = 10k per opponent
+    const s1 = half([1, 0, 2]);
+    const r1 = applyAction(s1, s1.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r1.ok) throw new Error("Card 1 failed");
+    expect(getPlayer(r1.state, s1.activeSeat).cash).toBe(1_020_000);
+
+    // Card 3 (Shipper): user is richest (10M), opponents have 6M and 2M -> drains 6M opponent (avg 6M => 3x => 120k)!
+    const base3 = trollSetup([3, 0, 1]);
+    const s3 = {
+      ...base3,
+      players: base3.players.map((p, i) => ({
+        ...p,
+        cash: i === 0 ? 10_000_000 : i === 1 ? 6_000_000 : 2_000_000,
+      })),
+    };
+    const r3 = applyAction(s3, s3.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r3.ok) throw new Error("Card 3 failed");
+    // avg = (10M + 6M + 2M)/3 = 6M -> 300% -> 40k * 3 = 120k drained from richest opponent (seat 1)
+    expect(getPlayer(r3.state, s3.turnOrder[1]).cash).toBe(5_880_000);
+    expect(getPlayer(r3.state, s3.activeSeat).cash).toBe(10_000_000);
+
+    // Card 4 (Cung co hon): 4x table (8M avg) -> scatter 120k, cap 240k at rent time
+    const s4 = {
+      ...trollSetup([4, 0]),
+      players: trollSetup([4, 0]).players.map((p) => ({
+        ...p,
+        cash: 8_000_000,
+      })),
+    };
+    const r4 = applyAction(s4, s4.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r4.ok) throw new Error("Card 4 failed");
+    expect(getPlayer(r4.state, s4.activeSeat).cash).toBe(7_880_000);
+    expect(getPlayer(r4.state, s4.activeSeat).skillArmed).toBe(true);
+    expect(skillRentRelief(r4.state, s4.activeSeat, 600_000)).toBe(360_000);
+  });
+
+  describe("trollChance cards", () => {
+    const chanceTile = () => {
+      const tile = getBoard(DEFAULT_GAME_CONFIG).find(
+        (t) => t.kind === "chance",
+      );
+      if (!tile) throw new Error("Missing chance tile");
+      return tile.index;
+    };
+
+    const drawCard = (
+      card: (typeof TROLL_CHANCE_CARDS)[number],
+      overrides?: (state: GameState) => GameState,
+    ) => {
+      const base = createGame(
+        {
+          ...DEFAULT_GAME_CONFIG,
+          gameId: "troll-chance-test",
+          trollChance: true,
+        },
+        [
+          { playerId: "p0", name: "P0", control: "human" },
+          { playerId: "p1", name: "P1", control: "human" },
+          { playerId: "p2", name: "P2", control: "human" },
+          { playerId: "p3", name: "P3", control: "human" },
+        ],
+        1,
+        { now: 0 },
+      ).state;
+      const target = chanceTile();
+      let seeded: GameState = {
+        ...base,
+        deck: [card, ...base.deck],
+        players: base.players.map((p) =>
+          p.seat === base.activeSeat ? { ...p, position: target - 3 } : p,
+        ),
+      };
+      if (overrides) seeded = overrides(seeded);
+      const res = applyAction(
+        seeded,
+        seeded.activeSeat,
+        { type: "Roll" },
+        { now: 1, dice: [1, 2] },
+      );
+      if (!res.ok)
+        throw new Error(`Roll failed for ${card}: ${res.error.message}`);
+      return { ...res, drawer: seeded.activeSeat };
+    };
+
+    const totalMoney = (state: GameState) =>
+      state.players.reduce((s, p) => s + p.cash, 0) + state.bankLedger;
+
+    it("includes all 20 troll Chance cards only when trollChance is true", () => {
+      const withTroll = chanceDeck({
+        chanceRule: "reworked",
+        trollChance: true,
+      });
+      const withoutTroll = chanceDeck({ chanceRule: "reworked" });
+      for (const card of TROLL_CHANCE_CARDS) {
+        expect(withTroll).toContain(card);
+        expect(withoutTroll).not.toContain(card);
+      }
+      expect(withoutTroll.length).toBe(36);
+      expect(withTroll.length).toBe(56);
+    });
+
+    it("resolves cash, movement, and status troll Chance cards with money conservation", () => {
+      // Milk Tea Mistake: -60k
+      const milk = drawCard("Milk Tea Mistake");
+      expect(getPlayer(milk.state, milk.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash - 60_000,
+      );
+      expect(totalMoney(milk.state)).toBe(
+        totalMoney(drawCard("Found Wallet").state),
+      );
+
+      // Unread Terms: -5% cash
+      const terms = drawCard("Unread Terms");
+      expect(getPlayer(terms.state, terms.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash -
+          Math.ceil((DEFAULT_GAME_CONFIG.startingCash * 5) / 100),
+      );
+
+      // Wrong Restroom: -5 spaces from chance tile
+      const restroom = drawCard("Wrong Restroom");
+      expect(getPlayer(restroom.state, restroom.drawer).position).toBe(
+        chanceTile() - 5,
+      );
+
+      // Dawn Karaoke: all others -2 spaces
+      const karaoke = drawCard("Dawn Karaoke");
+      for (const p of karaoke.state.players)
+        if (p.seat !== karaoke.drawer)
+          expect(p.position).toBe(getBoard(DEFAULT_GAME_CONFIG).length - 2);
+
+      // Hood Lottery: total cash preserved across table
+      const lottery = drawCard("Hood Lottery");
+      const sumBefore = 4 * DEFAULT_GAME_CONFIG.startingCash;
+      const sumAfter = lottery.state.players.reduce((s, p) => s + p.cash, 0);
+      expect(sumAfter).toBe(sumBefore);
+
+      // Blackout Hood: owned properties silenced for 1 round
+      const blackout = drawCard("Blackout Hood", (s) => ({
+        ...s,
+        properties: s.properties.map((p, idx) =>
+          idx === 0 ? { ...p, owner: s.turnOrder[1], level: 1 } : p,
+        ),
+      }));
+      expect(blackout.state.properties[0]?.silencedUntilRound).toBe(
+        blackout.state.round + 1,
+      );
+
+      // Village Wedding: everyone moves to tile 0 with no salary
+      const wedding = drawCard("Village Wedding", (s) => ({
+        ...s,
+        players: s.players.map((p) =>
+          p.seat === s.activeSeat ? p : { ...p, position: 10 },
+        ),
+      }));
+      for (const p of wedding.state.players) {
+        expect(p.position).toBe(0);
+        expect(p.cash).toBe(DEFAULT_GAME_CONFIG.startingCash);
+      }
+
+      // Wedding Crasher: free next rent
+      const crasher = drawCard("Wedding Crasher");
+      const crasherPlayer = getPlayer(crasher.state, crasher.drawer);
+      expect(crasherPlayer.freeNextRent).toBe(true);
+      expect(skillRentRelief(crasher.state, crasherPlayer.seat, 500_000)).toBe(
+        0,
+      );
+
+      // Scrap Sale: 20k per building level
+      const scrap = drawCard("Scrap Sale", (s) => ({
+        ...s,
+        properties: s.properties.map((p, idx) =>
+          idx === 0 ? { ...p, owner: s.activeSeat, level: 3 } : p,
+        ),
+      }));
+      expect(getPlayer(scrap.state, scrap.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash + 60_000,
+      );
+
+      // Fortune Teller: allows choosing roll total 2..12 on next Roll
+      const fortune = drawCard("Fortune Teller");
+      const ftSeat = fortune.drawer;
+      expect(getPlayer(fortune.state, ftSeat).chosenRoll).toBe(true);
+      // Roll with chosenTotal = 11
+      const rolled = applyAction(
+        {
+          ...fortune.state,
+          pending: { kind: "roll", seat: ftSeat, deadline: 999999 },
+          phase: "roll",
+        },
+        ftSeat,
+        { type: "Roll", chosenTotal: 11 },
+        { now: 2 },
+      );
+      if (!rolled.ok) throw new Error("Chosen roll failed");
+      expect(
+        (rolled.state.lastRoll?.dice[0] ?? 0) +
+          (rolled.state.lastRoll?.dice[1] ?? 0),
+      ).toBe(11);
+      expect(getPlayer(rolled.state, ftSeat).chosenRoll).toBe(false);
+    });
   });
 });

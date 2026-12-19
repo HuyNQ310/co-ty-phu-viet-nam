@@ -65,175 +65,181 @@ function ChooseLook({
   const [skill, setSkill] = useState(selected);
   const [cards, setCards] = useState(false);
   const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
-  const cd = (n: number) =>
-    t(`Repos ${n} tours`, `${n}-round CD`, `Hồi ${n} vòng`);
+  const cd = (n: number, scaled = false) =>
+    scaled
+      ? t(
+          `Repos ${n} tours · selon richesse`,
+          `${n}-round CD · scales with table`,
+          `Hồi ${n} vòng · tăng theo độ giàu bàn`,
+        )
+      : t(`Repos ${n} tours`, `${n}-round CD`, `Hồi ${n} vòng`);
   const skills: readonly [string, string, string, string][] = [
     [
-      t("Voisin emprunteur", "Borrowing Neighbor", "Bà hàng xóm mượn muối"),
-      cd(4),
+      t("Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"),
+      cd(4, true),
       t(
-        "Prend 30k × coef à un adversaire au hasard",
-        "Take 30k × table scale from a random opponent",
-        "Lấy 30k × hệ số từ 1 đối thủ ngẫu nhiên",
+        "Prend 30k (15k-120k selon la table) à un adversaire au hasard.",
+        "Take 30k (15k-120k as the table grows) from a random opponent.",
+        "Lấy 30k của một đối thủ ngẫu nhiên (không phải trả lại).",
       ),
       t(
-        "Transféré directement dans votre caisse, sans remboursement.",
-        "Transferred straight to your cash with no payback.",
-        "Chuyển thẳng vào quỹ của bạn, không hoàn trả.",
+        "Base 30k, ajustée de 15k à 120k selon le patrimoine moyen de la table.",
+        "Starts at 30k base and automatically adjusts between 15k and 120k.",
+        "Mức lấy tự điều chỉnh từ 15k đến 120k theo độ giàu của cả bàn.",
       ),
     ],
     [
       t("Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"),
-      cd(6),
+      cd(6, true),
       t(
-        "Chaque adversaire vous verse 20k × coef",
-        "Each opponent pays you 20k × table scale",
-        "Mỗi đối thủ mừng bạn 20k × hệ số",
+        "Chaque adversaire doit vous offrir 20k.",
+        "Each opponent must gift you 20k.",
+        "Mỗi đối thủ phải mừng bạn 20k.",
       ),
       t(
-        "Collecte 20k auprès de tous les joueurs encore en jeu.",
-        "Collects 20k from every active opponent at the table.",
-        "Thu tiền mừng từ tất cả người chơi khác đang còn trong ván.",
+        "Base 20k par joueur, ajustée entre 10k et 80k selon la richesse de la table.",
+        "Each opponent gifts 10k-80k depending on how rich the table is.",
+        "Mỗi người mừng từ 10k đến 80k tùy độ giàu trung bình của bàn.",
       ),
     ],
     [
-      t("Faux jackpot", "Fake Jackpot", "Trúng số độc đắc (giả)"),
-      cd(5),
+      t("Faux jackpot", "Fake Jackpot", "Trúng số (giả)"),
+      cd(5, true),
       t(
-        "50% : +80k × coef · 50% : -40k × coef",
-        "50% win +80k × scale · 50% lose 40k × scale",
-        "50% nhận +80k × hệ số · 50% mất 40k × hệ số",
+        "Pile ou face 50/50 : recevez 80k ou perdez 40k.",
+        "50/50 chance: gain 80k or lose 40k.",
+        "May rủi 50/50: bạn nhận 80k hoặc mất 40k.",
       ),
       t(
-        "Quitte ou double instantané avec la banque.",
-        "Instant coin flip with the bank for a big gain or penalty.",
-        "Thử vận may ngay lập tức: trúng thưởng từ ngân hàng hoặc mất tiền.",
+        "Gain entre 40k et 320k ou perte entre 20k et 160k selon la table.",
+        "Win 40k-320k or lose 20k-160k automatically scaled to the match.",
+        "Nhận 40k-320k hoặc mất 20k-160k tùy độ giàu hiện tại của bàn.",
       ),
     ],
     [
       t("Colis COD piégé", "COD Prank", "Shipper bom hàng"),
-      cd(5),
+      cd(5, true),
       t(
-        "L'adversaire le plus riche paie 40k × coef",
-        "Richest opponent loses 40k × table scale",
-        "Đối thủ giàu nhất mất 40k × hệ số",
+        "L'adversaire avec le plus de cash verse 40k à la banque.",
+        "The opponent with the most cash pays 40k to the bank.",
+        "Đối thủ nhiều tiền mặt nhất phải nộp 40k cho ngân hàng.",
       ),
       t(
-        "Le joueur ayant le plus de cash verse 40k × coef à la banque.",
-        "The opponent holding the most cash pays 40k × scale to the bank.",
-        "Người có nhiều tiền mặt nhất phải nộp 40k × hệ số về ngân hàng.",
+        "Cible toujours le plus riche en cash (20k-160k selon la table).",
+        "Always hits the richest cash opponent for 20k-160k.",
+        "Luôn trừ đối thủ nhiều tiền mặt nhất từ 20k đến 160k.",
       ),
     ],
     [
       t("Offrande aux esprits", "Ghost Offering", "Cúng cô hồn"),
-      cd(5),
+      cd(5, true),
       t(
-        "Partage 30k × coef · -50% prochain loyer",
-        "Share 30k × scale · Halve next rent",
-        "Chia 30k × hệ số · Giảm 50% tiền thuê kế tiếp",
+        "Partagez 30k aux adversaires. Prochain loyer réduit de moitié (max 60k).",
+        "Share 30k with opponents. Next rent is halved (max 60k off).",
+        "Bạn chia 30k cho các đối thủ. Lần trả thuê kế tiếp được giảm một nửa.",
       ),
       t(
-        "Distribue 30k × coef puis réduit de moitié votre prochain loyer (max 60k × coef).",
-        "Splits 30k × scale among opponents, then halves next rent (max 60k × scale).",
-        "Rải đều 30k × hệ số cho cả phòng, lần trả thuê sau giảm nửa (tối đa 60k × hệ số).",
+        "Partage 15k-120k et réduit le prochain loyer de 50% (plafond 30k-240k).",
+        "Share 15k-120k total; your next rent is 50% off (up to 30k-240k off).",
+        "Chia 15k-120k cho mọi người; lần thuê sau giảm 50%, tối đa 30k-240k.",
       ),
     ],
     [
       t("Course égarée", "Lost Grab Ride", "Grab đi lạc"),
       cd(5),
       t(
-        "Le joueur suivant subit -2 cases au prochain jet",
-        "Next player gets -2 steps on next roll",
-        "Người kế tiếp bị -2 bước ở lượt gieo tới",
+        "Le joueur suivant perd 2 cases au prochain lancer (min 1 case).",
+        "The player after you loses 2 steps on their next roll (min 1 step).",
+        "Người đi sau bạn bị bớt 2 bước ở lượt tới (luôn đi ít nhất 1 bước).",
       ),
       t(
-        "Réduit son prochain total de dés de 2 cases (minimum 1 case).",
-        "Subtracts 2 from their next dice total (minimum 1 step).",
-        "Trừ trực tiếp vào tổng điểm xúc xắc lượt sau của họ (tối thiểu đi 1 bước).",
+        "Réduit son prochain total de dés de 2 pas.",
+        "Subtracts 2 from their next dice movement total.",
+        "Trừ 2 bước vào tổng điểm xúc xắc lượt kế tiếp của họ.",
       ),
     ],
     [
       t("Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"),
       cd(7),
       t(
-        "Échangez de case avec un adversaire",
-        "Swap positions with an opponent",
-        "Hoán đổi vị trí với 1 đối thủ",
+        "Échangez votre position avec celle d'un adversaire.",
+        "Swap your board position with an opponent.",
+        "Đổi chỗ đứng của bạn với một đối thủ ngẫu nhiên.",
       ),
       t(
-        "Permute immédiatement votre position avec celle d'un joueur au hasard.",
-        "Immediately swaps your board tile with a random opponent.",
-        "Đổi ngay ô đứng hiện tại của bạn với 1 người chơi khác trên bàn cờ.",
+        "Permute immédiatement les cases des deux joueurs.",
+        "Immediately swaps tiles between you and a random opponent.",
+        "Hoán đổi ngay vị trí hiện tại trên bàn cờ giữa hai người.",
       ),
     ],
     [
       t("Karaoké du quartier", "Neighborhood Karaoke", "Karaoke xóm"),
       cd(6),
       t(
-        "Coupe le loyer d'une ville adverse pendant 1 tour",
-        "Silence 1 opponent city for 1 round",
-        "Khoá tiền thuê 1 thành phố đối thủ trong 1 vòng",
+        "La ville la plus haute d'un adversaire ne perçoit aucun loyer pendant 1 tour.",
+        "An opponent's highest-level city collects no rent for 1 round.",
+        "Thành phố cấp cao nhất của đối thủ không thu được tiền thuê trong 1 vòng.",
       ),
       t(
-        "Cible la ville adverse la plus développée : 0 loyer encaissé pendant 1 tour.",
-        "Targets the highest-tier opponent city: collects 0 rent for 1 round.",
-        "Chọn thành phố cấp cao nhất của đối thủ; ai ghé ô này sẽ không phải trả tiền thuê.",
+        "Aucun loyer n'est payé sur cette ville jusqu'au tour suivant.",
+        "Anyone landing on that city pays 0 rent for 1 round.",
+        "Tạm khóa thu tiền thuê tại thành phố đó đến hết vòng kế tiếp.",
       ),
     ],
     [
       t("Contrefaçon", "Fake Goods", "Hàng giả"),
-      cd(6),
+      cd(6, true),
       t(
-        "Le suivant paie +25% sur son prochain achat/construction",
-        "Next player pays +25% on next buy or build",
-        "Người kế tiếp mua đất hoặc xây nhà đắt hơn +25%",
+        "Le prochain achat ou construction du joueur suivant coûte +25% (max 80k).",
+        "Next buy or build by the player after you costs +25% (max 80k).",
+        "Lần mua đất hoặc xây nhà kế tiếp của người đi sau đắt thêm 25%.",
       ),
       t(
-        "S'applique à son prochain achat ou amélioration (surcoût max 80k × coef).",
-        "Applies to their next buy or upgrade (max +80k × scale extra).",
-        "Áp dụng cho lần mua hoặc nâng cấp kế tiếp của họ (tối đa 80k × hệ số).",
+        "Surcharge de 25% plafonnée entre 40k et 320k selon la table.",
+        "Adds +25% surcharge, capped between 40k and 320k as the match progresses.",
+        "Phụ thu thêm 25% chi phí, tối đa từ 40k đến 320k tùy độ giàu bàn.",
       ),
     ],
     [
       t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
       cd(10),
       t(
-        "Le joueur suivant passe son prochain tour",
-        "Next player loses 1 turn",
-        "Người kế tiếp bị mất 1 lượt chơi",
+        "Le joueur après vous perd un tour.",
+        "The player after you loses one turn.",
+        "Người đi sau bạn mất một lượt.",
       ),
       t(
-        "Saute entièrement le prochain tour de lancer de dés du joueur suivant.",
-        "Completely skips the next player's upcoming roll turn.",
-        "Bỏ qua hoàn toàn lượt tung xúc xắc kế tiếp của người chơi ngay sau bạn.",
+        "Saute son prochain tour de lancer de dés.",
+        "Skips their next dice roll turn completely.",
+        "Bỏ qua hoàn toàn lượt gieo xúc xắc kế tiếp của người đi sau bạn.",
       ),
     ],
     [
-      t("Vol de bonne étoile", "Copy Vibe", "Xin vía"),
+      t("Vol de talent", "Copy Vibe", "Xin vía"),
       cd(6),
       t(
-        "Copie et déclenche la carte d'un adversaire",
-        "Copy & trigger an opponent's skill",
-        "Sao chép và kích hoạt ngay thẻ của 1 đối thủ",
+        "Utilisez immédiatement la carte d'un adversaire au hasard.",
+        "Immediately use the card of a random opponent.",
+        "Dùng ngay thẻ kỹ năng của một đối thủ ngẫu nhiên.",
       ),
       t(
-        "Emprunte au hasard le talent d'un autre joueur pour un effet immédiat.",
-        "Randomly borrows another player's skill card for immediate use.",
-        "Mượn ngẫu nhiên kỹ năng của người khác trong phòng để dùng tức thì.",
+        "Copie et déclenche la carte selon la richesse actuelle de la table.",
+        "Copies and triggers their card using current table amounts.",
+        "Sao chép và kích hoạt ngay thẻ đó với mức tiền hiện tại của bàn.",
       ),
     ],
     [
       t("Faux pauvre", "Play Poor", "Giả nghèo"),
       cd(9),
       t(
-        "Prochain loyer réduit à 30% seulement",
-        "Next rent paid reduced to 30%",
-        "Lần sau dẫm ô đối thủ chỉ trả 30% tiền thuê",
+        "Lors du prochain loyer à payer, vous ne payez que 30%.",
+        "On your next rent payment, you only pay 30%.",
+        "Lần trả tiền thuê kế tiếp, bạn chỉ trả 30%.",
       ),
       t(
-        "Active un bouclier : la prochaine fois que vous devez un loyer, vous ne payez que 30%.",
-        "Arms a shield so your next opponent rent payment is only 30%.",
-        "Bật khiên bảo vệ: lần tới trả tiền thuê, bạn chỉ phải trả 30%.",
+        "Montant arrondi à l'entier supérieur, sans plafond fixe.",
+        "Rounded up to the nearest integer, with no fixed cap.",
+        "Làm tròn lên số nguyên, áp dụng cho mọi mức tiền thuê.",
       ),
     ],
   ];
@@ -277,13 +283,20 @@ function ChooseLook({
         {cards ? (
           <section className="skill-cards">
             <h3>
-              {t("Cartes de talent", "Troll Skill Cards", "Bộ 12 Thẻ Troll")}
+              {t("Cartes de talent", "Troll Skill Cards", "Thẻ kỹ năng troll")}
             </h3>
             <p>
               {t(
-                "Choisissez 1 carte (doublons permis). Activez-la avant de lancer les dés à votre tour.",
-                "Pick 1 card (duplicates allowed). Activate it before rolling dice on your turn.",
-                "Chọn 1 thẻ (được chọn trùng). Bấm kích hoạt trước khi tung xúc xắc ở lượt của bạn.",
+                "Cliquez sur la carte à votre tour, avant de lancer les dés. Après usage, attendez les tours de repos.",
+                "Press the card on your turn before rolling dice. After use, wait the cooldown rounds to reuse.",
+                "Bấm thẻ trong lượt của bạn, trước khi gieo xúc xắc. Dùng xong phải chờ đủ số vòng mới dùng lại được.",
+              )}
+            </p>
+            <p>
+              {t(
+                "Les montants s'ajustent automatiquement selon la richesse du plateau : de moitié (x0,5) au début jusqu'à 4 fois (x4) quand la table est riche.",
+                "Card cash amounts adjust automatically to the table's wealth: from half (x0.5) early on up to 4x when players build up.",
+                "Số tiền trên thẻ tự động điều chỉnh theo độ giàu của cả bàn: từ một nửa (x0,5) khi bàn ít tiền đến tối đa gấp 4 lần (x4) khi mọi người xây nhiều nhà.",
               )}
             </p>
             {skills.map(([name, kindTag, detail, how], i) => (

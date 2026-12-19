@@ -83,7 +83,12 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Deposit") }).strict(),
   z.object({ type: z.literal("Borrow") }).strict(),
   z.object({ type: z.literal("UseSkill") }).strict(),
-  z.object({ type: z.literal("Roll") }).strict(),
+  z
+    .object({
+      type: z.literal("Roll"),
+      chosenTotal: z.number().int().min(2).max(12).optional(),
+    })
+    .strict(),
   z.object({ type: z.literal("PayIsland") }).strict(),
   z.object({ type: z.literal("UseEscapeCard") }).strict(),
   z.object({ type: z.literal("Decline") }).strict(),

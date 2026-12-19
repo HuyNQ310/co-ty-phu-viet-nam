@@ -1,78 +1,98 @@
+import { TROLL_CARDS } from "../../shared/board/economy.js";
 import { translate as t } from "../i18n.js";
 
-const CARDS: Record<number, readonly [string, string, string]> = {
-  0: [
-    "🧂 Voisin emprunteur : -30k à un joueur",
-    "🧂 Borrow Salt: take 30k from an opponent",
-    "🧂 Bà hàng xóm mượn muối: lấy 30k đối thủ",
-  ],
-  1: [
-    "💌 Faire-part de l'ex : +20k par joueur",
-    "💌 Ex's Wedding: +20k from each opponent",
-    "💌 Đám cưới NYC: mỗi người mừng 20k",
-  ],
-  2: [
-    "🎟️ Loto douteux : +80k ou -40k (50/50)",
-    "🎟️ Fake Jackpot: +80k or -40k (50/50)",
-    "🎟️ Trúng số (giả): +80k hoặc -40k (50/50)",
-  ],
-  3: [
-    "📦 Colis COD : le plus riche paie 40k",
-    "📦 COD Prank: richest pays 40k to bank",
-    "📦 Shipper bom hàng: người giàu trả 40k",
-  ],
-  4: [
-    "🕯️ Offrande : -30k partagés, -50% loyer",
-    "🕯️ Ghost Offering: share 30k, halve next rent",
-    "🕯️ Cúng cô hồn: rải 30k, giảm nửa thuê",
-  ],
-  5: [
-    "🛵 Course perdue : -2 cases au suivant",
-    "🛵 Lost Ride: next player -2 steps",
-    "🛵 Grab đi lạc: người sau bị -2 bước",
-  ],
-  6: [
-    "🩴 Échange de sandales : permutez de case",
-    "🩴 Wrong Slippers: swap tile with opponent",
-    "🩴 Đổi dép nhầm: đổi chỗ với 1 đối thủ",
-  ],
-  7: [
-    "🎤 Karaoké bruyant : ville muette 1 tour",
-    "🎤 Loud Karaoke: silence 1 city for 1 round",
-    "🎤 Karaoke xóm: 1 thành phố mất thuê 1 vòng",
-  ],
-  8: [
-    "🏷️ Contrefaçon : +25% prochain achat",
-    "🏷️ Fake Goods: next player pays +25% buy",
-    "🏷️ Hàng giả: người sau mua/xây đắt +25%",
-  ],
-  9: [
-    "🍚 À table ! : le suivant passe son tour",
-    "🍚 Dinner Call: next player skips turn",
-    "🍚 Mẹ gọi ăn cơm: người sau mất 1 lượt",
-  ],
-  10: [
-    "✨ Coup de chance : copiez un talent",
-    "✨ Copy Vibe: copy & trigger an opponent skill",
-    "✨ Xin vía: sao chép & dùng thẻ người khác",
-  ],
-  11: [
-    "🪙 Faux pauvre : payez seulement 30% du loyer",
-    "🪙 Play Poor: pay only 30% on next rent",
-    "🪙 Giả nghèo: lần sau chỉ trả 30% tiền thuê",
-  ],
-};
+function scaleK(base: number, scalePercent: number): string {
+  const scaled = Math.floor((base * scalePercent) / 100);
+  const rounded =
+    Math.floor(scaled / TROLL_CARDS.scaleStep) * TROLL_CARDS.scaleStep;
+  return `${Math.floor(rounded / 1000)}k`;
+}
+
+function formatMult(scalePercent: number, sep: string): string {
+  if (scalePercent % 100 === 0) return `x${scalePercent / 100}`;
+  const text = (scalePercent / 100).toFixed(2).replace(/0+$/, "");
+  return `x${text.replace(".", sep)}`;
+}
 
 export function SkillButton({
   skill,
+  scalePercent = 100,
   blocked,
   onUse,
 }: {
   skill: number;
+  scalePercent?: number;
   blocked: boolean;
   onUse: () => void;
 }) {
-  const card = CARDS[skill];
+  const mVi = formatMult(scalePercent, ",");
+  const mEn = formatMult(scalePercent, ".");
+  const k = (base: number) => scaleK(base, scalePercent);
+
+  const cards: Record<number, readonly [string, string, string]> = {
+    0: [
+      `Emprunter du sel : prendre ${k(TROLL_CARDS.saltSteal)} (${mVi})`,
+      `Borrow Salt: take ${k(TROLL_CARDS.saltSteal)} (${mEn})`,
+      `Mượn muối: lấy ${k(TROLL_CARDS.saltSteal)} (${mVi})`,
+    ],
+    1: [
+      `Mariage de l'ex : +${k(TROLL_CARDS.weddingFee)}/joueur (${mVi})`,
+      `Ex's Wedding: +${k(TROLL_CARDS.weddingFee)}/player (${mEn})`,
+      `Đám cưới người yêu cũ: +${k(TROLL_CARDS.weddingFee)}/người (${mVi})`,
+    ],
+    2: [
+      `Faux loto : +${k(TROLL_CARDS.lotteryWin)} ou -${k(TROLL_CARDS.lotteryLose)} (${mVi})`,
+      `Fake Jackpot: +${k(TROLL_CARDS.lotteryWin)} or -${k(TROLL_CARDS.lotteryLose)} (${mEn})`,
+      `Trúng số (giả): +${k(TROLL_CARDS.lotteryWin)} hoặc -${k(TROLL_CARDS.lotteryLose)} (${mVi})`,
+    ],
+    3: [
+      `Colis COD : le plus riche paie ${k(TROLL_CARDS.bomCodFee)} (${mVi})`,
+      `COD Prank: richest pays ${k(TROLL_CARDS.bomCodFee)} (${mEn})`,
+      `Shipper bom hàng: giàu nhất nộp ${k(TROLL_CARDS.bomCodFee)} (${mVi})`,
+    ],
+    4: [
+      `Offrande : -${k(TROLL_CARDS.ghostScatter)}, loyer -50% (${mVi})`,
+      `Ghost Offering: share ${k(TROLL_CARDS.ghostScatter)}, -50% rent (${mEn})`,
+      `Cúng cô hồn: chia ${k(TROLL_CARDS.ghostScatter)}, giảm 50% thuê (${mVi})`,
+    ],
+    5: [
+      "Course égarée : -2 cases au suivant",
+      "Lost Grab Ride: next player -2 steps",
+      "Grab đi lạc: người sau -2 bước",
+    ],
+    6: [
+      "Sandales échangées : échanger de case",
+      "Wrong Slippers: swap tile with opponent",
+      "Đổi dép nhầm: đổi chỗ đứng",
+    ],
+    7: [
+      "Karaoké : bloquer loyer d'une ville 1 tour",
+      "Karaoke: silence 1 opponent city 1 round",
+      "Karaoke xóm: khóa thuê 1 thành phố 1 vòng",
+    ],
+    8: [
+      `Contrefaçon : +25% achat/construction (max ${k(TROLL_CARDS.fakeGoodsCap)}, ${mVi})`,
+      `Fake Goods: +25% next buy/build (max ${k(TROLL_CARDS.fakeGoodsCap)}, ${mEn})`,
+      `Hàng giả: +25% mua/xây kế tiếp (tối đa ${k(TROLL_CARDS.fakeGoodsCap)}, ${mVi})`,
+    ],
+    9: [
+      "À table ! : le suivant passe 1 tour",
+      "Dinner Call: next player skips 1 turn",
+      "Mẹ gọi về ăn cơm: người sau mất 1 lượt",
+    ],
+    10: [
+      "Vol de talent : copier la carte d'un joueur",
+      "Copy Vibe: use an opponent's card",
+      "Xin vía: dùng ngay thẻ của đối thủ",
+    ],
+    11: [
+      "Faux pauvre : payer 30% du prochain loyer",
+      "Play Poor: pay only 30% on next rent",
+      "Giả nghèo: lần sau chỉ trả 30% tiền thuê",
+    ],
+  };
+
+  const card = cards[skill];
   if (!card) return null;
   return (
     <button
