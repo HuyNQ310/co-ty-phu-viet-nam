@@ -1,5 +1,6 @@
 ### Added
 
+- Added mobile landscape mode support with a rotate-to-landscape fullscreen prompt in portrait view and compact horizontal HUD layout.
 - Added 20 funny Vietnamese Chance cards (self-troll, opponent-troll, table chaos, and lucky bonuses) to the Chance deck for new rooms.
 - Added 13 new World Events (Rush Hour Gridlock, Rolling Blackout, Runaway Inflation, Relief Grant, Golden Hour, Urban Flooding, Street Food Festival, Investor Wave, Land Fever, Tax Refund, Charity Day, Free Resorts, and Midnight Market) to keep matches dramatic and unpredictable.
 

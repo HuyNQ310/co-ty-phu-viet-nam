@@ -3661,3 +3661,112 @@ dialog .world-notice {
     pointer-events: auto;
   }
 }
+
+.mobile-rotate-gate {
+  display: none;
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .mobile-rotate-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(14, 31, 47, 0.78);
+    backdrop-filter: blur(8px);
+  }
+  .mobile-rotate-card {
+    width: min(360px, 100%);
+    padding: 22px 20px;
+    border-radius: 20px;
+    background: var(--cream);
+    color: var(--ink);
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(8, 22, 34, 0.35);
+    display: grid;
+    gap: 10px;
+  }
+  .mobile-rotate-icon {
+    font-size: 36px;
+    line-height: 1;
+  }
+  .mobile-rotate-card h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+  .mobile-rotate-card p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .mobile-rotate-actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .game-tools {
+    top: 6px;
+    gap: 4px;
+  }
+  .game-tool-button {
+    width: 30px;
+    height: 30px;
+  }
+  .player-card {
+    --hud-inset: 8px;
+    width: 148px;
+  }
+  .player-card .player-avatar {
+    display: none;
+  }
+  .player-card .player-card-body,
+  .player-card[data-seat="2"] .player-card-body,
+  .player-card[data-seat="3"] .player-card-body {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 10px;
+  }
+  .player-card[data-seat="0"],
+  .player-card[data-seat="1"] {
+    left: 8px;
+  }
+  .player-card[data-seat="2"],
+  .player-card[data-seat="3"] {
+    right: 8px;
+  }
+  .player-card[data-seat="1"],
+  .player-card[data-seat="2"] {
+    top: 42px;
+  }
+  .player-card[data-seat="0"],
+  .player-card[data-seat="3"] {
+    bottom: 8px;
+  }
+  .player-name-row strong {
+    font-size: 11px;
+  }
+  .player-cash {
+    font-size: 16px;
+  }
+  .contextual-action {
+    width: min(390px, calc(100vw - 332px));
+    bottom: 8px;
+    max-height: calc(100svh - 54px);
+  }
+  .tool-drawer {
+    top: 42px;
+    max-height: calc(100svh - 54px);
+    padding: 12px 14px;
+  }
+  .match-connection,
+  .match-network {
+    display: none;
+  }
+}

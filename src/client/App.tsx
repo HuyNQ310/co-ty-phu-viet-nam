@@ -2552,6 +2552,23 @@ function App() {
     })();
     return () => controller.abort();
   }, [watchCode, credentials]);
+  const [portraitDismissed, setPortraitDismissed] = useState(false);
+  const requestLandscape = async () => {
+    try {
+      if (!document.fullscreenElement)
+        await document.documentElement.requestFullscreen?.();
+    } catch {
+      // Ignore fullscreen rejection on browsers that disallow it (e.g. iOS Safari).
+    }
+    try {
+      const orientation = screen.orientation as
+        | { lock?: (mode: string) => Promise<void> }
+        | undefined;
+      await orientation?.lock?.("landscape");
+    } catch {
+      // Ignore orientation lock rejection when unsupported.
+    }
+  };
   const cloudflarePing = useCloudflarePing(debug, room.connection);
   const serverConfigKey = room.lobby ? JSON.stringify(room.lobby.config) : null;
   const activePosition = viewState?.players.find(
@@ -2727,6 +2744,49 @@ function App() {
       data-reduced-motion={reducedMotion}
     >
       <StartOrderMoment />
+      {isGame && !portraitDismissed && (
+        <div className="mobile-rotate-gate" role="dialog" aria-modal="false">
+          <div className="mobile-rotate-card">
+            <div className="mobile-rotate-icon" aria-hidden="true">
+              📱↻
+            </div>
+            <h2>
+              {t(
+                "Passez en mode paysage",
+                "Rotate to landscape",
+                "Xoay ngang điện thoại",
+              )}
+            </h2>
+            <p>
+              {t(
+                "Le plateau 3D est optimisé pour jouer à l'horizontale sur mobile.",
+                "The 3D board and controls work best in horizontal landscape mode.",
+                "Bàn cờ 3D và nút điều khiển được thiết kế tối ưu khi cầm ngang máy.",
+              )}
+            </p>
+            <div className="mobile-rotate-actions">
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => void requestLandscape()}
+              >
+                {t(
+                  "Mode paysage (Plein écran)",
+                  "Landscape (Fullscreen)",
+                  "Xoay ngang (Toàn màn hình)",
+                )}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setPortraitDismissed(true)}
+              >
+                {t("Continuer en portrait", "Keep portrait", "Vẫn chơi dọc")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {!isGame && (
         <header className="topbar">
           <span className="brand-button">
