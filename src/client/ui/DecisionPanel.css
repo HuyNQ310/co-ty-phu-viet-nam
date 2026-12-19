@@ -36,7 +36,7 @@
   padding: 12px 35px;
   color: #fffaf0;
   background: #c74024;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-size: 22px;
   line-height: 1.1;
   font-weight: 900;
@@ -94,7 +94,7 @@
 }
 .decision-popup h2 {
   margin: 8px 0 5px;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-size: 32px;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -165,7 +165,7 @@
 }
 .decision-preview-name {
   display: block;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-weight: 800;
   font-size: 22px;
   line-height: 1.2;

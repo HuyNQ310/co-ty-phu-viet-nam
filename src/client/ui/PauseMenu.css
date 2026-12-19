@@ -44,7 +44,7 @@
 
 .pause-dialog-header h2 {
   margin: 0;
-  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 25px;
   line-height: 1.15;
   font-weight: 900;
@@ -817,7 +817,7 @@
 
 .room-debug-chart text {
   fill: #47666c;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }

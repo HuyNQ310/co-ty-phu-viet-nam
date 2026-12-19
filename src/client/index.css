@@ -1,5 +1,8 @@
 :root {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-ui:
+    "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto",
+    sans-serif;
+  font-family: var(--font-ui);
   color: #173b45;
   background: #75d4ed;
   font-synthesis: none;

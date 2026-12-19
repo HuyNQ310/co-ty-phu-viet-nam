@@ -111,7 +111,7 @@
 }
 .luck-card-copy h2 {
   margin: 0 0 10px;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-size: 28px;
   line-height: 1.2;
 }
