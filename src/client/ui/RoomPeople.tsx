@@ -10,6 +10,7 @@ import { WardrobeEditor } from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
+import { SkillCardArt } from "./SkillCardArt.js";
 
 function ChooseLook({
   seat,
@@ -64,97 +65,175 @@ function ChooseLook({
   const [skill, setSkill] = useState(selected);
   const [cards, setCards] = useState(false);
   const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
-  const skills = [
+  const passiveTag = t("Passif", "Passive", "Thụ động");
+  const activeTag = t("Actif", "Active", "Kích hoạt");
+  const skills: readonly [string, string, string, string][] = [
     [
-      t("Stabilité", "Steady income", "Thu nhập ổn định"),
-      t("40 k garantis", "Guaranteed 40 k", "Nhận cố định 40.000"),
-    ],
-    [
-      t("Investisseur", "Investor", "Đầu tư"),
+      t("Livreur zélé", "Hardworking Shipper", "Anh shipper chăm chỉ"),
+      passiveTag,
       t(
-        "28 k + 3 k par propriété",
-        "28 k + 3 k per property",
-        "28.000 + 3.000 mỗi bất động sản",
+        "40 k garantis à chaque tour",
+        "Guaranteed +40 k on Start",
+        "Nhận chắc 40.000 mỗi lần qua Xuất phát",
+      ),
+      t(
+        "Fonctionnement : chaque passage ou arrêt sur Départ donne +40 k automatiquement, sans condition.",
+        "How it works: automatically adds +40 k every time you pass or land on Start.",
+        "Cách hoạt động: tự động cộng +40.000 mỗi khi đi qua hoặc dừng ở Xuất phát, không phụ thuộc đất đai.",
       ),
     ],
     [
-      t("Endurance", "Endurance", "Bền bỉ"),
+      t("Courtier du quartier", "Neighborhood Land Broker", "Bác cò đất xóm"),
+      passiveTag,
       t(
-        "30 k + 4 k par tour terminé",
-        "30 k + 4 k per completed lap",
-        "30.000 + 4.000 mỗi vòng đã đi, kể cả vòng này",
+        "28 k + 3 k par propriété (max 48 k)",
+        "28 k + 3 k per property (max 48 k)",
+        "28.000 + 3.000 mỗi bất động sản (tối đa 48.000)",
+      ),
+      t(
+        "Fonctionnement : plus vous achetez de terrains, plus la prime de Départ augmente automatiquement.",
+        "How it works: automatically pays 28 k + 3 k times your owned properties whenever you pass Start.",
+        "Cách hoạt động: ôm càng nhiều đất, lương qua Xuất phát càng cao - tự động cộng khi qua Xuất phát.",
       ),
     ],
     [
-      t("Bâtisseur", "Builder", "Xây dựng"),
+      t("Coureur matinal", "Morning Jogger", "Ông chạy bộ sáng"),
+      passiveTag,
       t(
-        "30 k + 4 k par ville bâtie",
-        "30 k + 4 k per developed city",
-        "30.000 + 4.000 mỗi thành phố có nhà",
+        "30 k + 4 k par tour (max 48 k)",
+        "30 k + 4 k per lap (max 48 k)",
+        "30.000 + 4.000 mỗi vòng đã đi (tối đa 48.000)",
+      ),
+      t(
+        "Fonctionnement : plus la partie dure, plus votre prime de Départ augmente à chaque tour.",
+        "How it works: automatically pays 30 k + 4 k per lap (including the current one) when passing Start.",
+        "Cách hoạt động: chạy càng nhiều vòng, tiền thưởng càng tăng dần (tính cả vòng hiện tại) khi qua Xuất phát.",
+      ),
+    ],
+    [
+      t("Chef de chantier", "Heartfelt Builder", "Thầu xây dựng có tâm"),
+      passiveTag,
+      t(
+        "30 k + 4 k par ville bâtie (max 48 k)",
+        "30 k + 4 k per built city (max 48 k)",
+        "30.000 + 4.000 mỗi thành phố có nhà (tối đa 48.000)",
+      ),
+      t(
+        "Fonctionnement : comptabilise chaque ville avec au moins 1 maison ou hôtel lors du passage sur Départ.",
+        "How it works: counts every city where you have built at least 1 house or hotel when passing Start.",
+        "Cách hoạt động: xây nhà trên càng nhiều thành phố, mỗi lần qua Xuất phát càng nhận nhiều thưởng.",
       ),
     ],
     [
       t("Vendeuse de riz gluant", "Sticky-rice seller", "Bà bán xôi"),
+      passiveTag,
       t(
-        "7 % de votre cash au passage (max 70 k) : tout petit sou compte",
-        "7% of your cash on Start (max 70 k): small change adds up",
-        "7% tiền mặt khi qua Xuất phát (tối đa 70.000): tiền lẻ gom lại cũng thành vốn",
+        "7 % de votre cash au passage (max 70 k)",
+        "7% of your cash on Start (max 70 k)",
+        "7% tiền mặt đang có khi qua Xuất phát (tối đa 70.000)",
+      ),
+      t(
+        "Fonctionnement : gardez du cash en main avant de passer Départ pour toucher jusqu'à +70 k.",
+        "How it works: pays 7% of your current cash automatically on Start - hold cash to maximize it.",
+        "Cách hoạt động: tự động tính 7% tiền mặt hiện có lúc qua Xuất phát; giữ nhiều tiền mặt sẽ được thưởng đậm.",
       ),
     ],
     [
       t("Prêteuse", "Loan shark", "Cô chủ nợ"),
+      passiveTag,
       t(
-        "40 k au passage ; +8 % de loyer reçu, mais +8 % de loyer payé",
-        "40 k on Start; +8% rent collected, but +8% rent you pay",
-        "40.000 khi qua Xuất phát; thu thêm 8% tiền thuê, nhưng trả thêm 8% khi bạn đi thuê",
+        "40 k au passage ; +8 % loyer reçu et payé",
+        "40 k on Start; +8% rent collected & paid",
+        "40.000 qua Xuất phát; thu thêm 8% và trả thêm 8% tiền thuê",
+      ),
+      t(
+        "Fonctionnement : tout loyer encaissé ou payé est majoré de 8 %. Idéal si vous possédez de gros loyers.",
+        "How it works: every rent you collect or pay increases by 8% automatically. Great with expensive cities.",
+        "Cách hoạt động: ai ghé đất bạn phải trả thêm 8%, nhưng bạn ghé đất người khác cũng trả thêm 8%.",
       ),
     ],
     [
       t("Dandy dépensier", "Big spender", "Cậu ấm xài sang"),
+      passiveTag,
       t(
         "55 k au passage, mais +5 % de loyer payé",
-        "55 k on Start, but +5% rent you pay",
-        "55.000 khi qua Xuất phát, nhưng trả thêm 5% tiền thuê",
+        "55 k on Start, but +5% rent paid",
+        "Nhận hẳn 55.000 qua Xuất phát, nhưng trả thêm 5% tiền thuê",
+      ),
+      t(
+        "Fonctionnement : gros salaire de Départ (+55 k) en échange d'un léger surcoût (+5 %) sur vos loyers.",
+        "How it works: gives a big +55 k Start bonus every lap, while rents you pay cost 5% more.",
+        "Cách hoạt động: mỗi vòng qua Xuất phát nhận cao hơn hẳn (+55.000), đổi lại đi thuê nhà tốn thêm 5%.",
       ),
     ],
     [
       t("Chef de quartier", "Block warden", "Bác tổ trưởng"),
+      passiveTag,
       t(
-        "Loyer payé -12 % (max 30 k de moins), mais seulement 15 k au passage",
-        "Rent you pay -12% (up to 30 k off), but only 15 k on Start",
-        "Giảm 12% tiền thuê bạn trả (tối đa 30.000), nhưng chỉ nhận 15.000 khi qua Xuất phát",
+        "-12 % sur vos loyers payés (max -30 k), +15 k au passage",
+        "-12% rent paid (up to 30 k off), +15 k on Start",
+        "Giảm 12% tiền thuê phải trả (tối đa 30.000), qua Xuất phát +15.000",
+      ),
+      t(
+        "Fonctionnement : réduit automatiquement chaque loyer payé jusqu'à 30 k, idéal pour jouer défensif.",
+        "How it works: automatically cuts every rent you owe by 12% (up to 30 k off) with a smaller Start bonus.",
+        "Cách hoạt động: tự động giảm 12% mỗi lần bạn trả tiền thuê nhà cho người khác, giúp trụ ván cực bền.",
       ),
     ],
     [
       t("Motard", "Moto driver", "Ông xe ôm"),
+      activeTag,
       t(
-        "25 k au passage ; avant le jet, payez 20 k pour avancer de 2 cases de plus (repos 4 tours)",
-        "25 k on Start; before rolling pay 20 k to move 2 extra steps (rests 4 rounds)",
-        "25.000 khi qua Xuất phát; trước khi gieo, trả 20.000 để đi thêm 2 bước (nghỉ 4 vòng)",
+        "+25 k au passage ; payez 20 k pour +2 cases",
+        "+25 k on Start; pay 20 k for +2 steps",
+        "25.000 qua Xuất phát; trả 20.000 để đi thêm 2 bước",
+      ),
+      t(
+        "Utilisation : cliquez sur la carte en main AVANT de lancer les dés pour ajouter +2 pas (repos 4 tours).",
+        "How to use: click the skill button BEFORE rolling dice to move +2 extra steps (4-round cooldown).",
+        "Cách dùng: bấm nút thẻ trên màn hình TRƯỚC khi tung xúc xắc để vọt thêm 2 ô (hồi chiêu 4 vòng).",
       ),
     ],
     [
       t("Pote de comptoir", "Drinking buddy", "Anh thợ nhậu"),
+      activeTag,
       t(
-        "25 k au passage ; prenez 30 k au joueur le plus riche s'il a plus que vous (repos 5 tours)",
-        "25 k on Start; take 30 k from the richest player if they have more than you (rests 5 rounds)",
-        "25.000 khi qua Xuất phát; xin 30.000 từ người giàu nhất nếu họ nhiều tiền hơn bạn (nghỉ 5 vòng)",
+        "+25 k au passage ; prenez 30 k au plus riche",
+        "+25 k on Start; take 30 k from the richest",
+        "25.000 qua Xuất phát; xin 30.000 từ người giàu nhất",
+      ),
+      t(
+        "Utilisation : cliquez AVANT de lancer si un adversaire est plus riche que vous (repos 5 tours).",
+        "How to use: activate BEFORE rolling when another player has more cash than you (5-round cooldown).",
+        "Cách dùng: bấm TRƯỚC khi tung xúc xắc nếu có người nhiều tiền hơn bạn để lấy 30.000 (hồi chiêu 5 vòng).",
       ),
     ],
     [
       t("Commère", "Gossip", "Chị dâu hóng"),
+      activeTag,
       t(
-        "25 k au passage ; divisez par deux votre prochain loyer, jusqu'à 40 k (repos 7 tours)",
-        "25 k on Start; halve your next rent, up to 40 k off (rests 7 rounds)",
-        "25.000 khi qua Xuất phát; giảm nửa tiền thuê kế tiếp, tối đa 40.000 (nghỉ 7 vòng)",
+        "+25 k au passage ; -50 % prochain loyer (max 40 k)",
+        "+25 k on Start; halve next rent (max 40 k)",
+        "25.000 qua Xuất phát; giảm 50% tiền thuê kế tiếp (tối đa 40.000)",
+      ),
+      t(
+        "Utilisation : activez AVANT de lancer quand une zone dangereuse approche (repos 7 tours).",
+        "How to use: activate BEFORE rolling to halve the next rent you land on, up to 40 k off (7-round cooldown).",
+        "Cách dùng: bật TRƯỚC khi tung xúc xắc khi sắp đi qua khu đắt đỏ để giảm nửa tiền thuê (hồi chiêu 7 vòng).",
       ),
     ],
     [
       t("Entremetteuse", "Matchmaker", "Dì Ba mai mối"),
+      activeTag,
       t(
-        "25 k au passage ; vous et le joueur suivant recevez 20 k (repos 4 tours)",
-        "25 k on Start; you and the next player each get 20 k (rests 4 rounds)",
-        "25.000 khi qua Xuất phát; bạn và người chơi kế tiếp đều nhận 20.000 (nghỉ 4 vòng)",
+        "+25 k au passage ; +20 k pour vous et le suivant",
+        "+25 k on Start; +20 k for you & next player",
+        "25.000 qua Xuất phát; bạn và người kế tiếp mỗi người +20.000",
+      ),
+      t(
+        "Utilisation : activez AVANT de lancer pour gagner +20 k tout de suite (repos 4 tours).",
+        "How to use: activate BEFORE rolling for instant +20 k cash, also gifting +20 k to the next seat (4-round cooldown).",
+        "Cách dùng: bật TRƯỚC khi tung xúc xắc để nhận ngay 20.000 tiền mặt (người kế tiếp cũng được 20.000, hồi 4 vòng).",
       ),
     ],
   ];
@@ -211,18 +290,26 @@ function ChooseLook({
                 "Chọn 1 thẻ. Có thể chọn trùng với người khác.",
               )}
             </p>
-            {skills.map(([name, detail], i) => (
+            {skills.map(([name, kindTag, detail, how], i) => (
               <button
                 key={name}
                 type="button"
+                className="skill-card-item"
                 aria-pressed={skill === i}
                 onClick={() => setSkill(i)}
               >
-                <b>
-                  {skill === i ? "✓ " : ""}
-                  {name}
-                </b>
-                <span>{detail}</span>
+                <SkillCardArt index={i} />
+                <div className="skill-card-copy">
+                  <div className="skill-card-head">
+                    <b>
+                      {skill === i ? "✓ " : ""}
+                      {name}
+                    </b>
+                    <em className="skill-kind-tag">{kindTag}</em>
+                  </div>
+                  <span className="skill-card-detail">{detail}</span>
+                  <small className="skill-card-how">{how}</small>
+                </div>
               </button>
             ))}
             <p>

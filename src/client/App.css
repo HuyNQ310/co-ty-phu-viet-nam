@@ -3032,17 +3032,55 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
 .skill-cards h3 {
   margin: 4px 0;
 }
-.look-dialog .skill-cards button:not(.primary) {
+.look-dialog .skill-cards button.skill-card-item:not(.primary) {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 12px;
+}
+.skill-art {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 14px;
+}
+.skill-card-copy {
   display: grid;
   gap: 3px;
-  text-align: left;
-  padding: 12px 16px;
+  min-width: 0;
+}
+.skill-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.skill-kind-tag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 88, 115, 0.12);
+  color: #105873;
+  white-space: nowrap;
+}
+.look-dialog button[aria-pressed="true"] .skill-kind-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 .skill-cards b {
-  font-size: 16px;
+  font-size: 15px;
 }
-.skill-cards span {
-  font-weight: 500;
+.skill-card-detail {
+  font-weight: 700;
+  font-size: 13px;
+}
+.skill-card-how {
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.86;
 }
 .look-dialog::backdrop {
   background: #0d324589;
