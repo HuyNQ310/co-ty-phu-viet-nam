@@ -585,3 +585,73 @@ describe("skill actions", () => {
     expect(asSeat(later, seat).activeSeat).toBe(seat);
   });
 });
+
+describe("skill rent and rent cards", () => {
+  /** The roller stands three tiles before a level-1 city of the other player. */
+  function landing(
+    skill: number,
+    extra: Partial<GameState["players"][number]>,
+  ) {
+    const base = createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        skillCards: true,
+        activeSkills: true,
+        timeLimitMinutes: null,
+      },
+      [skill, 0].map((s, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill: s,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    const payer = base.activeSeat;
+    const owner = base.players.find((p) => p.seat !== payer)?.seat ?? 0;
+    const target = getBoard(base.config).findIndex(
+      (tile, i) => i >= 3 && tile.kind === "city",
+    );
+    const state: GameState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        skill: p.seat === payer ? skill : 0,
+        position: p.seat === payer ? target - 3 : p.position,
+        ...(p.seat === payer ? extra : {}),
+      })),
+      properties: base.properties.map((p) =>
+        p.tile === target ? { ...p, owner, level: 1 as const } : p,
+      ),
+    };
+    return { state, payer, owner, target };
+  }
+  it("shows the rent with the payer's skill card before a Coupon halves it", () => {
+    const {
+      state: start,
+      payer,
+      owner,
+      target,
+    } = landing(5, {
+      heldCards: ["Coupon"],
+    });
+    const plain = propertyRent(start, target);
+    const shown = skillRent(start, payer, owner, plain);
+    expect(shown).toBeGreaterThan(plain);
+    let state = act(start, roll);
+    expect(state.pending).toMatchObject({ kind: "rent-card", amount: shown });
+    const before = getPlayer(state, payer).cash;
+    state = act(state, { type: "UseRentCard", card: "Coupon" });
+    expect(before - getPlayer(state, payer).cash).toBe(Math.ceil(shown / 2));
+  });
+  it("spends the gossip shield on the next rent it lands on", () => {
+    const { state: start, payer, target } = landing(10, { skillArmed: true });
+    const plain = propertyRent(start, target);
+    const before = getPlayer(start, payer).cash;
+    const state = act(start, roll);
+    const paid = before - getPlayer(state, payer).cash;
+    expect(paid).toBe(plain - Math.min(40_000, Math.floor(plain / 2)));
+    expect(getPlayer(state, payer).skillArmed).toBe(false);
+  });
+});

@@ -391,15 +391,15 @@ export class GameRoom extends DurableObject<Env> {
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&
         (rulesVersion >= 14 || extraSales !== undefined)) ||
-      // Saves through version 18 have no hand-used skill cards.
+      // Saves through version 19 have no hand-used skill cards.
       (rulesVersion !== null &&
         activeSkills !== frozen.activeSkills &&
         (rulesVersion >= 20 || activeSkills !== undefined)) ||
-      // Saves through version 17 have no skill cards 4 to 7.
+      // Saves through version 18 have no skill cards 4 to 7.
       (rulesVersion !== null &&
         skillCards !== frozen.skillCards &&
         (rulesVersion >= 19 || skillCards !== undefined)) ||
-      // Saves through version 16 keep the original auction.
+      // Saves through version 17 keep the original auction.
       (rulesVersion !== null &&
         auctionRule !== frozen.auctionRule &&
         (rulesVersion >= 18 || auctionRule !== undefined)) ||
