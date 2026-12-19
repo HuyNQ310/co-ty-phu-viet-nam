@@ -3485,16 +3485,24 @@ export default function BoardScene(props: BoardProps) {
           0,
           0.46,
         );
+  // Turned square to the screen, the board fills a tall phone; the default
+  // diamond leaves it about 30% narrower than the width.
+  const squareOn =
+    !props.preview &&
+    size.width > 0 &&
+    size.width <= 700 &&
+    size.height > size.width;
   const rotation = useMemo(
     () =>
       boardViewRotation({
         ...orientation,
+        yaw: orientation.yaw + (squareOn ? Math.PI / 4 : 0),
         pitch: Math.min(
           BOARD_ELEVATION.max - BOARD_ELEVATION.default,
-          orientation.pitch + tilt,
+          orientation.pitch + tilt + (squareOn ? 0.5 : 0),
         ),
       }),
-    [orientation, tilt],
+    [orientation, tilt, squareOn],
   );
   const hitTest = useRef<BoardHitTest>(() => false);
   const setHitTest = useCallback((test: BoardHitTest) => {
