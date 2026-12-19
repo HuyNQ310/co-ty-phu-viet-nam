@@ -1,10 +1,74 @@
-import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import "./PlayerAvatar.css";
 
 const ModelStage = lazy(() => import("../scene/ModelStage.js"));
+
+const faceKey = "polytour.facePhoto.v1";
+let facePhotos: (string | null)[] = [null, null, null, null];
+try {
+  const storedFace = localStorage.getItem(faceKey);
+  if (storedFace) {
+    const parsed = JSON.parse(storedFace);
+    if (Array.isArray(parsed) && parsed.length === 4) {
+      facePhotos = parsed.map((v) => (typeof v === "string" ? v : null));
+    }
+  }
+} catch {}
+const faceListeners = new Set<() => void>();
+function subscribeFace(fn: () => void) {
+  faceListeners.add(fn);
+  return () => {
+    faceListeners.delete(fn);
+  };
+}
+export function useFacePhoto(seat: Seat): string | null {
+  return useSyncExternalStore(
+    subscribeFace,
+    () => facePhotos[seat] ?? null,
+    () => null,
+  );
+}
+export function setFacePhoto(seat: Seat, dataUrl: string | null) {
+  facePhotos = facePhotos.map((v, i) => (i === seat ? dataUrl : v));
+  try {
+    localStorage.setItem(faceKey, JSON.stringify(facePhotos));
+  } catch {}
+  for (const fn of faceListeners) fn();
+}
+async function cropFacePhoto(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    const size = 192;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("No 2D canvas context");
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = (img.naturalHeight - side) / 2;
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    return canvas.toDataURL("image/jpeg", 0.78);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const key = "polytour.style.v2";
 let styles = [4, 1, 10, 15];
@@ -113,6 +177,8 @@ export function Portrait({
   hair?: number;
   previewColor?: string;
 }) {
+  const clipId = useId();
+  const facePhoto = useFacePhoto(seat);
   const c = previewColor ?? PLAYER_COLORS[seat],
     fur = resolveSkin(kind, tone),
     worn = resolveOutfit(kind, outfit),
@@ -470,6 +536,32 @@ export function Portrait({
         strokeWidth="2.6"
         strokeLinecap="round"
       />
+      {facePhoto && (
+        <>
+          <defs>
+            <clipPath id={clipId}>
+              <circle cx="50" cy="54" r="35" />
+            </clipPath>
+          </defs>
+          <image
+            href={facePhoto}
+            x="15"
+            y="19"
+            width="70"
+            height="70"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${clipId})`}
+          />
+          <circle
+            cx="50"
+            cy="54"
+            r="35"
+            fill="none"
+            stroke={c}
+            strokeWidth="2.5"
+          />
+        </>
+      )}
       {hat === 1 && (
         <>
           <path
@@ -541,6 +633,8 @@ export function WardrobeEditor({
   const { t } = useLocale();
   const [angle, setAngle] = useState(-20);
   const dragX = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const facePhoto = useFacePhoto(seat);
   const look = useCharacter(seat, value);
   const { kind, hat, mood, outfit, tone, hair } = look;
   const badgeColor = previewColor ?? PLAYER_COLORS[seat];
@@ -683,6 +777,44 @@ export function WardrobeEditor({
         </button>
       </div>
       <div className="wardrobe-groups">
+        <div className="wardrobe-group">
+          <span className="wardrobe-label">
+            {t("Photo visage", "Custom face photo", "Ảnh mặt từ máy")}
+          </span>
+          <div className="wardrobe-chips">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                void cropFacePhoto(file).then((dataUrl) => {
+                  setFacePhoto(seat, dataUrl);
+                });
+              }}
+            />
+            <button
+              type="button"
+              className="wardrobe-chip"
+              aria-pressed={facePhoto !== null}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              📷 {t("Choisir une photo", "Upload photo", "Chọn ảnh mặt")}
+            </button>
+            {facePhoto && (
+              <button
+                type="button"
+                className="wardrobe-chip"
+                onClick={() => setFacePhoto(seat, null)}
+              >
+                ✕ {t("Retirer", "Remove", "Xoá ảnh")}
+              </button>
+            )}
+          </div>
+        </div>
         {rows.map(([label, options, current, weight]) => (
           <div key={label} className="wardrobe-group">
             <span className="wardrobe-label">{label}</span>

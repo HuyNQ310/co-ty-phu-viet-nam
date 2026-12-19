@@ -10,6 +10,7 @@ export function mascot(
   outfit = 0,
   tone = 0,
   hair = 0,
+  skipHead = false,
 ) {
   const parts: Parameters<typeof bake>[0][number][] = [];
   const fur = resolveSkin(kind, tone),
@@ -238,246 +239,267 @@ export function mascot(
       oval(gold, s * 0.039, 0.335, 0.133, 0.048, 0.024, 0.018, s * 0.35);
   }
   if (worn === 0) oval("#df532a", 0, 0.334, 0.151, 0.022);
-  oval(fur, 0, 0.513, 0, 0.218, 0.188, 0.184);
-  if (hairStyle === 1) oval("#492e29", 0, 0.609, -0.029, 0.224, 0.122, 0.191);
-  for (const s of [-1, 1]) {
-    if (kind === 1) {
-      for (const inner of [false, true])
+  if (!skipHead) {
+    oval(fur, 0, 0.513, 0, 0.218, 0.188, 0.184);
+    if (hairStyle === 1) oval("#492e29", 0, 0.609, -0.029, 0.224, 0.122, 0.191);
+    for (const s of [-1, 1]) {
+      if (kind === 1) {
+        for (const inner of [false, true])
+          parts.push({
+            geometry: new THREE.ConeGeometry(
+              inner ? 0.047 : 0.078,
+              inner ? 0.103 : 0.166,
+              5,
+            ),
+            position: [0.137 * s, 0.674, inner ? 0.061 : 0],
+            color: inner ? pink : fur,
+            rotation: [0, 0, -s * 0.21],
+          });
+      } else if (kind === 4) {
         parts.push({
-          geometry: new THREE.ConeGeometry(
-            inner ? 0.047 : 0.078,
-            inner ? 0.103 : 0.166,
-            5,
-          ),
-          position: [0.137 * s, 0.674, inner ? 0.061 : 0],
-          color: inner ? pink : fur,
-          rotation: [0, 0, -s * 0.21],
+          geometry: new THREE.ConeGeometry(0.052, 0.13, 5),
+          position: [0.125 * s, 0.665, 0.02],
+          color: "#f59e0b",
+          rotation: [0, 0, -s * 0.3],
         });
-    } else if (kind === 4) {
+      } else if (kind === 5) {
+        oval("#64748b", s * 0.21, 0.515, 0, 0.036, 0.06, 0.05);
+        oval("#38bdf8", s * 0.228, 0.515, 0, 0.018);
+      } else if (kind === 10) {
+        // Pointed Elf ears + red teardrop earrings
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.032, 0.14, 5),
+          position: [s * 0.245, 0.505, 0.02],
+          color: fur,
+          rotation: [0, 0, -s * 1.48],
+        });
+        oval("#dc2626", s * 0.205, 0.458, 0.025, 0.013, 0.024, 0.013);
+      } else if (kind >= 6) {
+        if (hairStyle !== 5) oval(fur, s * 0.205, 0.505, 0, 0.038);
+      } else if (kind) {
+        const rabbit = kind === 2;
+        oval(
+          fur,
+          s * 0.139,
+          rabbit ? 0.733 : 0.646,
+          0,
+          0.079,
+          rabbit ? 0.163 : 0.084,
+          0.067,
+          -s * 0.27,
+        );
+        oval(
+          pink,
+          s * 0.139,
+          rabbit ? 0.738 : 0.646,
+          0.046,
+          0.044,
+          rabbit ? 0.115 : 0.048,
+          0.027,
+          -s * 0.27,
+        );
+      } else {
+        oval(fur, s * 0.202, 0.507, 0, 0.044);
+      }
+      if (hairStyle === 1)
+        oval("#492e29", s * 0.094, 0.627, 0.108, 0.122, 0.055, 0.065, s * 0.24);
+      if (hairStyle === 4) {
+        oval("#ec4899", s * 0.205, 0.44, -0.055, 0.062, 0.175, 0.065, s * 0.18);
+        oval("#fde047", s * 0.185, 0.57, -0.01, 0.028);
+      }
+      if (hairStyle === 5) {
+        // Sleek cheek-framing front locks hugging the face (no gap) + slim mint-cyan tips
+        oval(
+          "#16262e",
+          s * 0.168,
+          0.455,
+          0.108,
+          0.025,
+          0.135,
+          0.026,
+          -s * 0.03,
+        );
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.023, 0.095, 6),
+          position: [s * 0.17, 0.285, 0.112],
+          color: "#5eead4",
+          rotation: [Math.PI, 0, -s * 0.02],
+        });
+        // Continuous side-back curtain hugging the head & shoulders (zero gap)
+        oval(
+          "#16262e",
+          s * 0.192,
+          0.445,
+          -0.025,
+          0.042,
+          0.175,
+          0.095,
+          -s * 0.04,
+        );
+        oval("#5eead4", s * 0.2, 0.275, -0.04, 0.034, 0.072, 0.068, -s * 0.05);
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.028, 0.1, 6),
+          position: [s * 0.205, 0.195, -0.045],
+          color: "#5eead4",
+          rotation: [Math.PI, 0, -s * 0.06],
+        });
+      }
+      if (hairStyle === 6) {
+        // Frieren cheek-framing locks (anchored into temple/crown, zero gap) + seamless curved high twin-tails
+        oval("#f1f5f9", s * 0.172, 0.525, 0.088, 0.022, 0.11, 0.026, -s * 0.04);
+        oval("#3b82f6", s * 0.198, 0.585, -0.005, 0.025, 0.025, 0.025);
+        for (const [tx, ty, tz, rx, ry, rz, tilt] of [
+          [0.205, 0.575, -0.01, 0.044, 0.048, 0.044, -0.55],
+          [0.235, 0.515, -0.02, 0.044, 0.068, 0.044, -0.25],
+          [0.252, 0.43, -0.025, 0.04, 0.075, 0.04, 0.05],
+          [0.256, 0.34, -0.028, 0.033, 0.068, 0.033, 0.08],
+          [0.258, 0.265, -0.03, 0.022, 0.052, 0.022, 0.05],
+        ] as const) {
+          oval("#e2e8f0", s * tx, ty, tz, rx, ry, rz, s * tilt);
+        }
+      }
+      oval(pink, s * 0.135, 0.481, 0.141, 0.032, 0.016, 0.011);
+      if (kind !== 8) {
+        if (mood === 2 || (mood === 1 && s > 0))
+          arc(ink, s * 0.078, 0.524, 0.178, 0.026, 0);
+        else {
+          const eyeColor =
+            kind === 9 ? "#2dd4bf" : kind === 10 ? "#10b981" : ink;
+          oval(eyeColor, s * 0.078, 0.532, 0.17, 0.023, 0.032, 0.014);
+          oval("#ffffff", s * 0.078 + 0.007, 0.543, 0.184, 0.008);
+        }
+      }
+      if (kind && kind < 5)
+        oval(cream, s * 0.029, 0.473, 0.174, 0.048, 0.036, 0.019);
+    }
+    if (kind === 4) {
       parts.push({
-        geometry: new THREE.ConeGeometry(0.052, 0.13, 5),
-        position: [0.125 * s, 0.665, 0.02],
+        geometry: new THREE.ConeGeometry(0.058, 0.145, 5),
+        position: [0, 0.72, -0.02],
         color: "#f59e0b",
-        rotation: [0, 0, -s * 0.3],
       });
     } else if (kind === 5) {
-      oval("#64748b", s * 0.21, 0.515, 0, 0.036, 0.06, 0.05);
-      oval("#38bdf8", s * 0.228, 0.515, 0, 0.018);
-    } else if (kind === 10) {
-      // Pointed Elf ears + red teardrop earrings
+      oval("#0f172a", 0, 0.53, 0.155, 0.145, 0.048, 0.045);
       parts.push({
-        geometry: new THREE.ConeGeometry(0.032, 0.14, 5),
-        position: [s * 0.245, 0.505, 0.02],
-        color: fur,
-        rotation: [0, 0, -s * 1.48],
+        geometry: new THREE.CylinderGeometry(0.012, 0.012, 0.11, 10),
+        position: [0, 0.73, 0],
+        color: "#475569",
       });
-      oval("#dc2626", s * 0.205, 0.458, 0.025, 0.013, 0.024, 0.013);
-    } else if (kind >= 6) {
-      if (hairStyle !== 5) oval(fur, s * 0.205, 0.505, 0, 0.038);
-    } else if (kind) {
-      const rabbit = kind === 2;
-      oval(
-        fur,
-        s * 0.139,
-        rabbit ? 0.733 : 0.646,
-        0,
-        0.079,
-        rabbit ? 0.163 : 0.084,
-        0.067,
-        -s * 0.27,
-      );
-      oval(
-        pink,
-        s * 0.139,
-        rabbit ? 0.738 : 0.646,
-        0.046,
-        0.044,
-        rabbit ? 0.115 : 0.048,
-        0.027,
-        -s * 0.27,
-      );
-    } else {
-      oval(fur, s * 0.202, 0.507, 0, 0.044);
+      oval("#facc15", 0, 0.79, 0, 0.036);
     }
-    if (hairStyle === 1)
-      oval("#492e29", s * 0.094, 0.627, 0.108, 0.122, 0.055, 0.065, s * 0.24);
-    if (hairStyle === 4) {
-      oval("#ec4899", s * 0.205, 0.44, -0.055, 0.062, 0.175, 0.065, s * 0.18);
-      oval("#fde047", s * 0.185, 0.57, -0.01, 0.028);
-    }
-    if (hairStyle === 5) {
-      // Sleek cheek-framing front locks hugging the face (no gap) + slim mint-cyan tips
-      oval("#16262e", s * 0.168, 0.455, 0.108, 0.025, 0.135, 0.026, -s * 0.03);
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.023, 0.095, 6),
-        position: [s * 0.17, 0.285, 0.112],
-        color: "#5eead4",
-        rotation: [Math.PI, 0, -s * 0.02],
-      });
-      // Continuous side-back curtain hugging the head & shoulders (zero gap)
-      oval("#16262e", s * 0.192, 0.445, -0.025, 0.042, 0.175, 0.095, -s * 0.04);
-      oval("#5eead4", s * 0.2, 0.275, -0.04, 0.034, 0.072, 0.068, -s * 0.05);
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.028, 0.1, 6),
-        position: [s * 0.205, 0.195, -0.045],
-        color: "#5eead4",
-        rotation: [Math.PI, 0, -s * 0.06],
-      });
-    }
-    if (hairStyle === 6) {
-      // Frieren cheek-framing locks (anchored into temple/crown, zero gap) + seamless curved high twin-tails
-      oval("#f1f5f9", s * 0.172, 0.525, 0.088, 0.022, 0.11, 0.026, -s * 0.04);
-      oval("#3b82f6", s * 0.198, 0.585, -0.005, 0.025, 0.025, 0.025);
-      for (const [tx, ty, tz, rx, ry, rz, tilt] of [
-        [0.205, 0.575, -0.01, 0.044, 0.048, 0.044, -0.55],
-        [0.235, 0.515, -0.02, 0.044, 0.068, 0.044, -0.25],
-        [0.252, 0.43, -0.025, 0.04, 0.075, 0.04, 0.05],
-        [0.256, 0.34, -0.028, 0.033, 0.068, 0.033, 0.08],
-        [0.258, 0.265, -0.03, 0.022, 0.052, 0.022, 0.05],
+    if (hairStyle === 3) {
+      oval("#f97316", 0, 0.605, -0.02, 0.228, 0.126, 0.196);
+      oval("#f97316", 0, 0.52, -0.065, 0.214, 0.165, 0.145);
+      for (const [sx, sz, tilt] of [
+        [-0.1, 0.02, 0.36],
+        [-0.04, 0.05, 0.14],
+        [0.04, 0.05, -0.14],
+        [0.1, 0.02, -0.36],
       ] as const) {
-        oval("#e2e8f0", s * tx, ty, tz, rx, ry, rz, s * tilt);
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.058, 0.145, 6),
+          position: [sx, 0.715, sz],
+          color: "#f97316",
+          rotation: [0.16, 0, tilt],
+        });
+      }
+    } else if (hairStyle === 4) {
+      oval("#ec4899", 0, 0.612, -0.025, 0.228, 0.124, 0.196);
+      oval("#ec4899", 0, 0.5, -0.075, 0.218, 0.18, 0.145);
+      oval("#f472b6", 0, 0.595, 0.11, 0.17, 0.045, 0.075);
+    } else if (hairStyle === 2) {
+      oval("#f1f5f9", 0, 0.61, -0.02, 0.232, 0.125, 0.198);
+      oval("#e2e8f0", 0, 0.52, -0.07, 0.22, 0.17, 0.148);
+      for (const [sx, sy, sz, rx, rz, h] of [
+        [-0.19, 0.65, 0.02, 0.15, 0.95, 0.16],
+        [-0.14, 0.72, 0.03, 0.18, 0.58, 0.18],
+        [-0.05, 0.75, 0.01, 0.12, 0.22, 0.17],
+        [0.05, 0.75, 0.01, 0.12, -0.22, 0.17],
+        [0.14, 0.72, 0.03, 0.18, -0.58, 0.18],
+        [0.19, 0.65, 0.02, 0.15, -0.95, 0.16],
+        [-0.13, 0.69, -0.08, -0.3, 0.55, 0.16],
+        [0, 0.73, -0.09, -0.32, 0, 0.17],
+        [0.13, 0.69, -0.08, -0.3, -0.55, 0.16],
+      ] as const) {
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.062, h, 5),
+          position: [sx, sy, sz],
+          color: "#f8fafc",
+          rotation: [rx, 0, rz],
+        });
+      }
+      for (const [bx, bz, tilt] of [
+        [-0.12, 0.145, 0.22],
+        [-0.05, 0.175, 0.08],
+        [0.02, 0.18, -0.06],
+        [0.09, 0.16, -0.2],
+      ] as const) {
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.038, 0.11, 5),
+          position: [bx, 0.575, bz],
+          color: "#f8fafc",
+          rotation: [Math.PI - 0.35, 0, tilt],
+        });
+      }
+    } else if (hairStyle === 5) {
+      // Muichiro Mist Long: smooth dark-teal crown, sleek back curtain with mint-cyan tips + fine layered bangs
+      oval("#16262e", 0, 0.618, -0.02, 0.224, 0.118, 0.194);
+      oval("#16262e", 0, 0.45, -0.095, 0.218, 0.215, 0.115);
+      oval("#5eead4", 0, 0.26, -0.11, 0.205, 0.072, 0.085);
+      for (const [bx, bz, tilt, h] of [
+        [-0.135, 0.138, 0.12, 0.095],
+        [-0.09, 0.164, 0.06, 0.09],
+        [-0.045, 0.178, 0.03, 0.082],
+        [0, 0.182, 0, 0.092],
+        [0.045, 0.178, -0.03, 0.082],
+        [0.09, 0.164, -0.06, 0.09],
+        [0.135, 0.138, -0.12, 0.095],
+      ] as const) {
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.025, h, 5),
+          position: [bx, 0.585, bz],
+          color: "#16262e",
+          rotation: [Math.PI - 0.25, 0, tilt],
+        });
+      }
+    } else if (hairStyle === 6) {
+      // Frieren silver-white crown & sleek center-parted bangs
+      oval("#f1f5f9", 0, 0.618, -0.015, 0.22, 0.116, 0.192);
+      oval("#e2e8f0", 0, 0.515, -0.085, 0.208, 0.145, 0.12);
+      for (const [bx, by, bz, tilt, h] of [
+        [-0.138, 0.578, 0.135, 0.18, 0.095],
+        [-0.095, 0.585, 0.162, 0.14, 0.088],
+        [-0.048, 0.592, 0.178, 0.1, 0.082],
+        [0.048, 0.592, 0.178, -0.1, 0.082],
+        [0.095, 0.585, 0.162, -0.14, 0.088],
+        [0.138, 0.578, 0.135, -0.18, 0.095],
+      ] as const) {
+        parts.push({
+          geometry: new THREE.ConeGeometry(0.024, h, 5),
+          position: [bx, by, bz],
+          color: "#f1f5f9",
+          rotation: [Math.PI - 0.26, 0, tilt],
+        });
       }
     }
-    oval(pink, s * 0.135, 0.481, 0.141, 0.032, 0.016, 0.011);
-    if (kind !== 8) {
-      if (mood === 2 || (mood === 1 && s > 0))
-        arc(ink, s * 0.078, 0.524, 0.178, 0.026, 0);
-      else {
-        const eyeColor = kind === 9 ? "#2dd4bf" : kind === 10 ? "#10b981" : ink;
-        oval(eyeColor, s * 0.078, 0.532, 0.17, 0.023, 0.032, 0.014);
-        oval("#ffffff", s * 0.078 + 0.007, 0.543, 0.184, 0.008);
+    if (kind === 8) {
+      // Round dark Gojo sunglasses (clean, symmetrical, no blue dot)
+      for (const s of [-1, 1]) {
+        oval("#cbd5e1", s * 0.082, 0.52, 0.176, 0.056, 0.056, 0.015);
+        oval("#0f172a", s * 0.082, 0.52, 0.183, 0.048, 0.048, 0.015);
+        oval("#334155", s * 0.082 - 0.013, 0.535, 0.194, 0.011);
       }
+      oval("#cbd5e1", 0, 0.526, 0.186, 0.034, 0.008, 0.01);
     }
-    if (kind && kind < 5)
-      oval(cream, s * 0.029, 0.473, 0.174, 0.048, 0.036, 0.019);
+    if (kind && kind < 5) oval("#502d2a", 0, 0.491, 0.195, 0.022, 0.014, 0.013);
+    if (mood === 3) {
+      arc("#632c28", 0, 0.437, 0.196, 0.024, 0);
+      oval("#79deff", 0.091, 0.474, 0.177, 0.013, 0.028, 0.013);
+    } else if (mood === 2) {
+      oval(ink, 0, 0.447, 0.178, 0.033, 0.031, 0.013);
+      oval(pink, 0, 0.435, 0.189, 0.021, 0.013, 0.007);
+    } else arc("#632c28", 0, 0.459, 0.19, 0.024, Math.PI);
   }
-  if (kind === 4) {
-    parts.push({
-      geometry: new THREE.ConeGeometry(0.058, 0.145, 5),
-      position: [0, 0.72, -0.02],
-      color: "#f59e0b",
-    });
-  } else if (kind === 5) {
-    oval("#0f172a", 0, 0.53, 0.155, 0.145, 0.048, 0.045);
-    parts.push({
-      geometry: new THREE.CylinderGeometry(0.012, 0.012, 0.11, 10),
-      position: [0, 0.73, 0],
-      color: "#475569",
-    });
-    oval("#facc15", 0, 0.79, 0, 0.036);
-  }
-  if (hairStyle === 3) {
-    oval("#f97316", 0, 0.605, -0.02, 0.228, 0.126, 0.196);
-    oval("#f97316", 0, 0.52, -0.065, 0.214, 0.165, 0.145);
-    for (const [sx, sz, tilt] of [
-      [-0.1, 0.02, 0.36],
-      [-0.04, 0.05, 0.14],
-      [0.04, 0.05, -0.14],
-      [0.1, 0.02, -0.36],
-    ] as const) {
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.058, 0.145, 6),
-        position: [sx, 0.715, sz],
-        color: "#f97316",
-        rotation: [0.16, 0, tilt],
-      });
-    }
-  } else if (hairStyle === 4) {
-    oval("#ec4899", 0, 0.612, -0.025, 0.228, 0.124, 0.196);
-    oval("#ec4899", 0, 0.5, -0.075, 0.218, 0.18, 0.145);
-    oval("#f472b6", 0, 0.595, 0.11, 0.17, 0.045, 0.075);
-  } else if (hairStyle === 2) {
-    oval("#f1f5f9", 0, 0.61, -0.02, 0.232, 0.125, 0.198);
-    oval("#e2e8f0", 0, 0.52, -0.07, 0.22, 0.17, 0.148);
-    for (const [sx, sy, sz, rx, rz, h] of [
-      [-0.19, 0.65, 0.02, 0.15, 0.95, 0.16],
-      [-0.14, 0.72, 0.03, 0.18, 0.58, 0.18],
-      [-0.05, 0.75, 0.01, 0.12, 0.22, 0.17],
-      [0.05, 0.75, 0.01, 0.12, -0.22, 0.17],
-      [0.14, 0.72, 0.03, 0.18, -0.58, 0.18],
-      [0.19, 0.65, 0.02, 0.15, -0.95, 0.16],
-      [-0.13, 0.69, -0.08, -0.3, 0.55, 0.16],
-      [0, 0.73, -0.09, -0.32, 0, 0.17],
-      [0.13, 0.69, -0.08, -0.3, -0.55, 0.16],
-    ] as const) {
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.062, h, 5),
-        position: [sx, sy, sz],
-        color: "#f8fafc",
-        rotation: [rx, 0, rz],
-      });
-    }
-    for (const [bx, bz, tilt] of [
-      [-0.12, 0.145, 0.22],
-      [-0.05, 0.175, 0.08],
-      [0.02, 0.18, -0.06],
-      [0.09, 0.16, -0.2],
-    ] as const) {
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.038, 0.11, 5),
-        position: [bx, 0.575, bz],
-        color: "#f8fafc",
-        rotation: [Math.PI - 0.35, 0, tilt],
-      });
-    }
-  } else if (hairStyle === 5) {
-    // Muichiro Mist Long: smooth dark-teal crown, sleek back curtain with mint-cyan tips + fine layered bangs
-    oval("#16262e", 0, 0.618, -0.02, 0.224, 0.118, 0.194);
-    oval("#16262e", 0, 0.45, -0.095, 0.218, 0.215, 0.115);
-    oval("#5eead4", 0, 0.26, -0.11, 0.205, 0.072, 0.085);
-    for (const [bx, bz, tilt, h] of [
-      [-0.135, 0.138, 0.12, 0.095],
-      [-0.09, 0.164, 0.06, 0.09],
-      [-0.045, 0.178, 0.03, 0.082],
-      [0, 0.182, 0, 0.092],
-      [0.045, 0.178, -0.03, 0.082],
-      [0.09, 0.164, -0.06, 0.09],
-      [0.135, 0.138, -0.12, 0.095],
-    ] as const) {
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.025, h, 5),
-        position: [bx, 0.585, bz],
-        color: "#16262e",
-        rotation: [Math.PI - 0.25, 0, tilt],
-      });
-    }
-  } else if (hairStyle === 6) {
-    // Frieren silver-white crown & sleek center-parted bangs
-    oval("#f1f5f9", 0, 0.618, -0.015, 0.22, 0.116, 0.192);
-    oval("#e2e8f0", 0, 0.515, -0.085, 0.208, 0.145, 0.12);
-    for (const [bx, by, bz, tilt, h] of [
-      [-0.138, 0.578, 0.135, 0.18, 0.095],
-      [-0.095, 0.585, 0.162, 0.14, 0.088],
-      [-0.048, 0.592, 0.178, 0.1, 0.082],
-      [0.048, 0.592, 0.178, -0.1, 0.082],
-      [0.095, 0.585, 0.162, -0.14, 0.088],
-      [0.138, 0.578, 0.135, -0.18, 0.095],
-    ] as const) {
-      parts.push({
-        geometry: new THREE.ConeGeometry(0.024, h, 5),
-        position: [bx, by, bz],
-        color: "#f1f5f9",
-        rotation: [Math.PI - 0.26, 0, tilt],
-      });
-    }
-  }
-  if (kind === 8) {
-    // Round dark Gojo sunglasses (clean, symmetrical, no blue dot)
-    for (const s of [-1, 1]) {
-      oval("#cbd5e1", s * 0.082, 0.52, 0.176, 0.056, 0.056, 0.015);
-      oval("#0f172a", s * 0.082, 0.52, 0.183, 0.048, 0.048, 0.015);
-      oval("#334155", s * 0.082 - 0.013, 0.535, 0.194, 0.011);
-    }
-    oval("#cbd5e1", 0, 0.526, 0.186, 0.034, 0.008, 0.01);
-  }
-  if (kind && kind < 5) oval("#502d2a", 0, 0.491, 0.195, 0.022, 0.014, 0.013);
-  if (mood === 3) {
-    arc("#632c28", 0, 0.437, 0.196, 0.024, 0);
-    oval("#79deff", 0.091, 0.474, 0.177, 0.013, 0.028, 0.013);
-  } else if (mood === 2) {
-    oval(ink, 0, 0.447, 0.178, 0.033, 0.031, 0.013);
-    oval(pink, 0, 0.435, 0.189, 0.021, 0.013, 0.007);
-  } else arc("#632c28", 0, 0.459, 0.19, 0.024, Math.PI);
   if (hat === 1) {
     cylinder("#f3b632", 0.666, 0.294, 0.29, 0.018);
     cylinder("#ffe19a", 0.755, 0.293, 0.012, 0.164);

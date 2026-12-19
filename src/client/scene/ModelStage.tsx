@@ -3,8 +3,9 @@ import { useEffect, useMemo } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useResolvedReducedMotion } from "../settings/store.js";
 import { PLAYER_COLORS } from "../ui/board-display.js";
-import { useCharacter } from "../ui/Characters.js";
+import { useCharacter, useFacePhoto } from "../ui/Characters.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
+import { FacePhotoHead } from "./FacePhotoHead.js";
 import { mascot } from "./mascot.js";
 import { siteGeometry } from "./vietnam-sites.js";
 export default function ModelStage({
@@ -25,28 +26,50 @@ export default function ModelStage({
   const concert = seat === undefined && place === "Concert";
   const animated = !useResolvedReducedMotion() && concert;
   const { kind, hat, mood, outfit, tone, hair } = useCharacter(seat ?? 0, look);
+  const facePhoto = useFacePhoto(seat ?? 0);
+  const showFacePhoto = seat !== undefined && facePhoto !== null;
   const seatColor =
     color ?? (seat === undefined ? "#1264ce" : PLAYER_COLORS[seat]);
-  const geometry = useMemo(() => {
+  const { geometry, scale, offset } = useMemo(() => {
     const model =
       seat === undefined
         ? siteGeometry(concert ? "ConcertHost" : place)
-        : mascot(kind, hat, mood, seatColor, outfit, tone, hair);
+        : mascot(kind, hat, mood, seatColor, outfit, tone, hair, showFacePhoto);
     model.computeBoundingBox();
     const bounds = model.boundingBox;
     if (bounds && !concert) {
-      const scale =
+      const s =
         0.89 /
         Math.max(
           bounds.max.x - bounds.min.x,
           bounds.max.y - bounds.min.y,
           bounds.max.z - bounds.min.z,
         );
-      model.center();
-      model.scale(scale, scale, scale);
+      const off: [number, number, number] = [
+        -(bounds.min.x + bounds.max.x) / 2,
+        -(bounds.min.y + bounds.max.y) / 2,
+        -(bounds.min.z + bounds.max.z) / 2,
+      ];
+      return { geometry: model, scale: s, offset: off };
     }
-    return model;
-  }, [concert, place, seat, seatColor, kind, hat, mood, outfit, tone, hair]);
+    return {
+      geometry: model,
+      scale: 1,
+      offset: [0, 0, 0] as [number, number, number],
+    };
+  }, [
+    concert,
+    place,
+    seat,
+    seatColor,
+    kind,
+    hat,
+    mood,
+    outfit,
+    tone,
+    hair,
+    showFacePhoto,
+  ]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <Canvas
@@ -80,9 +103,16 @@ export default function ModelStage({
               </group>
             </>
           )}
-          <mesh castShadow receiveShadow geometry={geometry}>
-            <meshStandardMaterial vertexColors roughness={0.78} />
-          </mesh>
+          <group scale={scale}>
+            <group position={offset}>
+              <mesh castShadow receiveShadow geometry={geometry}>
+                <meshStandardMaterial vertexColors roughness={0.78} />
+              </mesh>
+              {showFacePhoto && facePhoto && (
+                <FacePhotoHead photo={facePhoto} rimColor={seatColor} />
+              )}
+            </group>
+          </group>
         </group>
       </group>
     </Canvas>

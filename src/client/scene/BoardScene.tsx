@@ -46,9 +46,10 @@ import {
   tileName,
   tilePrice,
 } from "../ui/board-display.js";
-import { useCharacter } from "../ui/Characters.js";
+import { useCharacter, useFacePhoto } from "../ui/Characters.js";
 import { type Season, type Sky, seasonFor, skyFor } from "../weather.js";
 import { ConcertHost } from "./ConcertLights.js";
+import { FacePhotoHead } from "./FacePhotoHead.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
 import { Climate, Surface } from "./Surface.js";
@@ -1797,9 +1798,11 @@ function Pawn({
   } = useCharacter(seat, look);
   const mood = expression ?? usual;
   const color = PLAYER_COLORS[seat];
+  const facePhoto = useFacePhoto(seat);
   const figure = useMemo(
-    () => mascot(kind, hat, mood, color, outfit, tone, hair),
-    [kind, hat, mood, color, outfit, tone, hair],
+    () =>
+      mascot(kind, hat, mood, color, outfit, tone, hair, facePhoto !== null),
+    [kind, hat, mood, color, outfit, tone, hair, facePhoto],
   );
   useEffect(() => () => figure.dispose(), [figure]);
   return (
@@ -1810,19 +1813,20 @@ function Pawn({
           <meshBasicMaterial color="#ffcf59" toneMapped={false} />
         </mesh>
       )}
-      <mesh
-        geometry={figure}
+      <group
         rotation={[0, Math.PI / 4, 0]}
         scale={SIDE_STEPS === 8 ? PAWN_SCALE : 0.56}
-        castShadow
       >
-        <meshStandardMaterial
-          key={String(night)}
-          {...(night ? { onBeforeCompile: litPawns } : {})}
-          vertexColors
-          roughness={0.68}
-        />
-      </mesh>
+        <mesh geometry={figure} castShadow>
+          <meshStandardMaterial
+            key={String(night)}
+            {...(night ? { onBeforeCompile: litPawns } : {})}
+            vertexColors
+            roughness={0.68}
+          />
+        </mesh>
+        {facePhoto && <FacePhotoHead photo={facePhoto} rimColor={color} />}
+      </group>
     </group>
   );
 }
