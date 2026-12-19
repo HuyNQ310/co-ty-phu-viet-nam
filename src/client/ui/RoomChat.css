@@ -165,8 +165,15 @@
   .room-chat section {
     max-height: calc(100dvh - 70px);
   }
-  .chat-quick {
+  .room-chat:not(:has(.chat-trigger[aria-expanded="true"])) .chat-quick {
     display: none;
+  }
+  .room-chat:has(.chat-trigger[aria-expanded="true"]) .chat-quick {
+    padding: 3px 6px;
+  }
+  .room-chat:has(.chat-trigger[aria-expanded="true"]) .chat-quick button {
+    min-height: 26px;
+    font-size: 15px;
   }
   .room-chat form {
     padding-top: 6px;
@@ -195,7 +202,12 @@
 .room-chat[data-game="true"] .chat-quick {
   display: none;
 }
-.room-chat[data-game="true"]:has(form:focus-within) .chat-quick {
+.room-chat[data-game="true"]:has(
+    form:focus-within,
+    .chat-quick:focus-within,
+    .chat-game-toggle[aria-expanded="true"]
+  )
+  .chat-quick {
   display: flex;
   gap: 0;
 }
@@ -371,11 +383,18 @@
     padding: 2px 9px;
     font-size: 11px;
   }
+  .room-chat[data-game="true"] .chat-quick {
+    padding: 2px 4px;
+  }
+  .room-chat[data-game="true"] .chat-quick button {
+    min-height: 24px;
+    font-size: 14px;
+  }
   .room-chat[data-game="true"] section {
-    max-height: calc(100svh - 190px - var(--safe-top) - var(--safe-bottom));
+    max-height: calc(100svh - 210px - var(--safe-top) - var(--safe-bottom));
   }
   .room-chat[data-game="true"] .chat-log {
-    height: min(115px, calc(100svh - 266px));
+    height: min(92px, calc(100svh - 290px));
     padding: 8px;
   }
   .player-card[data-seat="3"] .player-speech {

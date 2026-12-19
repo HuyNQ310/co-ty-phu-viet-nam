@@ -122,9 +122,10 @@ async function assertTouchTarget(
 async function seedVietnamSettings(
   page: Page,
   locale: "vi" | "en" | "fr" = "vi",
+  reducedMotion: "on" | "off" = "on",
 ) {
   await page.addInitScript(
-    ({ lang }) => {
+    ({ lang, motion }) => {
       localStorage.setItem(
         "polytour.settings.v1",
         JSON.stringify({
@@ -134,12 +135,12 @@ async function seedVietnamSettings(
           graphics: "high",
           boardZoom: 1,
           boardViewLocked: false,
-          reducedMotion: "on",
+          reducedMotion: motion,
         }),
       );
       localStorage.setItem("polytour.locale", lang);
     },
-    { lang: locale },
+    { lang: locale, motion: reducedMotion },
   );
 }
 
@@ -305,6 +306,8 @@ async function mountMockedMatch(
   let state = options.state ?? buildShowcaseState();
   let seq = 1;
   let socket: { send: (data: string) => void } | null = null;
+  let socialSeq = 0;
+  const sentMessages: Array<Record<string, unknown>> = [];
   const buildWelcome = (
     snapshot: PublicState,
     messageSeq: number,
@@ -380,9 +383,31 @@ async function mountMockedMatch(
   await page.routeWebSocket("**/ws/room/**", (ws) => {
     socket = ws;
     ws.onMessage((raw) => {
-      const msg = JSON.parse(String(raw)) as { type: string };
+      const msg = JSON.parse(String(raw)) as Record<string, unknown>;
+      sentMessages.push(msg);
       if (msg.type === "sync") {
         ws.send(JSON.stringify(buildWelcome(state, seq)));
+      } else if (msg.type === "reaction") {
+        ws.send(
+          JSON.stringify({
+            type: "reaction",
+            id: `reaction-${++socialSeq}`,
+            seat: 0,
+            target: msg.target,
+            kind: msg.kind,
+          }),
+        );
+      } else if (msg.type === "chat") {
+        ws.send(
+          JSON.stringify({
+            type: "chat",
+            id: `chat-${++socialSeq}`,
+            seat: 0,
+            name: "Minh",
+            text: msg.text,
+            mine: true,
+          }),
+        );
       }
     });
   });
@@ -403,6 +428,7 @@ async function mountMockedMatch(
   }
 
   return {
+    sentMessages,
     pushState(next: PublicState) {
       state = next;
       seq += 1;
@@ -412,7 +438,8 @@ async function mountMockedMatch(
       socket?.send(
         JSON.stringify({
           type: "chat",
-          line,
+          mine: false,
+          ...line,
         }),
       );
     },
@@ -1029,4 +1056,227 @@ test("city card dialog fits mobile portrait viewports without horizontal overflo
     await cityCard.locator(".city-card-close").click();
     await expect(cityCard).not.toBeVisible();
   }
+});
+
+test.describe("interactive reaction and chat quick emoji flows", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("clicking reaction icons and quick chat emojis works on mobile portrait and desktop", async ({
+    page,
+  }) => {
+    await seedVietnamSettings(page, "vi", "off");
+    await page.setViewportSize({ width: 360, height: 740 });
+    const base = buildShowcaseState();
+    const mock = await mountMockedMatch(page, { flatBoard: true, state: base });
+
+    for (const vp of [
+      { name: "360x740", width: 360, height: 740 },
+      { name: "390x844", width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // 1) Real click on Reaction icon (tomato -> seat 1)
+      const beforeReactionCount = mock.sentMessages.filter(
+        (m) => m.type === "reaction",
+      ).length;
+      await page
+        .locator('.player-card[data-seat="1"] .reaction-avatar')
+        .click();
+      const menu = page.locator('.reaction-menu[data-target="1"]');
+      await expect(menu).toBeVisible();
+      await menu.locator('button[data-reaction="tomato"]').click();
+      await expect(menu).not.toBeVisible();
+
+      await expect
+        .poll(
+          () =>
+            mock.sentMessages.filter((m) => m.type === "reaction").length -
+            beforeReactionCount,
+        )
+        .toBe(1);
+      expect(
+        mock.sentMessages.filter((m) => m.type === "reaction").at(-1),
+      ).toEqual({
+        type: "reaction",
+        target: 1,
+        kind: "tomato",
+      });
+
+      const flight = page
+        .locator('.reaction-flight[data-kind="tomato"]')
+        .last();
+      await expect(flight).toBeVisible();
+      const flightBox = await flight.boundingBox();
+      expect(flightBox).not.toBeNull();
+      if (flightBox) {
+        assertInsideViewport(
+          flightBox,
+          vp.width,
+          vp.height,
+          `${vp.name}-flight`,
+        );
+      }
+
+      const impact = page
+        .locator('.reaction-impact[data-target="1"][data-kind="tomato"]')
+        .last();
+      await expect(impact).toBeAttached();
+      const hitArt = impact.locator(".reaction-hit-art");
+      await expect(hitArt).toBeVisible({ timeout: 3000 });
+
+      const impactCheck = await page.evaluate(() => {
+        const card = document
+          .querySelector('.player-card[data-seat="1"]')
+          ?.getBoundingClientRect();
+        const hit = document
+          .querySelector('.reaction-impact[data-target="1"] .reaction-hit-art')
+          ?.getBoundingClientRect();
+        const impactOrigin = document
+          .querySelector('.reaction-impact[data-target="1"]')
+          ?.getBoundingClientRect();
+        return { card, hit, impactOrigin };
+      });
+      expect(impactCheck.card).not.toBeNull();
+      expect(impactCheck.hit).not.toBeNull();
+      expect(impactCheck.impactOrigin).not.toBeNull();
+      if (impactCheck.card && impactCheck.hit && impactCheck.impactOrigin) {
+        expect(impactCheck.impactOrigin.x).toBeGreaterThan(0);
+        expect(impactCheck.impactOrigin.y).toBeGreaterThan(0);
+        const cx = impactCheck.hit.x + impactCheck.hit.width / 2;
+        const cy = impactCheck.hit.y + impactCheck.hit.height / 2;
+        expect(cx).toBeGreaterThanOrEqual(impactCheck.card.x - 2);
+        expect(cx).toBeLessThanOrEqual(
+          impactCheck.card.x + impactCheck.card.width + 2,
+        );
+        expect(cy).toBeGreaterThanOrEqual(impactCheck.card.y - 2);
+        expect(cy).toBeLessThanOrEqual(
+          impactCheck.card.y + impactCheck.card.height + 2,
+        );
+      }
+
+      await expect(impact).toHaveCount(0, { timeout: 5000 });
+
+      // 2) Real click on Chat Quick Emoji when match chat panel is open
+      const beforeChatCount = mock.sentMessages.filter(
+        (m) => m.type === "chat",
+      ).length;
+      const toggle = page.locator(".chat-game-toggle");
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+        await toggle.click();
+      }
+      await expect(page.locator("#room-chat-panel")).toBeVisible();
+      const quickButtons = page.locator(
+        '.room-chat[data-game="true"] .chat-quick button',
+      );
+      await expect(quickButtons).toHaveCount(6);
+      const laughBtn = quickButtons.filter({ hasText: "😂" });
+      await expect(laughBtn).toBeVisible();
+      await laughBtn.click();
+
+      await expect
+        .poll(
+          () =>
+            mock.sentMessages.filter((m) => m.type === "chat").length -
+            beforeChatCount,
+        )
+        .toBe(1);
+      expect(mock.sentMessages.filter((m) => m.type === "chat").at(-1)).toEqual(
+        {
+          type: "chat",
+          text: "😂",
+        },
+      );
+      await expect(page.locator("#room-chat-panel .chat-log")).toContainText(
+        "😂",
+      );
+      await expect(
+        page.locator('.player-card[data-seat="0"] .player-speech'),
+      ).toContainText("😂");
+      const inputFocused = await page
+        .locator('.room-chat[data-game="true"] form input')
+        .evaluate((el) => document.activeElement === el);
+      expect(inputFocused).toBe(false);
+
+      await toggle.click();
+      await expect(page.locator("#room-chat-panel")).not.toBeVisible();
+    }
+
+    // 3) Fallback test when .player-avatar has 0x0 rect (targets .player-card instead of (0,0))
+    await page.locator('.player-card[data-seat="2"] .reaction-avatar').click();
+    const menu2 = page.locator('.reaction-menu[data-target="2"]');
+    await expect(menu2).toBeVisible();
+    const hideAvatarStyle = await page.addStyleTag({
+      content:
+        ".player-card .player-avatar { width: 0 !important; height: 0 !important; border: 0 !important; }",
+    });
+    await menu2.locator('button[data-reaction="egg"]').click();
+    const impact2 = page.locator(
+      '.reaction-impact[data-target="2"][data-kind="egg"]',
+    );
+    await expect(impact2).toBeAttached();
+    await expect(impact2.locator(".reaction-hit-art")).toBeVisible({
+      timeout: 3000,
+    });
+    const fallbackCheck = await page.evaluate(() => {
+      const card = document
+        .querySelector('.player-card[data-seat="2"]')
+        ?.getBoundingClientRect();
+      const origin = document
+        .querySelector('.reaction-impact[data-target="2"]')
+        ?.getBoundingClientRect();
+      return { card, origin };
+    });
+    expect(fallbackCheck.card).not.toBeNull();
+    expect(fallbackCheck.origin).not.toBeNull();
+    if (fallbackCheck.card && fallbackCheck.origin) {
+      expect(fallbackCheck.origin.x).toBeCloseTo(
+        fallbackCheck.card.x + fallbackCheck.card.width / 2,
+        1,
+      );
+      expect(fallbackCheck.origin.y).toBeCloseTo(
+        fallbackCheck.card.y + fallbackCheck.card.height / 2,
+        1,
+      );
+    }
+    await expect(impact2).toHaveCount(0, { timeout: 5000 });
+    await hideAvatarStyle.evaluate((el) => (el as HTMLStyleElement).remove());
+
+    // 4) Desktop (1440x900) focus-within quick emoji click + reaction click
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const beforeDesktopChat = mock.sentMessages.filter(
+      (m) => m.type === "chat",
+    ).length;
+    const chatInput = page.locator('.room-chat[data-game="true"] form input');
+    await chatInput.click();
+    const clapBtn = page
+      .locator('.room-chat[data-game="true"] .chat-quick button')
+      .filter({ hasText: "👏" });
+    await expect(clapBtn).toBeVisible();
+    await clapBtn.click();
+    await expect
+      .poll(
+        () =>
+          mock.sentMessages.filter((m) => m.type === "chat").length -
+          beforeDesktopChat,
+      )
+      .toBe(1);
+    expect(mock.sentMessages.filter((m) => m.type === "chat").at(-1)).toEqual({
+      type: "chat",
+      text: "👏",
+    });
+    await expect(
+      page.locator('.player-card[data-seat="0"] .player-speech'),
+    ).toContainText("👏");
+
+    await page.locator('.player-card[data-seat="1"] .reaction-avatar').click();
+    const desktopMenu = page.locator('.reaction-menu[data-target="1"]');
+    await expect(desktopMenu).toBeVisible();
+    await desktopMenu.locator('button[data-reaction="bomb"]').click();
+    await expect(
+      page.locator('.reaction-flight[data-kind="bomb"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('.reaction-impact[data-target="1"] .reaction-hit-art'),
+    ).toBeVisible({ timeout: 3000 });
+  });
 });

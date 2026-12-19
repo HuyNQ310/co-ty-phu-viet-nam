@@ -148,6 +148,8 @@ async function mountMockedMatch(
   let state = options.state ?? buildShowcaseState();
   let seq = 1;
   let socket: { send: (data: string) => void } | null = null;
+  let socialSeq = 0;
+  const sentMessages: Array<Record<string, unknown>> = [];
   const buildWelcome = (
     snapshot: PublicState,
     messageSeq: number,
@@ -224,9 +226,21 @@ async function mountMockedMatch(
   await page.routeWebSocket("**/ws/room/**", (ws) => {
     socket = ws;
     ws.onMessage((raw) => {
-      const msg = JSON.parse(String(raw)) as { type: string };
+      const msg = JSON.parse(String(raw)) as Record<string, unknown>;
+      sentMessages.push(msg);
       if (msg.type === "sync") {
         ws.send(JSON.stringify(buildWelcome(state, seq)));
+      } else if (msg.type === "chat") {
+        ws.send(
+          JSON.stringify({
+            type: "chat",
+            id: `chat-${++socialSeq}`,
+            seat: 0,
+            name: "Minh",
+            text: msg.text,
+            mine: true,
+          }),
+        );
       }
     });
   });
@@ -248,6 +262,7 @@ async function mountMockedMatch(
   }
 
   return {
+    sentMessages,
     sendChat(line: {
       id: string;
       seat: Seat | null;
@@ -540,6 +555,23 @@ test("mobile landscape match HUD avoids overlaps across 667x375, 844x390, and 91
   expect(overlaps(openBoxes.chatPanel, openBoxes.seat2)).toBe(false);
   expect(overlaps(openBoxes.chatPanel, openBoxes.seat3)).toBe(false);
   expect(overlaps(openBoxes.chatPanel, openBoxes.roll)).toBe(false);
+
+  // Verify quick emoji bar is visible and clickable when chat is open in landscape
+  const quickButtons = page.locator(
+    '.room-chat[data-game="true"] .chat-quick button',
+  );
+  await expect(quickButtons).toHaveCount(6);
+  const laughBtn = quickButtons.filter({ hasText: "😂" });
+  await expect(laughBtn).toBeVisible();
+  await laughBtn.click();
+  await expect
+    .poll(() => mock.sentMessages.filter((m) => m.type === "chat").length)
+    .toBe(1);
+  expect(mock.sentMessages.filter((m) => m.type === "chat").at(-1)).toEqual({
+    type: "chat",
+    text: "😂",
+  });
+  await expect(chatPanel).toContainText("😂");
 
   await page.screenshot({
     path: ".local/verification/mobile-landscape/05-match-chat-open-844x390.png",
