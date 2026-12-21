@@ -67,3 +67,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.throw-strength small {
+  font: inherit;
+  color: #ffe38a;
+}

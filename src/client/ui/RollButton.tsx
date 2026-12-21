@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { diceThrow } from "../dice-throw.js";
 import { translate as t } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import Icon from "./Icon.js";
@@ -20,6 +21,7 @@ export default function RollButton({
   roll: (power: number) => void;
 }) {
   const [power, setPower] = useState<number | null>(null);
+  const displayed = useRef(0);
   const start = useRef<number | null>(null),
     frame = useRef(0),
     pointerDown = useRef(false),
@@ -35,10 +37,7 @@ export default function RollButton({
       cancel();
       return;
     }
-    const value =
-      start.current === null
-        ? 35
-        : throwStrength(performance.now() - start.current);
+    const value = start.current === null ? 35 : displayed.current;
     cancel();
     roll(value);
   }
@@ -61,6 +60,7 @@ export default function RollButton({
     const tick = () => {
       if (start.current === null) return;
       const next = throwStrength(performance.now() - start.current);
+      displayed.current = next;
       setPower(next);
       if (next < 100) frame.current = requestAnimationFrame(tick);
     };
@@ -135,6 +135,16 @@ export default function RollButton({
                 <i style={{ width: `${power}%` }} />
               </span>
               <b>{power}%</b>
+              <small>
+                {
+                  [
+                    t("Doux", "Soft", "Nhẹ"),
+                    t("Moyen", "Medium", "Vừa"),
+                    t("Fort", "Fast", "Mạnh"),
+                    t("Max", "Max", "Cực mạnh"),
+                  ][diceThrow(power).tier - 1]
+                }
+              </small>
             </>
           )}
         </div>

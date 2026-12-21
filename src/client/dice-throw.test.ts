@@ -7,11 +7,31 @@ import {
   getProperty,
   toPublic,
 } from "../shared/engine/index.js";
-import { diceThrow } from "./dice-throw.js";
+import { diceThrow, jolt, lift, travel } from "./dice-throw.js";
 import { buildingColor, PLAYER_COLORS, tileColor } from "./ui/board-display.js";
 import { throwStrength } from "./ui/RollButton.js";
 
 describe("charged dice throws", () => {
+  it.each([
+    [0, 1],
+    [25, 1],
+    [26, 2],
+    [50, 2],
+    [51, 3],
+    [80, 3],
+    [81, 4],
+    [100, 4],
+  ])("uses the correct effects at %i percent", (power, tier) => {
+    const m = diceThrow(power);
+    expect(m.tier).toBe(tier);
+    expect(m.trail).toBe(tier >= 3);
+    expect(m.impact).toBe(tier === 4);
+    expect(jolt(0.63, m) !== 0).toBe(tier === 4);
+    expect(lift(1, m)).toBeCloseTo(0);
+    expect(lift(0.73, m) > 0.03).toBe(tier > 1);
+    expect(travel(1)).toBe(1);
+    expect(jolt(1, m)).toBe(0);
+  });
   it("shortens travel and increases linear and angular speed as the charge builds", () => {
     let previous = diceThrow(throwStrength(0));
     expect(previous.duration * 1000).toBeLessThanOrEqual(

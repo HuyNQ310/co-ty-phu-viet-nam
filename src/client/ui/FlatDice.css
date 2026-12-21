@@ -26,3 +26,21 @@
   margin: 0 auto 3px;
   color: var(--owner-color);
 }
+.flat-dice .die-trace,
+.flat-dice .die-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border-radius: 50%;
+  background: #fff7a3;
+  box-shadow: 0 0 10px 4px #ffac28;
+}
+.flat-dice .die-spark {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  z-index: 2;
+}

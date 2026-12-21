@@ -33,7 +33,7 @@ import {
   propertyRent,
 } from "../../shared/engine/index.js";
 import { clampBoardZoom } from "../board-view.js";
-import { diceThrow } from "../dice-throw.js";
+import { diceThrow, jolt, lift, travel } from "../dice-throw.js";
 import type { AnimationContext } from "../director/director.js";
 import { director, useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
@@ -2213,6 +2213,7 @@ function SceneContent(props: BoardProps) {
   const patrol = useRef<THREE.Group>(null);
   const fireworks = useRef<((tile: number) => void) | null>(null);
   const pawns = useRef<(THREE.Group | null)[]>([]);
+  const diceFx = useRef<THREE.InstancedMesh>(null);
   const dice = useRef<(THREE.Group | null)[]>([]);
   const diceMaterials = useRef<(THREE.MeshLambertMaterial | null)[]>([]);
   const score = useRef<THREE.Sprite>(null);
@@ -2382,6 +2383,7 @@ function SceneContent(props: BoardProps) {
       invalidate();
     }
     function snap(next: PublicState | null) {
+      if (diceFx.current) diceFx.current.visible = false;
       clearTrip();
       if (destination.current) destination.current.visible = false;
       if (cashFlight.current) cashFlight.current.visible = false;
@@ -2406,6 +2408,7 @@ function SceneContent(props: BoardProps) {
       invalidate();
     }
     function cancel() {
+      if (diceFx.current) diceFx.current.visible = false;
       clearTrip();
       propertyEffectGeneration += 1;
       cashEffectGeneration += 1;
@@ -2687,112 +2690,97 @@ function SceneContent(props: BoardProps) {
             (upcoming) =>
               upcoming.type === "PlayerMoved" && upcoming.seat === event.seat,
           );
-          // The roller shakes the dice on their side of the board, throws
-          // them high across the lawn, lets them settle, then shows the total.
-          const { inward } = sideFrame(event.seat % 4);
-          const {
-            windUp: shake,
-            flight: throwTime,
-            stagger,
-            reveal,
-            reach,
-            height,
-            turns: spins,
-            landingShift,
-            duration,
-          } = diceThrow(event.power);
+          const { inward, along } = sideFrame(event.seat % 4);
+          const m = diceThrow(event.power);
+          const { reveal, duration } = m;
           paintDice(event.seat);
           const sprite = score.current;
           if (sprite) sprite.visible = false;
+          const fx = diceFx.current;
+          const dot = new THREE.Object3D();
+          const clock = { time: 0 };
+          const faces = event.dice.map(diceRotation);
+          const draw = () => {
+            let count = 0;
+            const particle = (x: number, y: number, z: number, r: number) => {
+              if (!fx || r <= 0) return;
+              dot.position.set(x, y, z);
+              dot.scale.setScalar(r);
+              dot.updateMatrix();
+              fx.setMatrixAt(count++, dot.matrix);
+            };
+            for (let i = 0; i < 2; i++) {
+              const die = dice.current[i];
+              if (!die) continue;
+              const rest = DIE_REST[i],
+                face = faces[i];
+              const t = THREE.MathUtils.clamp(
+                (clock.time - m.windUp - i * m.stagger) / m.flight,
+                0,
+                1,
+              );
+              const f = travel(t),
+                d = (m.reach + m.landingShift) * f - m.reach;
+              const x = rest[0] + inward[0] * d,
+                z = rest[2] + inward[1] * d;
+              die.position.set(
+                x + along[0] * jolt(t, m),
+                DIE_REST_Y + lift(t, m),
+                z + along[1] * jolt(t, m),
+              );
+              const spin = 2 * Math.PI * m.turns * f;
+              die.rotation.set(
+                face[0] * f + spin,
+                face[1] * f + i * (1 - f),
+                face[2] * f + spin * (i ? 1 : -1),
+              );
+              if (m.trail && t < 0.88) {
+                for (let j = 1; j <= 10; j++) {
+                  const past = t - j * 0.026;
+                  if (past < 0) break;
+                  const back =
+                    (m.reach + m.landingShift) * travel(past) - m.reach;
+                  particle(
+                    rest[0] + inward[0] * back,
+                    DIE_REST_Y + lift(past, m),
+                    rest[2] + inward[1] * back,
+                    0.17 * (1 - j / 11) * Math.min(1, (0.88 - t) * 5),
+                  );
+                }
+              }
+              if (m.impact && t > 0.6 && t < 1) {
+                const u = (t - 0.6) / 0.4;
+                for (let j = 0; j < 12; j++) {
+                  const a = (j * Math.PI) / 6 + i,
+                    r = 0.24 + u * (0.65 + 0.14 * (j % 3));
+                  particle(
+                    x + Math.cos(a) * r,
+                    LAWN_TOP + 0.08 + u * (1 - u) * (1 + (j % 4)),
+                    z + Math.sin(a) * r,
+                    0.082 * (1 - u),
+                  );
+                }
+              }
+            }
+            if (fx) {
+              fx.count = count;
+              fx.visible = count > 0;
+              fx.instanceMatrix.needsUpdate = true;
+            }
+          };
+          draw();
           await play(
             (timeline) => {
-              for (let index = 0; index < 2; index++) {
-                const die = dice.current[index];
-                if (!die) continue;
-                const rest = DIE_REST[index];
-                const target = diceRotation(event.dice[index]);
-                const start = shake + index * stagger;
-                const fromX = rest[0] - inward[0] * reach;
-                const fromZ = rest[2] - inward[1] * reach;
-                const fromY = DIE_REST_Y + 0.16 + height * 0.18;
-                timeline.set(die.position, { x: fromX, y: fromY, z: fromZ }, 0);
-                timeline.set(
-                  die.rotation,
-                  { x: 0.25, y: index * 0.7, z: -0.15 },
-                  0,
-                );
-                timeline.to(
-                  die.rotation,
-                  {
-                    keyframes: [
-                      { z: 0.18, duration: shake / 3 },
-                      { z: -0.18, duration: shake / 3 },
-                      { z: 0, duration: shake / 3 },
-                    ],
-                    ease: "sine.inOut",
-                  },
-                  0,
-                );
-                timeline.to(
-                  die.position,
-                  {
-                    x: rest[0] + inward[0] * landingShift,
-                    z: rest[2] + inward[1] * landingShift,
-                    duration: throwTime,
-                    ease: "power2.out",
-                  },
-                  start,
-                );
-                timeline.to(
-                  die.position,
-                  {
-                    keyframes: [
-                      {
-                        y: DIE_REST_Y + height,
-                        duration: throwTime * 0.26,
-                        ease: "power2.out",
-                      },
-                      {
-                        y: DIE_REST_Y,
-                        duration: throwTime * 0.34,
-                        ease: "power2.in",
-                      },
-                      {
-                        y: DIE_REST_Y + height * 0.22,
-                        duration: throwTime * 0.14,
-                        ease: "power2.out",
-                      },
-                      {
-                        y: DIE_REST_Y,
-                        duration: throwTime * 0.14,
-                        ease: "power2.in",
-                      },
-                      {
-                        y: DIE_REST_Y + height * 0.05,
-                        duration: throwTime * 0.06,
-                        ease: "power2.out",
-                      },
-                      {
-                        y: DIE_REST_Y,
-                        duration: throwTime * 0.06,
-                        ease: "power2.in",
-                      },
-                    ],
-                  },
-                  start,
-                );
-                timeline.to(
-                  die.rotation,
-                  {
-                    x: target[0] + Math.PI * 2 * (spins + 1),
-                    y: target[1] + Math.PI * 2 * spins,
-                    z: target[2] + Math.PI * 2 * spins,
-                    duration: throwTime,
-                    ease: "power2.out",
-                  },
-                  start,
-                );
-              }
+              timeline.to(
+                clock,
+                {
+                  time: reveal,
+                  duration: reveal,
+                  ease: "none",
+                  onUpdate: draw,
+                },
+                0,
+              );
               if (arrival?.type === "PlayerMoved")
                 timeline.call(
                   () => markDestination(arrival.position, event.seat),
@@ -3600,6 +3588,23 @@ function SceneContent(props: BoardProps) {
             />
           ))}
           <group scale={TOWN_SCALE} position-y={LAWN_TOP * (1 - TOWN_SCALE)}>
+            {!preview && (
+              <instancedMesh
+                ref={diceFx}
+                args={[undefined, undefined, 44]}
+                visible={false}
+                frustumCulled={false}
+              >
+                <sphereGeometry args={[1, 7, 5]} />
+                <meshBasicMaterial
+                  color="#ffd34c"
+                  transparent
+                  opacity={0.85}
+                  toneMapped={false}
+                  depthWrite={false}
+                />
+              </instancedMesh>
+            )}
             {!(preview && boardMap === "vietnam") &&
               DIE_REST.map((position, index) => (
                 <Die
