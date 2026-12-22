@@ -1,17 +1,24 @@
 import {
+  Component,
   lazy,
+  type ReactNode,
   Suspense,
   useId,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
+import {
+  findGlbCharacter,
+  getGlbBadgeText,
+  getGlbDisplayName,
+  useCustomGlbInfo,
+  useGlbCatalog,
+  useSeatGlbId,
+} from "../scene/glb-registry.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import "./PlayerAvatar.css";
-
-const ModelStage = lazy(() => import("../scene/ModelStage.js"));
 
 const faceKey = "polytour.facePhoto.v1";
 let facePhotos: (string | null)[] = [null, null, null, null];
@@ -44,30 +51,6 @@ export function setFacePhoto(seat: Seat, dataUrl: string | null) {
     localStorage.setItem(faceKey, JSON.stringify(facePhotos));
   } catch {}
   for (const fn of faceListeners) fn();
-}
-async function cropFacePhoto(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = reject;
-      el.src = url;
-    });
-    const size = 192;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("No 2D canvas context");
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const sx = (img.naturalWidth - side) / 2;
-    const sy = (img.naturalHeight - side) / 2;
-    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-    return canvas.toDataURL("image/jpeg", 0.78);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 const key = "polytour.style.v2";
@@ -158,9 +141,29 @@ export function resolveHair(kind: number, hair = 0): number {
   return 0;
 }
 
+export class PreviewErrorBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode; resetKey?: unknown },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(prevProps: { resetKey?: unknown }) {
+    if (this.state.failed && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 export function Portrait({
   seat,
   previewColor,
+  glbId,
+  allowCustom,
   kind,
   hat,
   mood,
@@ -176,13 +179,27 @@ export function Portrait({
   tone?: number;
   hair?: number;
   previewColor?: string;
+  glbId?: string | null;
+  allowCustom?: boolean;
 }) {
   const clipId = useId();
   const facePhoto = useFacePhoto(seat);
+  const catalog = useGlbCatalog();
+  const resolvedGlbId = useSeatGlbId(seat, glbId);
+  const storedCustomGlb = useCustomGlbInfo(seat);
+  const effectiveAllowCustom = allowCustom ?? glbId === undefined;
+  const customGlb =
+    effectiveAllowCustom && !resolvedGlbId ? storedCustomGlb : null;
   const c = previewColor ?? PLAYER_COLORS[seat],
     fur = resolveSkin(kind, tone),
     worn = resolveOutfit(kind, outfit),
     hairStyle = resolveHair(kind, hair);
+  const glbEntry = customGlb ? null : findGlbCharacter(catalog, resolvedGlbId);
+  const glbBadge = customGlb
+    ? { label: "3D", accent: "#10b981" }
+    : glbEntry
+      ? { label: getGlbBadgeText(glbEntry), accent: glbEntry.accent ?? c }
+      : null;
   return (
     <svg aria-hidden="true" viewBox="0 0 100 104" width="100%" height="100%">
       <path fill={c} d="M10 104Q12 70 50 70T90 104Z" />
@@ -616,227 +633,123 @@ export function Portrait({
           <path d="M16 32H88L82 38H18Z" fill="#eab308" />
         </>
       )}
+      {glbBadge && (
+        <g>
+          <rect
+            x="50"
+            y="72"
+            width="46"
+            height="28"
+            rx="10"
+            fill={glbBadge.accent}
+            stroke="#fffaf0"
+            strokeWidth="3"
+          />
+          <text
+            x="73"
+            y="91"
+            textAnchor="middle"
+            fill="#ffffff"
+            fontSize="16"
+            fontWeight="900"
+            fontFamily="system-ui, sans-serif"
+          >
+            {glbBadge.label}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
-export function WardrobeEditor({
-  seat,
-  value,
-  onChange,
-  previewColor,
-}: {
+export function proceduralCharacterNames(
+  t: (fr: string, en: string, vi?: string) => string,
+) {
+  return [
+    t("Voyageur", "Traveller", "Du khách"),
+    t("Chat", "Cat", "Mèo"),
+    t("Lapin", "Rabbit", "Thỏ"),
+    t("Ours", "Bear", "Gấu"),
+    t("Dragon", "Dino", "Khủng long"),
+    t("Robot", "Cyber Bot", "Người máy"),
+    t("Héros", "Boy", "Nam"),
+    t("Idole", "Girl", "Nữ"),
+    t("Gojo", "Gojo", "Gojo"),
+    t("Muichiro", "Muichiro", "Muichiro"),
+    t("Frieren", "Frieren", "Frieren"),
+  ] as const;
+}
+
+function formatGlbFallbackLabel(id: string, fallback: string): string {
+  const words = id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1));
+  return words.length > 0 ? words.join(" ") : fallback;
+}
+
+export function useSeatCharacterLabel(
+  seat: Seat,
+  syncedLook?: number,
+  syncedGlbId?: string | null,
+  allowCustom?: boolean,
+): string {
+  const { locale, t } = useLocale();
+  const look = useCharacter(seat, syncedLook);
+  const glbId = useSeatGlbId(seat, syncedGlbId);
+  const storedCustomGlb = useCustomGlbInfo(seat);
+  const effectiveAllowCustom = allowCustom ?? syncedGlbId === undefined;
+  const customGlb = effectiveAllowCustom && !glbId ? storedCustomGlb : null;
+  const catalog = useGlbCatalog();
+  if (customGlb) return customGlb.name;
+  const entry = findGlbCharacter(catalog, glbId);
+  if (entry) return getGlbDisplayName(entry, locale);
+  if (glbId !== null) {
+    return formatGlbFallbackLabel(
+      glbId,
+      t("Personnage 3D", "3D character", "Nhân vật 3D"),
+    );
+  }
+  const names = proceduralCharacterNames(t);
+  return names[look.kind] ?? names[0];
+}
+
+const LazyWardrobeEditor = lazy(() => import("./WardrobeEditor.js"));
+
+export function WardrobeEditor(props: {
   seat: Seat;
   value: number;
   onChange: (value: number) => void;
   previewColor?: string;
+  glbId?: string | null;
+  onGlbChange?: (glbId: string | null) => void;
+  allowCustom?: boolean;
+  stagedCustomGlb?: { url: string; name: string; size: number } | null;
+  hideStoredCustomGlb?: boolean;
+  onStageCustomGlb?: (file: File) => void;
+  onClearCustomGlb?: () => void;
 }) {
-  const { t } = useLocale();
-  const [angle, setAngle] = useState(-20);
-  const dragX = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const facePhoto = useFacePhoto(seat);
-  const look = useCharacter(seat, value);
-  const { kind, hat, mood, outfit, tone, hair } = look;
-  const badgeColor = previewColor ?? PLAYER_COLORS[seat];
-  const rows = [
-    [
-      t("Personnage", "Character", "Nhân vật"),
-      [
-        t("Voyageur", "Traveller", "Du khách"),
-        t("Chat", "Cat", "Mèo"),
-        t("Lapin", "Rabbit", "Thỏ"),
-        t("Ours", "Bear", "Gấu"),
-        t("Dragon", "Dino", "Khủng long"),
-        t("Robot", "Cyber Bot", "Người máy"),
-        t("Héros", "Boy", "Nam"),
-        t("Idole", "Girl", "Nữ"),
-        t("Gojo", "Gojo", "Gojo"),
-        t("Muichiro", "Muichiro", "Muichiro"),
-        t("Frieren", "Frieren", "Frieren"),
-      ],
-      kind,
-      1,
-    ],
-    [
-      t("Chapeau", "Headwear", "Phụ kiện"),
-      [
-        t("Aucun", "None", "Không mũ"),
-        t("Nón lá", "Nón lá", "Nón lá"),
-        t("Couronne", "Crown", "Vương miện"),
-        t("Bonnet", "Beanie", "Mũ len"),
-        t("Bandeau", "Bandana", "Băng đô"),
-        t("Aviateur", "Aviator", "Kính ngầu"),
-      ],
-      hat,
-      11,
-    ],
-    [
-      t("Coiffure", "Hairstyle", "Kiểu tóc"),
-      [
-        t("Défaut", "Default", "Mặc định"),
-        t("Court", "Short", "Tóc ngắn"),
-        t("Blanc hérissé", "White Spikes", "Tóc Gojo"),
-        t("Flamme", "Orange Spikes", "Tóc gai cam"),
-        t("Couettes", "Twin-tails", "Tóc 2 chùm"),
-        t("Brume", "Mist Long", "Tóc Muichiro"),
-        t("Frieren", "Frieren Twin-tails", "Tóc Frieren"),
-      ],
-      hair,
-      10692,
-    ],
-    [
-      t("Tenue", "Outfit", "Trang phục"),
-      [
-        t("Classique", "Classic", "Mặc định"),
-        t("Blouson", "Jacket", "Áo khoác"),
-        t("Marin", "Sailor", "Thủy thủ"),
-        t("Costume", "Tycoon Suit", "Vest Tỷ Phú"),
-        t("Áo dài", "Áo dài", "Áo dài"),
-        t("Armure", "Cyber Armor", "Giáp công nghệ"),
-        t("Jujutsu", "Jujutsu", "Chú Thuật"),
-        t("Pourfendeur", "Slayer", "Diệt Quỷ"),
-        t("Mage", "Mage", "Pháp Sư"),
-      ],
-      outfit,
-      198,
-    ],
-    [
-      t("Teint", "Skin tone", "Màu da"),
-      [
-        t("Défaut", "Default", "Mặc định"),
-        t("Clair", "Porcelain", "Trắng sứ"),
-        t("Pêche", "Peach", "Tự nhiên"),
-        t("Miel", "Honey", "Mật ong"),
-        t("Caramel", "Warm Tan", "Nâu ấm"),
-        t("Jade", "Mint", "Ngọc bích"),
-      ],
-      tone,
-      1782,
-    ],
-    [
-      t("Expression", "Expression", "Biểu cảm"),
-      [
-        t("Sourire", "Smile", "Mỉm cười"),
-        t("Clin d’œil", "Wink", "Nháy mắt"),
-        t("Rire", "Laugh", "Cười tít mắt"),
-      ],
-      mood,
-      66,
-    ],
-  ] as const;
+  const look = useCharacter(props.seat, props.value);
+  const fallback = (
+    <Portrait
+      seat={props.seat}
+      glbId={props.glbId}
+      allowCustom={props.allowCustom}
+      previewColor={props.previewColor}
+      {...look}
+    />
+  );
   return (
-    <div className="style-body">
-      <div className="style-stage-col">
-        <div
-          className="style-face"
-          style={{
-            background: `radial-gradient(circle at 50% 35%, #fffaf0 0%, ${badgeColor}24 100%)`,
-            borderColor: `${badgeColor}66`,
-          }}
-          onPointerDown={(e) => {
-            dragX.current = e.clientX;
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (dragX.current === null) return;
-            const delta = e.clientX - dragX.current;
-            dragX.current = e.clientX;
-            setAngle((prev) => prev + delta * 0.9);
-          }}
-          onPointerUp={() => {
-            dragX.current = null;
-          }}
-          onPointerCancel={() => {
-            dragX.current = null;
-          }}
-        >
-          <Suspense fallback={<Portrait seat={seat} {...look} />}>
-            <ModelStage
-              seat={seat}
-              place="Hà Nội"
-              angle={angle}
-              zoom={1.18}
-              look={value}
-              color={badgeColor}
-            />
-          </Suspense>
-          <span className="style-rotate-hint" aria-hidden="true">
-            ↻ 360°
-          </span>
-        </div>
-        <button
-          type="button"
-          className="shuffle-style"
-          onClick={() =>
-            onChange(
-              (look.value + 1 + Math.floor(Math.random() * 74843)) % 74844,
-            )
-          }
-        >
-          🎲 {t("Au hasard", "Randomize", "Phối ngẫu nhiên")}
-        </button>
-      </div>
-      <div className="wardrobe-groups">
-        <div className="wardrobe-group">
-          <span className="wardrobe-label">
-            {t("Photo visage", "Custom face photo", "Ảnh mặt từ máy")}
-          </span>
-          <div className="wardrobe-chips">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                void cropFacePhoto(file).then((dataUrl) => {
-                  setFacePhoto(seat, dataUrl);
-                });
-              }}
-            />
-            <button
-              type="button"
-              className="wardrobe-chip"
-              aria-pressed={facePhoto !== null}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              📷 {t("Choisir une photo", "Upload photo", "Chọn ảnh mặt")}
-            </button>
-            {facePhoto && (
-              <button
-                type="button"
-                className="wardrobe-chip"
-                onClick={() => setFacePhoto(seat, null)}
-              >
-                ✕ {t("Retirer", "Remove", "Xoá ảnh")}
-              </button>
-            )}
-          </div>
-        </div>
-        {rows.map(([label, options, current, weight]) => (
-          <div key={label} className="wardrobe-group">
-            <span className="wardrobe-label">{label}</span>
-            <div className="wardrobe-chips">
-              {options.map((v, i) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="wardrobe-chip"
-                  aria-pressed={i === current}
-                  onClick={() => onChange(look.value + (i - current) * weight)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <PreviewErrorBoundary
+      resetKey={`${props.seat}:${props.glbId ?? ""}:${props.stagedCustomGlb?.url ?? ""}`}
+      fallback={fallback}
+    >
+      <Suspense fallback={fallback}>
+        <LazyWardrobeEditor {...props} />
+      </Suspense>
+    </PreviewErrorBoundary>
   );
 }
+
 export function CharacterPicker() {
   const { t } = useLocale();
   const [seat, setSeat] = useState<Seat>(0);

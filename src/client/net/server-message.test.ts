@@ -682,3 +682,62 @@ describe("skill card effects in a snapshot", () => {
     expect(parsed.snapshot?.players[0]).toMatchObject(waiting);
   });
 });
+
+describe("lobby seat glbId parsing", () => {
+  it("preserves valid glbId strings, null, and omitted values in welcome and lobby messages", () => {
+    const seats = [
+      { ...welcome.lobby.seats[0], glbId: "gojo" },
+      { ...welcome.lobby.seats[1], glbId: "yasuo" },
+      { ...welcome.lobby.seats[2], glbId: null },
+      { ...welcome.lobby.seats[3] },
+    ];
+
+    const parsedWelcome = parseServerMessage(
+      JSON.stringify({
+        ...welcome,
+        lobby: { ...welcome.lobby, seats },
+      }),
+    );
+    expect(parsedWelcome.type).toBe("welcome");
+    if (parsedWelcome.type !== "welcome") throw new Error("welcome expected");
+    expect(parsedWelcome.lobby.seats[0].glbId).toBe("gojo");
+    expect(parsedWelcome.lobby.seats[1].glbId).toBe("yasuo");
+    expect(parsedWelcome.lobby.seats[2].glbId).toBeNull();
+    expect(parsedWelcome.lobby.seats[3].glbId).toBeUndefined();
+
+    const parsedLobby = parseServerMessage(
+      JSON.stringify({
+        type: "lobby",
+        lobby: { ...welcome.lobby, seats },
+      }),
+    );
+    expect(parsedLobby.type).toBe("lobby");
+    if (parsedLobby.type !== "lobby") throw new Error("lobby expected");
+    expect(parsedLobby.lobby.seats[0].glbId).toBe("gojo");
+    expect(parsedLobby.lobby.seats[1].glbId).toBe("yasuo");
+    expect(parsedLobby.lobby.seats[2].glbId).toBeNull();
+    expect(parsedLobby.lobby.seats[3].glbId).toBeUndefined();
+  });
+
+  it("rejects invalid glbId strings in welcome and lobby messages", () => {
+    const invalidSeats = welcome.lobby.seats.map((entry, index) =>
+      index === 0 ? { ...entry, glbId: "../evil" } : entry,
+    );
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          ...welcome,
+          lobby: { ...welcome.lobby, seats: invalidSeats },
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          type: "lobby",
+          lobby: { ...welcome.lobby, seats: invalidSeats },
+        }),
+      ),
+    ).toThrow();
+  });
+});

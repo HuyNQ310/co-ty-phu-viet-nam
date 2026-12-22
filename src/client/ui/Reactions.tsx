@@ -200,6 +200,8 @@ function Sticker({ kind }: { kind: Reaction }) {
 export function ReactionPicker({
   self = false,
   look,
+  glbId,
+  allowCustom = false,
   seat,
   name,
   disabled,
@@ -207,6 +209,8 @@ export function ReactionPicker({
 }: {
   self?: boolean;
   look?: number;
+  glbId?: string | null;
+  allowCustom?: boolean;
   seat: Seat;
   name: string;
   disabled: boolean;
@@ -228,7 +232,12 @@ export function ReactionPicker({
         onClick={self ? () => send(seat, "shield") : undefined}
         disabled={disabled}
       >
-        <PlayerAvatar seat={seat} look={look} />
+        <PlayerAvatar
+          seat={seat}
+          look={look}
+          glbId={glbId}
+          allowCustom={allowCustom}
+        />
         <span aria-hidden="true">{self ? "🛡️" : "+"}</span>
       </button>
       <div

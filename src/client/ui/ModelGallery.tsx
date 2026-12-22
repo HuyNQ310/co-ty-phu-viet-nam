@@ -1,11 +1,17 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
+import { Portrait, PreviewErrorBoundary, useCharacter } from "./Characters.js";
 import { sites } from "./vietnam-sites.js";
 import "./ModelGallery.css";
 
 const Stage = lazy(() => import("../scene/ModelStage.js"));
 const places = Object.keys(sites);
+
+function CharacterFallback({ seat }: { seat: Seat }) {
+  const look = useCharacter(seat);
+  return <Portrait seat={seat} {...look} />;
+}
 export default function ModelGallery({
   place,
   seat,
@@ -105,9 +111,31 @@ export default function ModelGallery({
               className="model-stage"
               data-concert={current === "Concert" && seat === undefined}
             >
-              <Suspense fallback="…">
-                <Stage place={current} angle={angle} zoom={zoom} seat={seat} />
-              </Suspense>
+              <PreviewErrorBoundary
+                resetKey={`${current}:${seat ?? "site"}`}
+                fallback={
+                  seat !== undefined ? (
+                    <CharacterFallback seat={seat} />
+                  ) : (
+                    <p>
+                      {t(
+                        "Aperçu 3D indisponible.",
+                        "3D preview unavailable.",
+                        "Không thể hiển thị xem trước 3D.",
+                      )}
+                    </p>
+                  )
+                }
+              >
+                <Suspense fallback="…">
+                  <Stage
+                    place={current}
+                    angle={angle}
+                    zoom={zoom}
+                    seat={seat}
+                  />
+                </Suspense>
+              </PreviewErrorBoundary>
             </div>
             <label>
               {t("Rotation", "Rotate", "Xoay")}

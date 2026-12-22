@@ -570,7 +570,7 @@ function TaiWheel({ last, spin }: { last?: RollInfo; spin: boolean }) {
         </span>
         {last && (
           <span className="taixiu-result-text" data-won={last.won}>
-            {last.won ? "+" : "−"}
+            {last.won ? "+" : "-"}
             {money(last.amount)}
           </span>
         )}

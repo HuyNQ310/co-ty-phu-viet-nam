@@ -124,7 +124,11 @@ test("an invitation joins the existing production room and refresh resumes the s
   await page.getByLabel("Votre nom de joueur").press("Enter");
   const joined = await joinedResponse;
   expect(joined.status()).toBe(200);
-  expect(joined.request().postDataJSON()).toEqual({ name: "Invitation guest" });
+  expect(joined.request().postDataJSON()).toEqual({
+    name: "Invitation guest",
+    look: 4,
+    glbId: null,
+  });
   const guestCredentials: RoomCredentials = await joined.json();
   expect(guestCredentials.roomCode).toBe(hostCredentials.roomCode);
   expect(guestCredentials.seat).toBe(1);

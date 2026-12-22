@@ -137,6 +137,7 @@ app.post("/api/rooms", async (context) => {
       config,
       parsed.data.bots,
       parsed.data.looks,
+      parsed.data.glbIds,
     );
     if (created)
       return context.json(created, 201, { "Cache-Control": "no-store" });
@@ -153,6 +154,8 @@ app.post("/api/rooms/:roomCode/join", async (context) => {
   const result = await context.env.GAME_ROOM.getByName(code.data).join(
     parsed.data.name,
     parsed.data.watch,
+    parsed.data.look,
+    parsed.data.glbId,
   );
   if ("error" in result)
     return context.json(result, result.error === "room-not-found" ? 404 : 409);

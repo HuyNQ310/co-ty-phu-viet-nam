@@ -20,6 +20,7 @@ import type {
   GameEvent,
   PlayerState,
   PublicState,
+  Seat,
   WinKind,
 } from "../shared/engine/index.js";
 import {
@@ -60,6 +61,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import type { PrisonMoment } from "./scene/BoardScene.js";
+import { clearAllCustomGlbs, initialGlbIds } from "./scene/glb-registry.js";
 import { updateSettings, useSettings } from "./settings/store.js";
 import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
@@ -81,18 +83,20 @@ import {
 import { botDifficultyName } from "./ui/bot-display.js";
 import { WantedPanel } from "./ui/Wanted.js";
 
+const LuckCardHelp = lazy(() => import("./ui/LuckCardHelp.js"));
+const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
 import Changelog from "./ui/Changelog.js";
-import { initialLooks } from "./ui/Characters.js";
-import { cardName } from "./ui/chance-display.js";
+import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
+import { cardName } from "./ui/card-names.js";
 import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
 import { FlatHit } from "./ui/FlatHit.js";
-import HeldCardHand from "./ui/HeldCardHand.js";
+
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
-import LuckCardHelp from "./ui/LuckCardHelp.js";
+
 import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
 import { PartyShow } from "./ui/PartyShow.js";
 import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
@@ -116,6 +120,11 @@ import { SkillSlot } from "./ui/SkillSlot.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
 import {
+  EditorLoadErrorText,
+  handleDialogCancel,
+  useModalDialog,
+} from "./ui/useModalDialog.js";
+import {
   AudienceChat,
   SpectatorControls,
   WatchBanner,
@@ -127,6 +136,9 @@ import "./phone.css";
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+const WelcomeCharacterDialog = lazy(
+  () => import("./ui/WelcomeCharacterDialog.js"),
+);
 // Viewer cheers load only when a cheer arrives or a viewer opens a room.
 const CheerBurst = lazy(() =>
   import("./ui/CheerBurst.js").then((m) => ({ default: m.CheerBurst })),
@@ -143,6 +155,16 @@ const PrisonSpeech = lazy(() =>
   import("./ui/PrisonOverlay.js").then((m) => ({ default: m.PrisonSpeech })),
 );
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
+const EMPTY_GLB_IDS: Partial<Record<Seat, string | null>> = {
+  0: null,
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+  6: null,
+  7: null,
+};
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
   { failed: boolean }
@@ -158,6 +180,40 @@ class SceneBoundary extends Component<
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
+  useLocale();
+  const ref = useModalDialog(true, onClose);
+  return (
+    <dialog
+      ref={ref}
+      className="welcome-character-dialog"
+      aria-labelledby="welcome-character-error-heading"
+      onCancel={handleDialogCancel(onClose)}
+    >
+      <div className="welcome-character-top">
+        <h2 id="welcome-character-error-heading">
+          {t("Choisir un personnage", "Choose a character", "Chọn nhân vật")}
+        </h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("Fermer", "Close", "Đóng")}
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="welcome-character-body">
+        <EditorLoadErrorText />
+      </div>
+      <div className="welcome-character-footer">
+        <button type="button" className="button primary" onClick={onClose}>
+          {t("Fermer", "Close", "Đóng")}
+        </button>
+      </div>
+    </dialog>
+  );
 }
 function Logo({ small = false }: { small?: boolean }) {
   return (
@@ -545,6 +601,8 @@ function MatchResults({
   onLeave,
   onJournal,
   leaving,
+  winnerGlbId,
+  winnerAllowCustom,
 }: {
   players: readonly PlayerState[];
   result: NonNullable<PublicState["result"]>;
@@ -556,6 +614,8 @@ function MatchResults({
   onLeave: () => void;
   onJournal: (button: HTMLButtonElement) => void;
   leaving: boolean;
+  winnerGlbId?: string | null;
+  winnerAllowCustom?: boolean;
 }) {
   const winner = players.find((player) => player.seat === result.winner);
   const winnerWealth =
@@ -569,7 +629,12 @@ function MatchResults({
           { "--player-color": PLAYER_COLORS[result.winner] } as CSSProperties
         }
       >
-        <PlayerAvatar seat={result.winner} />
+        <PlayerAvatar
+          seat={result.winner}
+          look={winner?.character}
+          glbId={winnerGlbId}
+          allowCustom={winnerAllowCustom}
+        />
         <span className="winner-trophy" aria-hidden="true">
           <Icon name="trophy" size={31} />
         </span>
@@ -966,6 +1031,21 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       <span className="journal-event-text">{content}</span>
     </>
   );
+  const seatEntry = (
+    icon: Parameters<typeof Icon>[0]["name"],
+    seat: PlayerState["seat"],
+    fr: string,
+    en: string,
+    vi: string,
+    tail?: ReactNode,
+  ) =>
+    entry(
+      icon,
+      <>
+        {name(seat)} {t(fr, en, vi)}
+        {tail}
+      </>,
+    );
   switch (event.type) {
     case "TaiXiuRolled": {
       const [a, b, c] = event.dice;
@@ -978,22 +1058,18 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         <>
           {name(event.seat)} · {side} · {event.dice.join(" + ")} = {a + b + c}{" "}
           {a === b && b === c && t("Triple", "Triple", "Bão")} ·{" "}
-          {event.won ? "+" : "−"}
+          {event.won ? "+" : "-"}
           {money(event.amount)}
         </>,
       );
     }
     case "DiceRolled":
-      return entry(
+      return seatEntry(
         "dice",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
-            `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-            `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-          )}
-        </>,
+        event.seat,
+        `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
+        `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+        `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
       );
     case "WantedChanged": {
       const r = event.result,
@@ -1030,74 +1106,60 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         : null;
     case "PropertyBought":
       if (event.auction)
-        return entry(
+        return seatEntry(
           "buy",
+          event.seat,
+          "remporte",
+          "won the auction for",
+          "thắng đấu giá",
           <>
-            {name(event.seat)}{" "}
-            {t("remporte", "won the auction for", "thắng đấu giá")}{" "}
+            {" "}
             {tileName(event.tile, state.config)} · {money(event.amount)}
           </>,
         );
-      return entry(
+      return seatEntry(
         "buy",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "PropertyUpgraded":
-      return entry(
+      return seatEntry(
         "build",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-          )}
-        </>,
+        event.seat,
+        `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
       );
     case "BoughtOut":
-      return entry(
+      return seatEntry(
         "buy",
+        event.seat,
+        `rachète ${tileName(event.tile, state.config)} à`,
+        `buys out ${tileName(event.tile, state.config)} from`,
+        `mua lại ${tileName(event.tile, state.config)} từ`,
         <>
-          {name(event.seat)}{" "}
-          {t(
-            `rachète ${tileName(event.tile, state.config)} à`,
-            `buys out ${tileName(event.tile, state.config)} from`,
-            `mua lại ${tileName(event.tile, state.config)} từ`,
-          )}{" "}
+          {" "}
           {name(event.previousOwner)} · {money(event.amount)}
         </>,
       );
     case "PropertySold":
-      return entry(
+      return seatEntry(
         "sell",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "RentPaid":
-      return entry(
+      return seatEntry(
         "people",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `paie ${money(event.amount)} à`,
-            `pays ${money(event.amount)} to`,
-            `trả ${money(event.amount)} cho`,
-          )}{" "}
-          {name(event.owner)}
-        </>,
+        event.seat,
+        `paie ${money(event.amount)} à`,
+        `pays ${money(event.amount)} to`,
+        `trả ${money(event.amount)} cho`,
+        <> {name(event.owner)}</>,
       );
     case "SalaryPaid":
       return entry(
@@ -1610,7 +1672,11 @@ function Help({
           </span>
         </li>
       </ol>
-      {open && <LuckCardHelp config={config} />}
+      {open && (
+        <Suspense fallback={null}>
+          <LuckCardHelp config={config} />
+        </Suspense>
+      )}
       <section className="help-dice" aria-labelledby="help-dice-heading">
         <h3 id="help-dice-heading">
           {t("Le tirage des dés", "How dice are rolled", "Cách gieo xúc xắc")}
@@ -1795,6 +1861,11 @@ function MatchView({
   const lowGraphics = graphics === "low";
   const [boardZoomAvailable, setBoardZoomAvailable] = useState(false);
   const { serverState, busy, history, reducedMotion } = useDirector();
+  const seatGlbIds = room.lobby
+    ? (Object.fromEntries(
+        room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
+      ) as Partial<Record<Seat, string | null>>)
+    : EMPTY_GLB_IDS;
   const [pauseOpen, setPauseOpen] = useState(game.pause?.kind === "paused");
   const [pauseSettingsTab, setPauseSettingsTab] = useState<SettingsTab>();
   const soloMenuPause = useRef(game.pause?.kind === "paused");
@@ -2117,6 +2188,8 @@ function MatchView({
             <BoardScene
               key={game.config.boardRule}
               state={game}
+              glbIds={seatGlbIds}
+              customGlbSeats={mySeats}
               selected={decisionSelected}
               onSelect={selectOnBoard}
               targets={pickTargets}
@@ -2447,6 +2520,8 @@ function MatchView({
                   <ReactionPicker
                     self={own === player.seat}
                     look={player.character}
+                    glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
                     seat={player.seat}
                     name={player.name}
                     disabled={
@@ -2460,7 +2535,12 @@ function MatchView({
                     }}
                   />
                 ) : (
-                  <PlayerAvatar seat={player.seat} look={player.character} />
+                  <PlayerAvatar
+                    seat={player.seat}
+                    look={player.character}
+                    glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
+                  />
                 )}
                 {player.onIsland && (
                   <>
@@ -2479,11 +2559,13 @@ function MatchView({
                 <div className="player-name-row">
                   <strong title={player.name}>{player.name}</strong>
                   {player.heldCards.length > 0 && (
-                    <HeldCardHand
-                      cards={player.heldCards}
-                      config={game.config}
-                      below={player.seat === 1 || player.seat === 2}
-                    />
+                    <Suspense fallback={null}>
+                      <HeldCardHand
+                        cards={player.heldCards}
+                        config={game.config}
+                        below={player.seat === 1 || player.seat === 2}
+                      />
+                    </Suspense>
                   )}
                   {(mySeats.includes(player.seat) ||
                     player.bankrupt ||
@@ -2566,6 +2648,8 @@ function MatchView({
               onLeave={onLeave}
               onJournal={(button) => showTool("journal", button)}
               leaving={room.leaving}
+              winnerGlbId={seatGlbIds?.[game.result.winner]}
+              winnerAllowCustom={mySeats.includes(game.result.winner)}
             />
           </motion.section>
         ) : (
@@ -2960,6 +3044,8 @@ function App() {
   // Null follows the active pawn; an explicit inspection stays pinned.
   const [selected, setSelected] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
+  const welcomeCharacterLabel = useSeatCharacterLabel(0);
   const [homeSettingsTab, setHomeSettingsTab] = useState<SettingsTab | null>(
     null,
   );
@@ -2983,6 +3069,14 @@ function App() {
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials);
+  const lobbyGlbIds = room.lobby
+    ? (Object.fromEntries(
+        room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
+      ) as Partial<Record<Seat, string | null>>)
+    : EMPTY_GLB_IDS;
+  const lobbyCustomGlbSeats = room.lobby
+    ? deviceSeats(room.lobby, room.you?.seat ?? null)
+    : [];
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3129,8 +3223,10 @@ function App() {
         join ? code : undefined,
         join ? 0 : (config.capacity ?? 4) - 1,
         join && watch,
-        join ? undefined : initialLooks(),
+        join && watch ? undefined : initialLooks(),
+        join && watch ? undefined : initialGlbIds(),
       );
+      clearAllCustomGlbs();
       try {
         localStorage.setItem("polytour-name", cleanName);
       } catch {
@@ -3138,6 +3234,7 @@ function App() {
       }
       director.reset(null);
       setCredentials(entered);
+      setWelcomeCharacterOpen(false);
       window.history.replaceState(
         null,
         "",
@@ -3165,6 +3262,7 @@ function App() {
   async function leave(): Promise<boolean> {
     const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
+    clearAllCustomGlbs();
     // A viewer never held a seat, so a saved seat in this tab stays.
     if (!watching) forgetCredentials();
     setCredentials(null);
@@ -3173,6 +3271,7 @@ function App() {
     setInvitationCode(null);
     setJoinCode("");
     setFormError(null);
+    setWelcomeCharacterOpen(false);
     setConfig((current) => ({ ...current, randomnessMode: "secure" }));
     director.reset(null);
     setSelected(null);
@@ -3324,8 +3423,10 @@ function App() {
           {invitationCode !== null ? (
             <InvitationEntry
               watch={watch}
+              characterOpen={welcomeCharacterOpen}
               name={name}
               onName={setName}
+              onOpenCharacter={() => setWelcomeCharacterOpen(true)}
               onJoin={() => void enter(true)}
               loading={loading}
               error={formError}
@@ -3381,24 +3482,48 @@ function App() {
                 ))}
               </fieldset>
               <div className="welcome-form">
-                <label htmlFor="player-name">
-                  {t("Votre nom de joueur", "Player name", "Tên người chơi")}
-                </label>
-                <input
-                  id="player-name"
-                  value={name}
-                  maxLength={24}
-                  autoComplete="nickname"
-                  placeholder={t(
-                    "Votre pseudo",
-                    "Your nickname",
-                    "Biệt danh của bạn",
-                  )}
-                  onChange={(event) => setName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void enter();
-                  }}
-                />
+                <div className="welcome-player-row">
+                  <div className="welcome-name-col">
+                    <label htmlFor="player-name">
+                      {t(
+                        "Votre nom de joueur",
+                        "Player name",
+                        "Tên người chơi",
+                      )}
+                    </label>
+                    <input
+                      id="player-name"
+                      value={name}
+                      maxLength={24}
+                      autoComplete="nickname"
+                      placeholder={t(
+                        "Votre pseudo",
+                        "Your nickname",
+                        "Biệt danh của bạn",
+                      )}
+                      onChange={(event) => setName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void enter();
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="welcome-character-btn"
+                    aria-haspopup="dialog"
+                    aria-expanded={welcomeCharacterOpen}
+                    disabled={loading}
+                    onClick={() => setWelcomeCharacterOpen(true)}
+                  >
+                    <PlayerAvatar seat={0} />
+                    <span className="welcome-character-meta">
+                      <strong>
+                        {t("Personnage", "Character", "Nhân vật")}
+                      </strong>
+                      <small>{welcomeCharacterLabel}</small>
+                    </span>
+                  </button>
+                </div>
                 <ActionButton
                   type="button"
                   className="button primary welcome-play"
@@ -3564,6 +3689,7 @@ function App() {
               leader={leader}
               disabled={roomOffline}
               pending={room.pending}
+              error={room.error}
               onAddBot={room.addBot}
               onRemoveBot={room.removeBot}
               onBotDifficulty={room.botDifficulty}
@@ -3713,6 +3839,8 @@ function App() {
                   key={previewConfig.boardRule}
                   state={null}
                   config={previewConfig}
+                  glbIds={lobbyGlbIds}
+                  customGlbSeats={lobbyCustomGlbSeats}
                   selected={null}
                   onSelect={setSelected}
                   preview
@@ -3854,6 +3982,22 @@ function App() {
         mode={config.randomnessMode}
         config={game?.config ?? previewConfig}
       />
+      {!credentials && welcomeCharacterOpen && (
+        <SceneBoundary
+          fallback={
+            <WelcomeCharacterErrorFallback
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <WelcomeCharacterDialog
+              open={welcomeCharacterOpen}
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          </Suspense>
+        </SceneBoundary>
+      )}
       {!isGame && homeSettingsTab !== null && (
         <PauseMenu
           game={null}

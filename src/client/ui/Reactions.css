@@ -12,7 +12,7 @@
 .reaction-avatar > span {
   z-index: 4;
   position: absolute;
-  right: -4px;
+  right: 2px;
   bottom: -4px;
   width: 23px;
   height: 23px;

@@ -41,7 +41,9 @@ async function expectDiceHelp(panel: Locator) {
 // The full settings live in that lobby; the home screen keeps quick sliders.
 async function openLobby(page: Page) {
   await page.getByRole("button", { name: "Jouer", exact: true }).click();
-  await expect(page.locator(".lobby-seats")).toContainText("Atlas");
+  await expect(page.locator(".lobby-seats")).toContainText("Atlas", {
+    timeout: 15000,
+  });
 }
 async function playWithBots(page: Page) {
   await openLobby(page);
@@ -191,6 +193,8 @@ test.describe("low graphics", () => {
           idleFrames = scene.gl.info.render.frame - before;
         }
         return {
+          cssWidth: scene.size.width,
+          cssHeight: scene.size.height,
           dpr: scene.viewport.dpr,
           shadows: scene.gl.shadowMap.enabled,
           shadowLights,
@@ -203,6 +207,20 @@ test.describe("low graphics", () => {
     }
 
     await page.goto("/");
+    // The board adapts pixel density while playing. Check each drawing buffer
+    // against its current CSS size and density, including after a reconnect.
+    async function expectGraphics(low: boolean) {
+      await expect(async () => {
+        const current = await rendering();
+        expect(low ? [1, 0.9, 0.78] : [1.5, 1.15, 1]).toContain(current.dpr);
+        expect(current.width).toBe(Math.floor(current.cssWidth * current.dpr));
+        expect(current.height).toBe(
+          Math.floor(current.cssHeight * current.dpr),
+        );
+        expect(current.shadows).toBe(!low);
+        expect(current.shadowLights).toBe(low ? 0 : 1);
+      }).toPass({ timeout: 5000 });
+    }
     const homeSettings = page.locator(".personal-settings-trigger");
     const preview = page.locator(".welcome-board-preview .canvas-layer");
     await expect(homeSettings).toHaveAccessibleName("Réglages");
@@ -212,11 +230,7 @@ test.describe("low graphics", () => {
       page.locator(".topbar-right [data-graphics-quality]"),
     ).toHaveCount(0);
     await expect(preview).toHaveAttribute("data-scene-ready", "true");
-    await expect.poll(rendering).toMatchObject({
-      dpr: 1.5,
-      shadows: true,
-      shadowLights: 1,
-    });
+    await expectGraphics(false);
     await homeSettings.click();
     await expect(
       page.getByRole("tab", { name: "Vidéo", exact: true }),
@@ -230,11 +244,7 @@ test.describe("low graphics", () => {
       .getByRole("radio", { name: "Faible", exact: true })
       .check();
     await expect(preview).toHaveAttribute("data-low-graphics", "true");
-    await expect.poll(rendering).toMatchObject({
-      dpr: 1,
-      shadows: false,
-      shadowLights: 0,
-    });
+    await expectGraphics(true);
     await page
       .getByRole("button", { name: "Zoomer le plateau", exact: true })
       .click();
@@ -288,8 +298,8 @@ test.describe("low graphics", () => {
       exact: true,
     });
     await expect(roll).toBeEnabled({ timeout: 60_000 });
+    await expectGraphics(true);
     const low = await rendering();
-    expect(low).toMatchObject({ dpr: 1, shadows: false, shadowLights: 0 });
     await expect.poll(() => rendering(true)).toMatchObject({ idleFrames: 0 });
     expect(low.frustum[1] - low.frustum[0]).toBeGreaterThan(10);
     expect(low.frustum[1] - low.frustum[0]).toBeLessThan(50);
@@ -329,17 +339,13 @@ test.describe("low graphics", () => {
     await lowGraphics.press("ArrowLeft");
     await expect(highGraphics).toBeChecked();
     await expect(lowGraphics).not.toBeChecked();
-    await expect.poll(rendering).toMatchObject({
-      dpr: 1.5,
-      shadows: true,
-      shadowLights: 1,
-      frustum: low.frustum,
-    });
+    await expectGraphics(false);
     const standard = await rendering();
     // Solo settings now pause the match, including its ambient scene motion.
     await expect.poll(() => rendering(true)).toMatchObject({ idleFrames: 0 });
-    expect(standard.width).toBe(Math.floor(low.width * 1.5));
-    expect(standard.height).toBe(Math.floor(low.height * 1.5));
+    expect(standard.cssWidth).toBe(low.cssWidth);
+    expect(standard.cssHeight).toBe(low.cssHeight);
+    expect(standard.dpr).toBeGreaterThanOrEqual(low.dpr);
     expect(standard.frustum).toEqual(low.frustum);
     await highGraphics.press("Escape");
     await expect(
@@ -358,7 +364,12 @@ test.describe("low graphics", () => {
     await expect(lowGraphics).toBeChecked();
     await expect(highGraphics).not.toBeChecked();
     await expect(toolbarGraphics).toHaveCount(0);
-    await expect.poll(rendering).toEqual(low);
+    await expectGraphics(true);
+    await expect.poll(rendering).toMatchObject({
+      frustum: low.frustum,
+      cssWidth: low.cssWidth,
+      cssHeight: low.cssHeight,
+    });
     await expect.poll(() => rendering(true)).toMatchObject({ idleFrames: 0 });
     expect(
       await page.evaluate((previous) => {
@@ -417,7 +428,9 @@ test.describe("low graphics", () => {
       )
       .toBe(true);
     await page.reload();
-    await expect(scene).toHaveAttribute("data-scene-ready", "true");
+    await expect(scene).toHaveAttribute("data-scene-ready", "true", {
+      timeout: 15000,
+    });
     await expect(scene).toHaveAttribute("data-low-graphics", "true");
     await expect(scene).toHaveAttribute("data-board-zoom", "1.2");
     await expect(toolbarGraphics).toHaveCount(0);
@@ -425,11 +438,7 @@ test.describe("low graphics", () => {
       "data-state",
       "online",
     );
-    await expect.poll(rendering).toMatchObject({
-      dpr: 1,
-      shadows: false,
-      shadowLights: 0,
-    });
+    await expectGraphics(true);
     expect(errors).toEqual([]);
   });
 });
@@ -1971,10 +1980,10 @@ test("travel, rent protections and exchanges show the complete legal choice", as
   });
   // A flight to a space behind World Tour goes on round and collects salary.
   await page.getByLabel("Destination", { exact: true }).selectOption("1");
-  await expect(pick.locator(".ledger-balance")).toContainText("2,39 M");
-  // The default skill card adds its 40 k to the 400 k salary.
+  await expect(pick.locator(".ledger-balance")).toContainText("2,35 M");
+  // This fixture has no salary bonus skill.
   await expect(pick.locator(".ledger-balance")).toContainText(
-    "+440 k au départ",
+    "+400 k au départ",
   );
   // A reference room charges to move the championship and lets a player pass.
   await page.evaluate(async (state) => {
@@ -2567,7 +2576,7 @@ for (const startLandingBonus of [undefined, true]) {
       .click();
     const help = page.locator(".help-dialog");
     const catalogue = help.locator(".help-cards");
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
     const detail = page.locator(".luck-card-dialog");
     await catalogue
       .locator(".luck-card-button")

@@ -15,11 +15,13 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
+// Version 13 adds optional GLB character selection.
 // Version 12 adds read-only spectators, chat and cheers to version 11 rooms.
 // Version 11 extends seats and tiles and adds synchronized character choices.
 // Version 10 adds the public PurchaseUnaffordable notice; version 9 added
 // per-bot lobby choices and frozen player difficulty. Stale clients reload.
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
+export const GlbIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-_]{0,63}$/);
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -62,13 +64,19 @@ export const CreateRoomSchema = z
     name: NameSchema,
     config: RoomConfigSchema.optional(),
     looks: z.array(z.number().int().min(0).max(74843)).length(4).optional(),
+    glbIds: z.array(GlbIdSchema.nullable()).length(4).optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
     bots: z.number().int().min(0).max(7).default(0),
   })
   .strict()
   .refine((data) => data.bots < (data.config?.capacity ?? 4));
 export const JoinRoomSchema = z
-  .object({ name: NameSchema, watch: z.boolean().optional() })
+  .object({
+    name: NameSchema,
+    watch: z.boolean().optional(),
+    look: z.number().int().min(0).max(74843).optional(),
+    glbId: GlbIdSchema.nullable().optional(),
+  })
   .strict();
 
 const seat = z.union([
@@ -210,6 +218,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
             type: z.literal("character"),
             skill: z.number().int().min(0).max(11).optional(),
             color: z.number().int().min(0).max(11).optional(),
+            glbId: GlbIdSchema.nullable().optional(),
             seat,
             value: z.number().int().min(0).max(74843),
           })
@@ -266,6 +275,7 @@ export type LobbyOp =
       type: "character";
       skill?: number;
       color?: number;
+      glbId?: string | null;
       seat: Seat;
       value: number;
     }
@@ -311,6 +321,7 @@ export type LobbySeat = {
   color?: number;
   skill?: number;
   character?: number;
+  glbId?: string | null;
   seat: Seat;
   name: string;
   control: "human" | "bot" | null;

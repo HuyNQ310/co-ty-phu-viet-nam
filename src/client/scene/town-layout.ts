@@ -233,6 +233,21 @@ export function townTrees(): readonly TownTree[] {
   ].filter(
     (candidate) =>
       candidate.height >= 0.16 &&
+      [TOWN_PLOTS, townPlots("legacy")].every((plots) =>
+        plots.every((plot) => {
+          const [x, z] = plot.position;
+          const [width, depth] =
+            plot.side % 2 === 0
+              ? [PLOT_WIDTH, PLOT_DEPTH]
+              : [PLOT_DEPTH, PLOT_WIDTH];
+          return (
+            Math.abs(x - candidate.position[0]) >=
+              width / 2 + TREE_RADIUS + 0.02 ||
+            Math.abs(z - candidate.position[1]) >=
+              depth / 2 + TREE_RADIUS + 0.02
+          );
+        }),
+      ) &&
       [FERRIS_WHEEL, CAROUSEL, POND, HELIPAD].every(
         (feature) =>
           Math.max(

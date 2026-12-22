@@ -14,11 +14,15 @@ export default function PlayerAvatar({
   seat,
   appearance,
   look,
+  glbId,
+  allowCustom,
   previewColor,
 }: {
   previewColor?: string;
   seat: Seat;
   look?: number;
+  glbId?: string | null;
+  allowCustom?: boolean;
   /** Future avatar selections can supply a portrait to this shared renderer. */
   appearance?: AvatarAppearance;
 }) {
@@ -45,7 +49,13 @@ export default function PlayerAvatar({
           onError={() => setFailedPortrait(portrait)}
         />
       ) : (
-        <Portrait previewColor={previewColor} seat={seat} {...character} />
+        <Portrait
+          previewColor={previewColor}
+          seat={seat}
+          glbId={glbId}
+          allowCustom={allowCustom}
+          {...character}
+        />
       )}
     </div>
   );

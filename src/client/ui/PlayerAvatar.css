@@ -149,13 +149,11 @@
 .wardrobe-groups {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  max-height: 235px;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #c5b494 transparent;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
 }
 .wardrobe-group {
   display: flex;
@@ -214,15 +212,21 @@
   cursor: pointer;
 }
 @media (max-width: 560px) {
+  .seat-looks {
+    gap: 6px;
+  }
   .seat-looks button {
     font-size: 11.5px;
-    gap: 3px;
-    padding: 4px 3px;
+    gap: 4px;
+    padding: 5px 4px;
+    min-height: 36px;
     white-space: nowrap;
+    border-radius: 10px;
   }
   .seat-looks span {
-    width: 24px;
-    height: 26px;
+    width: 22px;
+    height: 24px;
+    flex-shrink: 0;
   }
   .style-body {
     grid-template-columns: 1fr;
@@ -230,6 +234,11 @@
   .style-stage-col {
     max-width: 180px;
     margin: 0 auto;
+  }
+  .wardrobe-groups {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
   }
 }
 .stylist button:hover {

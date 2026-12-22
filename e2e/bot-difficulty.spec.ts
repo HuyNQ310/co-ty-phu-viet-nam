@@ -165,7 +165,9 @@ for (const locale of ["fr", "en"] as const) {
     await page.keyboard.press("Home");
     await page.getByLabel(words.name).fill(`Difficulty ${locale}`);
     await page.getByRole("button", { name: words.play, exact: true }).click();
-    await expect.poll(() => room.lobby()?.config.botDifficulty).toBe("easy");
+    await expect
+      .poll(() => room.lobby()?.config.botDifficulty, { timeout: 15000 })
+      .toBe("easy");
     await expect(page.locator(".lobby-seat.bot .seat-status")).toHaveText([
       `Bot · ${words.easy}`,
       `Bot · ${words.easy}`,

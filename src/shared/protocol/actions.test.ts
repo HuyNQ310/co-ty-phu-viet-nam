@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   ActionSchema,
   ClientMessageSchema,
+  CreateRoomSchema,
+  GlbIdSchema,
+  JoinRoomSchema,
   RoomConfigSchema,
 } from "./index.js";
 
@@ -53,5 +56,95 @@ describe("Character looks and skill cards in the lobby", () => {
     expect(lobby({ type: "character", seat: 0, value: 0, skill: 12 })).toBe(
       false,
     );
+  });
+  it("validates GlbIdSchema and character op glbId values", () => {
+    expect(GlbIdSchema.safeParse("yasuo").success).toBe(true);
+    expect(GlbIdSchema.safeParse("a_b-1").success).toBe(true);
+    expect(GlbIdSchema.safeParse("../evil").success).toBe(false);
+    expect(GlbIdSchema.safeParse("-leading-dash").success).toBe(false);
+    expect(GlbIdSchema.safeParse("").success).toBe(false);
+
+    expect(
+      ClientMessageSchema.parse({
+        type: "lobby",
+        id: "char-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: "yasuo" },
+      }),
+    ).toEqual({
+      type: "lobby",
+      id: "char-glb",
+      op: { type: "character", seat: 0, value: 4, glbId: "yasuo" },
+    });
+
+    expect(
+      ClientMessageSchema.parse({
+        type: "lobby",
+        id: "char-clear-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: null },
+      }),
+    ).toEqual({
+      type: "lobby",
+      id: "char-clear-glb",
+      op: { type: "character", seat: 0, value: 4, glbId: null },
+    });
+
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "char-bad-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: "../evil" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts optional glbIds array in CreateRoomSchema and rejects invalid entries", () => {
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["yasuo", null, "ahri_01", null],
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["../evil", null, null, null],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["yasuo"],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts optional look and glbId in JoinRoomSchema and rejects invalid values", () => {
+    expect(JoinRoomSchema.parse({ name: "Guest" })).toEqual({ name: "Guest" });
+    expect(
+      JoinRoomSchema.parse({ name: "Guest", look: 42, glbId: "yasuo" }),
+    ).toEqual({ name: "Guest", look: 42, glbId: "yasuo" });
+    expect(
+      JoinRoomSchema.parse({ name: "Guest", look: 0, glbId: null }),
+    ).toEqual({ name: "Guest", look: 0, glbId: null });
+    expect(JoinRoomSchema.parse({ name: "Guest", look: 74843 })).toEqual({
+      name: "Guest",
+      look: 74843,
+    });
+
+    expect(JoinRoomSchema.safeParse({ name: "Guest", look: -1 }).success).toBe(
+      false,
+    );
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", look: 74844 }).success,
+    ).toBe(false);
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", glbId: "../evil" }).success,
+    ).toBe(false);
+    expect(JoinRoomSchema.safeParse({ name: "Guest", glbId: "" }).success).toBe(
+      false,
+    );
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", extra: true }).success,
+    ).toBe(false);
   });
 });
