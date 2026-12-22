@@ -459,6 +459,7 @@ export function GlbCharacter({
       if (mixerRef.current === mixer) {
         mixerRef.current = null;
       }
+      invalidate();
     };
   }, [active, animated, idleClip, invalidate]);
 
