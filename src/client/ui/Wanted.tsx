@@ -15,7 +15,7 @@ import "./Wanted.css";
 const labels = {
   fund100: "Góp 100K",
   fund200: "Góp 200K",
-  lawyer: "Luật sư −1★",
+  lawyer: "Luật sư -1★",
   disguise: "Cải trang 1 lượt",
   bribe: "Hối lộ qua 1 chốt",
   arrest: "Dùng lệnh bắt",

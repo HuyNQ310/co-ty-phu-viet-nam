@@ -367,8 +367,8 @@ function CityDeed({
           <strong>
             🫨{" "}
             {t(
-              "Séisme −75 % ce tour",
-              "Earthquake −75% this round",
+              "Séisme -75 % ce tour",
+              "Earthquake -75% this round",
               "Động đất · Giảm 75% tiền thuê hết vòng",
             )}
           </strong>
@@ -378,8 +378,8 @@ function CityDeed({
           <strong>
             🧊{" "}
             {t(
-              "Grêle −50 % ce tour",
-              "Hail −50% this round",
+              "Grêle -50 % ce tour",
+              "Hail -50% this round",
               "Mưa đá · Giảm 50% tiền thuê hết vòng",
             )}
           </strong>

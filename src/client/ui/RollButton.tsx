@@ -106,7 +106,15 @@ export default function RollButton({
             e.currentTarget.releasePointerCapture?.(e.pointerId);
           pointerDown.current = false;
           skipNextClick.current = true;
-          releaseThrow();
+          const bounds = e.currentTarget.getBoundingClientRect();
+          if (
+            e.clientX < bounds.left ||
+            e.clientX > bounds.right ||
+            e.clientY < bounds.top ||
+            e.clientY > bounds.bottom
+          )
+            cancel();
+          else releaseThrow();
         }}
         onPointerCancel={cancel}
         onBlur={cancel}

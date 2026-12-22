@@ -636,7 +636,7 @@ export function RoomSettings({
                   <option key={n} value={n}>
                     {k === "partyCooldown"
                       ? n + " s"
-                      : n + "–" + (n + 2) + t(" tours", " rounds", " vòng")}
+                      : n + "-" + (n + 2) + t(" tours", " rounds", " vòng")}
                   </option>
                 ))}
               </select>

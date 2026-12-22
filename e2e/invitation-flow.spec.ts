@@ -85,7 +85,8 @@ for (const locale of ["fr", "en"] as const) {
     await expect(page.locator("#room-code")).toHaveCount(0);
     await expect(page.locator(".welcome-quick-settings")).toHaveCount(0);
     await expect(invitation.getByRole("slider")).toHaveCount(0);
-    await expect(invitation.getByRole("button")).toHaveCount(1);
+    await expect(invitation.getByRole("button")).toHaveCount(2);
+    const character = invitation.locator(".welcome-character-btn");
     await expect(invitation).not.toContainText(/ABCD23|bots|Créer|Create/);
     // Room codes stay in the link and the request, never in invitation text,
     // tooltips, accessibility labels, hidden fields, or data attributes.
@@ -93,7 +94,11 @@ for (const locale of ["fr", "en"] as const) {
       await invitation.evaluate((element) => element.outerHTML),
     ).not.toContain(invitedRoom);
     await page.keyboard.press("Tab");
+    await expect(character).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(join).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(character).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(name).toBeFocused();
     for (const size of [
@@ -183,7 +188,7 @@ test("Enter joins the normalized invitation once, trims the nickname, and never 
   expect(requests).toEqual([
     {
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Invited player" },
+      body: { name: "Invited player", look: 4, glbId: null },
     },
   ]);
   await expect.poll(() => room.connections.length).toBe(1);
@@ -250,7 +255,7 @@ test("failed invitation joins retain the nickname and target and allow retry", a
   expect(requests).toEqual(
     Array.from({ length: responses.length + 1 }, () => ({
       path: `/api/rooms/${invitedRoom}/join`,
-      body: { name: "Retry guest" },
+      body: { name: "Retry guest", look: 4, glbId: null },
     })),
   );
 });
@@ -296,7 +301,11 @@ test("a saved nickname and other-room credentials keep the invitation open until
     expect(new URL(route.request().url()).pathname).toBe(
       `/api/rooms/${invitedRoom}/join`,
     );
-    expect(route.request().postDataJSON()).toEqual({ name: "Saved guest" });
+    expect(route.request().postDataJSON()).toEqual({
+      name: "Saved guest",
+      look: 4,
+      glbId: null,
+    });
     return route.fulfill({ status: 200, json: credentials });
   });
   await page.addInitScript((previous) => {

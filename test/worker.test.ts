@@ -71,6 +71,27 @@ class Inbox {
     }
   }
 }
+// A bot may spend its first decision on a skill, then roll on its next alarm.
+async function nextRoll(
+  inbox: Inbox,
+  stub: ReturnType<typeof env.GAME_ROOM.getByName>,
+) {
+  const batch = await inbox.next("events");
+  if (
+    !batch.events.some((event) => event.type === "SkillUsed") ||
+    batch.events.some((event) => event.type === "DiceRolled")
+  )
+    return batch;
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec(
+      "UPDATE timers SET fire_at=? WHERE kind='bot'",
+      Date.now() - 1,
+    );
+  });
+  // The real alarm may have fired while the skill batch was in transit.
+  await runDurableObjectAlarm(stub);
+  return inbox.next("events");
+}
 function createRoom(body: Record<string, unknown>): Promise<Response> {
   return exports.default.fetch(
     new Request(`${origin}/api/rooms`, {
@@ -80,6 +101,24 @@ function createRoom(body: Record<string, unknown>): Promise<Response> {
     }),
   );
 }
+// Pre-v16 saves predate the Vietnam board and targeted skills.
+function legacyConfig(config: GameState["config"]) {
+  const {
+    skillTargets: _targets,
+    copiedShields: _copied,
+    trollSkills: _skills,
+    trollScaleRule: _scale,
+    trollChance: _troll,
+    huntRules: _hunt,
+    partyRules: _party,
+    disasterRules: _disaster,
+    taiXiuTile: _tai,
+    roundPowerCut: _cut,
+    ...legacy
+  } = config;
+  return legacy;
+}
+
 async function create(
   mode?: "secure" | "drand",
   bots?: number,
@@ -1297,7 +1336,7 @@ describe("Authoritative private rooms", () => {
       ),
     );
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    const moved = await hostInbox.next("events");
+    const moved = await nextRoll(hostInbox, stub);
     expect(
       moved.events.some(
         (event) => event.type === "DiceRolled" && event.seat === guest.seat,
@@ -2383,7 +2422,7 @@ describe("Authoritative private rooms", () => {
       );
     });
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    const rolled = await hostSocket.next("events");
+    const rolled = await nextRoll(hostSocket, stub);
     expect(
       rolled.events.some(
         (event) => event.type === "DiceRolled" && event.seat === seat,
@@ -2803,6 +2842,12 @@ describe("Authoritative private rooms", () => {
           "UPDATE state SET json=? WHERE id=1",
           JSON.stringify({
             ...state,
+            // Force exactly one decision, even if the shuffled seat has a usable skill.
+            players: state.players.map((player) =>
+              player.seat === state.activeSeat
+                ? { ...player, skillReadyRound: state.round + 1 }
+                : player,
+            ),
             pending: { ...state.pending, deadline: Date.now() - 1 },
           }),
         );
@@ -3075,7 +3120,7 @@ describe("Authoritative private rooms", () => {
         festivalDistribution: _distribution,
         startLandingBonus: _bonus,
         ...config
-      } = saved.config;
+      } = legacyConfig(saved.config);
       sql.exec("UPDATE meta SET v='11' WHERE k='rulesVersion'");
       sql.exec(
         "UPDATE state SET json=? WHERE id=1",
@@ -3227,7 +3272,7 @@ describe("Authoritative private rooms", () => {
           auctionRule: _auction,
           marketEvents: _market,
           ...v14
-        } = saved.config;
+        } = legacyConfig(saved.config);
         const { sellBeyondDebt: _extraSales, ...oldConfig } = v14;
         sql.exec("UPDATE meta SET v=? WHERE k='rulesVersion'", String(version));
         sql.exec(
@@ -3393,7 +3438,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("20");
+    expect(rules).toBe("27");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
@@ -3447,7 +3492,7 @@ describe("Authoritative private rooms", () => {
           auctionRule: _auction,
           marketEvents: _market,
           ...v14
-        } = saved.config;
+        } = legacyConfig(saved.config);
         const { sellBeyondDebt: _extraSales, ...v13 } = v14;
         const { startLandingBonus: _bonus, ...v12 } = v13;
         const { festivalDistribution: _distribution, ...v11 } = v12;
@@ -3595,7 +3640,7 @@ describe("Authoritative private rooms", () => {
         chanceRule: _chance,
         startLandingBonus: _bonus,
         ...config
-      } = saved.config;
+      } = legacyConfig(saved.config);
       durableState.storage.sql.exec(
         "UPDATE state SET json=? WHERE id=1",
         JSON.stringify({ ...saved, config }),
@@ -3766,7 +3811,7 @@ describe("Authoritative private rooms", () => {
         chanceRule: _chance,
         startLandingBonus: _bonus,
         ...oldConfig
-      } = saved.config;
+      } = legacyConfig(saved.config);
       durableState.storage.sql.exec(
         "UPDATE meta SET v='3' WHERE k='rulesVersion'",
       );
@@ -3891,7 +3936,7 @@ describe("Authoritative private rooms", () => {
         chanceRule: _chance,
         startLandingBonus: _bonus,
         ...oldConfig
-      } = saved.config;
+      } = legacyConfig(saved.config);
       durableState.storage.sql.exec(
         "UPDATE meta SET v='6' WHERE k='rulesVersion'",
       );
@@ -4074,7 +4119,7 @@ describe("Authoritative private rooms", () => {
         chanceRule: _chance,
         startLandingBonus: _bonus,
         ...oldConfig
-      } = saved.config;
+      } = legacyConfig(saved.config);
       durableState.storage.sql.exec(
         "UPDATE meta SET v='2' WHERE k='rulesVersion'",
       );

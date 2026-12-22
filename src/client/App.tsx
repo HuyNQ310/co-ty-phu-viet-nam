@@ -1064,7 +1064,7 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         <>
           {name(event.seat)} · {side} · {event.dice.join(" + ")} = {a + b + c}{" "}
           {a === b && b === c && t("Triple", "Triple", "Bão")} ·{" "}
-          {event.won ? "+" : "−"}
+          {event.won ? "+" : "-"}
           {money(event.amount)}
         </>,
       );

@@ -69,6 +69,7 @@ async function decisionRoom(
   cash = 2_000_000,
   setup?: (state: PublicState) => PublicState,
   names = ["Camille", "Atlas"],
+  frozen = false,
 ) {
   const now = Date.now();
   const base = toPublic(
@@ -163,6 +164,13 @@ async function decisionRoom(
   await page.goto("/");
   await page.getByLabel(/Votre nom de joueur|Player name/).fill(names[0]);
   await page.getByRole("button", { name: /^(Jouer|Play)$/ }).click();
+  if (frozen)
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(100);
+        return page.locator(".decision-popup[open]").isVisible();
+      })
+      .toBe(true);
   await expect(page.locator(".decision-popup[open]")).toBeVisible();
   return {
     intents,
@@ -742,10 +750,10 @@ for (const locale of ["fr", "en"] as const) {
     for (const icon of await rows.locator("svg").all())
       await expect(icon).toHaveAttribute("aria-hidden", "true");
     for (const [seat, color] of [
-      [0, "rgb(190, 61, 36)"],
-      [1, "rgb(35, 108, 206)"],
-      [2, "rgb(129, 81, 181)"],
-      [3, "rgb(38, 118, 76)"],
+      [0, "rgb(213, 41, 53)"],
+      [1, "rgb(18, 100, 206)"],
+      [2, "rgb(142, 53, 207)"],
+      [3, "rgb(0, 132, 77)"],
     ] as const) {
       const players = rows.locator(`.journal-player[data-seat="${seat}"]`);
       await expect(players.first()).toHaveText(names[seat]);
@@ -835,12 +843,18 @@ for (const size of DESKTOP_SIZES) {
     const clockTime = Date.now();
     await page.clock.install({ time: clockTime - 60 * 60_000 });
     await page.clock.pauseAt(clockTime);
-    const room = await decisionRoom(page, 100_000, (state) => ({
-      ...state,
-      players: state.players.map((player) =>
-        player.seat === 1 ? { ...player, cash: 640_000 } : player,
-      ),
-    }));
+    const room = await decisionRoom(
+      page,
+      100_000,
+      (state) => ({
+        ...state,
+        players: state.players.map((player) =>
+          player.seat === 1 ? { ...player, cash: 640_000 } : player,
+        ),
+      }),
+      undefined,
+      true,
+    );
     await page.keyboard.press("Escape");
     // Let the board draw a few frames behind the notice.
     await page.clock.runFor(1500);
@@ -919,7 +933,7 @@ test("own and opponent cards and taxes keep readable holds and cancel on recover
   const clockTime = Date.now();
   await page.clock.install({ time: clockTime - 60 * 60_000 });
   await page.clock.pauseAt(clockTime);
-  const room = await decisionRoom(page);
+  const room = await decisionRoom(page, undefined, undefined, undefined, true);
   await page.keyboard.press("Escape");
   for (const seat of [0, 1] as const) {
     room.send([{ type: "CardDrawn", seat, card: "Windfall", kept: false }]);

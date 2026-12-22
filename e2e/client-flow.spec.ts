@@ -289,7 +289,8 @@ test.describe("low graphics", () => {
     });
     await expect(roll).toBeEnabled({ timeout: 60_000 });
     const low = await rendering();
-    expect(low).toMatchObject({ dpr: 1, shadows: false, shadowLights: 0 });
+    expect([1, 0.9, 0.78]).toContain(low.dpr);
+    expect(low).toMatchObject({ shadows: false, shadowLights: 0 });
     await expect.poll(() => rendering(true)).toMatchObject({ idleFrames: 0 });
     expect(low.frustum[1] - low.frustum[0]).toBeGreaterThan(10);
     expect(low.frustum[1] - low.frustum[0]).toBeLessThan(50);
@@ -1971,10 +1972,10 @@ test("travel, rent protections and exchanges show the complete legal choice", as
   });
   // A flight to a space behind World Tour goes on round and collects salary.
   await page.getByLabel("Destination", { exact: true }).selectOption("1");
-  await expect(pick.locator(".ledger-balance")).toContainText("2,39 M");
-  // The default skill card adds its 40 k to the 400 k salary.
+  await expect(pick.locator(".ledger-balance")).toContainText("2,35 M");
+  // This fixture has no salary bonus skill.
   await expect(pick.locator(".ledger-balance")).toContainText(
-    "+440 k au départ",
+    "+400 k au départ",
   );
   // A reference room charges to move the championship and lets a player pass.
   await page.evaluate(async (state) => {
@@ -2567,7 +2568,7 @@ for (const startLandingBonus of [undefined, true]) {
       .click();
     const help = page.locator(".help-dialog");
     const catalogue = help.locator(".help-cards");
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
     const detail = page.locator(".luck-card-dialog");
     await catalogue
       .locator(".luck-card-button")

@@ -92,8 +92,8 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
         places +
           " · " +
           t(
-            "Loyers −75 % ce tour",
-            "Rent −75% this round",
+            "Loyers -75 % ce tour",
+            "Rent -75% this round",
             "Giảm 75% tiền thuê hết vòng",
           ),
       ];
@@ -104,8 +104,8 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
         places +
           " · " +
           t(
-            "Loyers −50 % ce tour",
-            "Rent −50% this round",
+            "Loyers -50 % ce tour",
+            "Rent -50% this round",
             "Giảm 50% tiền thuê hết vòng",
           ),
       ];

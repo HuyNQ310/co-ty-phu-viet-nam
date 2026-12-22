@@ -17,6 +17,7 @@ import { isVietnamBoard, translate as t } from "../i18n.js";
 import { money } from "./board-display.js";
 
 import { cardName } from "./card-names.js";
+
 export { CARD_NAMES, cardName } from "./card-names.js";
 /** Extra rules for reference browsing, without exposing the private deck order. */
 export function describeChanceCardDetails(
