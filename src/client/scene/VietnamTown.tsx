@@ -5,6 +5,7 @@ import type { PublicState } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
 import { seasonFor, skyFor } from "../weather.js";
 import { LAWN_TOP } from "./board-layout.js";
+import { DYNAMIC, StaticBatch } from "./StaticBatch.js";
 import { TourismCity } from "./TourismCity.js";
 import {
   CAROUSEL,
@@ -97,7 +98,7 @@ function Flag({ x, z }: { x: number; z: number }) {
         <sphereGeometry args={[0.012, 8, 6]} />
         <meshStandardMaterial color={GOLD} />
       </mesh>
-      <group ref={cloth} position={[0, 0.4, 0]}>
+      <group ref={cloth} userData={DYNAMIC} position={[0, 0.4, 0]}>
         <mesh position={[0.09, 0, 0]}>
           <planeGeometry args={[0.18, 0.12]} />
           <meshStandardMaterial
@@ -130,7 +131,7 @@ function Cyclo({ animated }: { animated: boolean }) {
     car.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
   });
   return (
-    <group ref={body}>
+    <group ref={body} userData={DYNAMIC}>
       <mesh position={[0.03, 0.05, 0]} castShadow>
         <boxGeometry args={[0.1, 0.05, 0.06]} />
         <meshStandardMaterial color="#e2392b" />
@@ -199,6 +200,7 @@ function MotorbikeConvoy({ animated }: { animated: boolean }) {
     <group>
       <instancedMesh
         ref={bikes}
+        userData={DYNAMIC}
         args={[undefined, undefined, 4]}
         frustumCulled={false}
         castShadow
@@ -206,7 +208,7 @@ function MotorbikeConvoy({ animated }: { animated: boolean }) {
         <boxGeometry />
         <meshStandardMaterial roughness={0.5} />
       </instancedMesh>
-      <group ref={cargo}>
+      <group ref={cargo} userData={DYNAMIC}>
         <mesh position={[-0.015, 0.035, 0]} castShadow>
           <boxGeometry args={[0.06, 0.04, 0.065]} />
           <meshStandardMaterial color="#b9864c" />
@@ -234,7 +236,7 @@ function StreetVendor({ animated }: { animated: boolean }) {
     g.rotation.y = -t + Math.PI / 2;
   });
   return (
-    <group ref={vendor}>
+    <group ref={vendor} userData={DYNAMIC}>
       <mesh position={[0, 0.04, 0]} castShadow>
         <cylinderGeometry args={[0.018, 0.022, 0.065, 8]} />
         <meshStandardMaterial color="#2f6f8f" />
@@ -300,7 +302,7 @@ function VillageAnimals({ animated }: { animated: boolean }) {
   return (
     <group>
       {/* Water buffalo */}
-      <group ref={buffalo}>
+      <group ref={buffalo} userData={DYNAMIC}>
         <mesh castShadow>
           <boxGeometry args={[0.075, 0.042, 0.04]} />
           <meshStandardMaterial color="#464b52" />
@@ -313,6 +315,7 @@ function VillageAnimals({ animated }: { animated: boolean }) {
       {/* Ducks in single file */}
       <instancedMesh
         ref={ducks}
+        userData={DYNAMIC}
         args={[undefined, undefined, 4]}
         frustumCulled={false}
       >
@@ -329,7 +332,7 @@ function VillageAnimals({ animated }: { animated: boolean }) {
           <boxGeometry args={[0.02, 0.02, 0.02]} />
           <meshStandardMaterial color="#d89d4e" />
         </mesh>
-        <mesh ref={dogTail} position={[-0.028, 0.01, 0]}>
+        <mesh ref={dogTail} userData={DYNAMIC} position={[-0.028, 0.01, 0]}>
           <boxGeometry args={[0.02, 0.008, 0.008]} />
           <meshStandardMaterial color="#c4863b" />
         </mesh>
@@ -355,7 +358,7 @@ function FloatingMarket({ animated }: { animated: boolean }) {
     g.rotation.set(Math.sin(t * 2) * 0.05, -a + Math.PI / 2, 0);
   });
   return (
-    <group ref={sampan}>
+    <group ref={sampan} userData={DYNAMIC}>
       <mesh castShadow>
         <boxGeometry args={[0.13, 0.022, 0.048]} />
         <meshStandardMaterial color="#7b5334" />
@@ -398,7 +401,7 @@ function FestivalParade({ animated }: { animated: boolean }) {
     g.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
   });
   return (
-    <group ref={parade} visible={false}>
+    <group ref={parade} userData={DYNAMIC} visible={false}>
       <mesh position={[0.04, 0.045, 0]} castShadow>
         <boxGeometry args={[0.07, 0.06, 0.058]} />
         <meshStandardMaterial color="#e03226" />
@@ -445,6 +448,7 @@ function HoiAnLanterns({
   return (
     <instancedMesh
       ref={lanterns}
+      userData={DYNAMIC}
       args={[undefined, undefined, 8]}
       frustumCulled={false}
     >
@@ -513,7 +517,7 @@ function MidAutumnDecor({
   });
   if (!visible) return null;
   return (
-    <group ref={star} position={[hx, LAWN_TOP + 0.42, hz]}>
+    <group ref={star} userData={DYNAMIC} position={[hx, LAWN_TOP + 0.42, hz]}>
       <mesh>
         <octahedronGeometry args={[0.075, 0]} />
         <meshStandardMaterial
@@ -582,7 +586,11 @@ function NightFireflies({
   });
   if (!visible) return null;
   return (
-    <instancedMesh ref={flies} args={[undefined, undefined, 18]}>
+    <instancedMesh
+      ref={flies}
+      userData={DYNAMIC}
+      args={[undefined, undefined, 18]}
+    >
       <sphereGeometry args={[0.014, 6, 5]} />
       <meshBasicMaterial color="#e8ff7a" toneMapped={false} />
     </instancedMesh>
@@ -607,8 +615,11 @@ export function VietnamTown({
   const showFlood = sky === "rain" || sky === "storm" || eventKind === "flood";
   const showMidAutumn = season === "autumn";
 
+  // Every prop that changes the static scenery below is in this key.
+  const scenery = `${night}|${showHoiAn}|${showTet}|${showFlood}|${showMidAutumn}`;
+
   return (
-    <group>
+    <StaticBatch rebuildKey={scenery}>
       <TourismCity animated={animated} night={night} />
       <Cyclo animated={animated} />
       <MotorbikeConvoy animated={animated} />
@@ -630,6 +641,6 @@ export function VietnamTown({
           z={fountain.position[1]}
         />
       ))}
-    </group>
+    </StaticBatch>
   );
 }

@@ -80,9 +80,9 @@ function ChooseLook({
       t("Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"),
       cd(4, true),
       t(
-        "Prend 30k (15k-120k selon la table) à un adversaire au hasard.",
-        "Take 30k (15k-120k as the table grows) from a random opponent.",
-        "Lấy 30k của một đối thủ ngẫu nhiên (không phải trả lại).",
+        "Prend 30k (15k-120k selon la table) à l'adversaire de votre choix.",
+        "Take 30k (15k-120k as the table grows) from an opponent you pick.",
+        "Lấy 30k của một đối thủ do bạn chọn (không phải trả lại).",
       ),
       t(
         "Base 30k, ajustée de 15k à 120k selon le patrimoine moyen de la table.",
@@ -150,9 +150,9 @@ function ChooseLook({
       t("Course égarée", "Lost Grab Ride", "Grab đi lạc"),
       cd(5),
       t(
-        "Le joueur suivant perd 2 cases au prochain lancer (min 1 case).",
-        "The player after you loses 2 steps on their next roll (min 1 step).",
-        "Người đi sau bạn bị bớt 2 bước ở lượt tới (luôn đi ít nhất 1 bước).",
+        "Le joueur choisi perd 2 cases au prochain lancer (min 1 case).",
+        "The player you pick loses 2 steps on their next roll (min 1 step).",
+        "Người bạn chọn bị bớt 2 bước ở lượt tới (luôn đi ít nhất 1 bước).",
       ),
       t(
         "Réduit son prochain total de dés de 2 pas.",
@@ -164,13 +164,13 @@ function ChooseLook({
       t("Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"),
       cd(7),
       t(
-        "Échangez votre position avec celle d'un adversaire.",
-        "Swap your board position with an opponent.",
-        "Đổi chỗ đứng của bạn với một đối thủ ngẫu nhiên.",
+        "Échangez votre position avec celle de l'adversaire de votre choix.",
+        "Swap your board position with an opponent you pick.",
+        "Đổi chỗ đứng của bạn với một đối thủ do bạn chọn.",
       ),
       t(
         "Permute immédiatement les cases des deux joueurs.",
-        "Immediately swaps tiles between you and a random opponent.",
+        "Immediately swaps tiles between you and that opponent.",
         "Hoán đổi ngay vị trí hiện tại trên bàn cờ giữa hai người.",
       ),
     ],
@@ -192,9 +192,9 @@ function ChooseLook({
       t("Contrefaçon", "Fake Goods", "Hàng giả"),
       cd(6, true),
       t(
-        "Le prochain achat ou construction du joueur suivant coûte +25% (max 80k).",
-        "Next buy or build by the player after you costs +25% (max 80k).",
-        "Lần mua đất hoặc xây nhà kế tiếp của người đi sau đắt thêm 25%.",
+        "Le prochain achat ou construction du joueur choisi coûte +25% (max 80k).",
+        "Next buy or build by the player you pick costs +25% (max 80k).",
+        "Lần mua đất hoặc xây nhà kế tiếp của người bạn chọn đắt thêm 25%.",
       ),
       t(
         "Surcharge de 25% plafonnée entre 40k et 320k selon la table.",
@@ -206,14 +206,14 @@ function ChooseLook({
       t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
       cd(10),
       t(
-        "Le joueur après vous perd un tour.",
-        "The player after you loses one turn.",
-        "Người đi sau bạn mất một lượt.",
+        "Le joueur choisi perd un tour.",
+        "The player you pick loses one turn.",
+        "Người bạn chọn mất một lượt.",
       ),
       t(
-        "Saute son prochain tour de lancer de dés.",
-        "Skips their next dice roll turn completely.",
-        "Bỏ qua hoàn toàn lượt gieo xúc xắc kế tiếp của người đi sau bạn.",
+        "Saute son prochain lancer, puis ne peut plus être visé pendant 4 tours.",
+        "Skips their next dice roll, then cannot be picked again for 4 rounds.",
+        "Bỏ qua hoàn toàn lượt gieo kế tiếp, sau đó 4 vòng không ai gọi về được nữa.",
       ),
     ],
     [

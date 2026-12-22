@@ -16,6 +16,14 @@ import {
 import Icon from "./Icon.js";
 import "./LuckCardHelp.css";
 
+function searchKey(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replaceAll("đ", "d")
+    .trim();
+}
 /** A reference catalogue: browsing cards never draws or plays one. */
 export default function LuckCardHelp({ config }: { config: GameConfig }) {
   const { t } = useLocale();
@@ -39,6 +47,14 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
     };
   }, [selected]);
 
+  const [query, setQuery] = useState("");
+  const needle = searchKey(query);
+  const cards = [...new Set(chanceDeck(config))];
+  const matches = needle
+    ? cards.filter((entry) =>
+        searchKey(describeChanceCard(entry, config).title).includes(needle),
+      )
+    : cards;
   const card = selected && describeChanceCard(selected.card, config);
   return (
     <>
@@ -53,8 +69,37 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
             "Rút một trong các thẻ này khi dừng ở ô Cơ hội.",
           )}
         </p>
+        <div className="luck-search">
+          <input
+            type="search"
+            aria-label={t(
+              "Rechercher une carte",
+              "Search cards",
+              "Tìm thẻ theo tên",
+            )}
+            placeholder={t(
+              "Rechercher une carte…",
+              "Search cards…",
+              "Tìm thẻ theo tên…",
+            )}
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+          <span role="status">
+            {matches.length}/{cards.length}
+          </span>
+        </div>
+        {!matches.length && (
+          <p>
+            {t(
+              "Aucune carte trouvée.",
+              "No matching cards.",
+              "Không tìm thấy thẻ phù hợp.",
+            )}
+          </p>
+        )}
         <ul className="luck-card-list">
-          {[...new Set(chanceDeck(config))].map((entry) => {
+          {matches.map((entry) => {
             const presentation = describeChanceCard(entry, config);
             return (
               <li key={entry}>

@@ -62,6 +62,7 @@ export const TROLL_CARDS = {
   fakeGoodsCap: 80000,
   fakeGoodsRest: 6,
   momRest: 10,
+  momSafeRounds: 4,
   vibeRest: 6,
   poorRentPercent: 30,
   poorRest: 9,

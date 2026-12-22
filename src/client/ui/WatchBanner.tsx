@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
 import type { ChatLine, LobbyState } from "../../shared/protocol/index.js";
 import { translate as t } from "../i18n.js";
+import { useRecent } from "./useRecent.js";
 import "./WatchBanner.css";
 
 /** Shown to a read-only viewer in place of any seat or waiting notice. */
@@ -108,7 +108,7 @@ export function WatchGate({
   );
 }
 
-const FEED_MS = 9000;
+const FEED_MS = 4000;
 /** Recent spectator lines over the board, so players see them mid-game. */
 export function AudienceChat({
   lines,
@@ -117,17 +117,11 @@ export function AudienceChat({
   lines: (ChatLine & { received: number })[];
   hidden: boolean;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  const newest = lines.at(-1)?.received ?? 0;
-  useEffect(() => {
-    if (hidden || now - newest >= FEED_MS) return;
-    const timer = setTimeout(() => setNow(Date.now()), 1000);
-    return () => clearTimeout(timer);
-  }, [hidden, now, newest]);
+  const recent = useRecent(
+    lines.filter((line) => line.spectator),
+    FEED_MS,
+  ).slice(-3);
   if (hidden) return null;
-  const recent = lines
-    .filter((line) => line.spectator && now - line.received < FEED_MS)
-    .slice(-3);
   if (!recent.length) return null;
   return (
     <div className="audience-chat" aria-hidden="true">

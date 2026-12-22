@@ -38,6 +38,22 @@ const pause = z
     }),
   ])
   .nullable();
+const face = integer.min(1).max(6);
+const taiRoll = z.object({
+  dice: z.tuple([face, face, face]),
+  side: z.enum(["tai", "xiu"]),
+  amount: integer.positive(),
+  won: z.boolean(),
+});
+const taiDecision = z.object({
+  kind: z.literal("tai-xiu"),
+  seat,
+  tile,
+  deadline: z.number(),
+  round: integer.min(1).max(3),
+  bets: z.array(integer.positive()).min(1).max(2),
+  lastRoll: taiRoll.optional(),
+});
 const pending = z
   .object({
     kind: z.enum([
@@ -57,6 +73,7 @@ const pending = z
     deadline: z.number(),
   })
   .passthrough()
+  .or(taiDecision)
   .nullable();
 const publicState = z.object({
   gameId: z.string(),
@@ -99,6 +116,11 @@ const publicState = z.object({
       skipNextTurn: z.boolean().optional(),
       freeNextRent: z.boolean().optional(),
       chosenRoll: z.boolean().optional(),
+      skillCopied: integer.optional(),
+      rollPenaltyBy: seat.optional(),
+      buySurchargeBy: seat.optional(),
+      skipNextTurnBy: seat.optional(),
+      skipSafeUntil: integer.optional(),
     }),
   ),
   properties: z.array(
@@ -151,9 +173,11 @@ const state = z.custom<PublicState>(
 const eventTypes = new Set([
   "GameCreated",
   "DiceRolled",
+  "TaiXiuRolled",
   "PlayerMoved",
   "SalaryPaid",
   "TurnPhaseChanged",
+  "WantedChanged",
   "WorldEventChanged",
   "TurnAdvanced",
   "SentToIsland",
@@ -209,6 +233,17 @@ const event = z.custom<GameEvent>((value) => {
       .safeParse(value).success;
   if ("seat" in value && !seat.safeParse(value.seat).success) return false;
   if ("tile" in value && !tile.safeParse(value.tile).success) return false;
+  if (value.type === "TaiXiuRolled")
+    return taiRoll.extend({ seat, tile }).safeParse(value).success;
+  if (
+    value.type === "DecisionOpened" &&
+    "pending" in value &&
+    value.pending &&
+    typeof value.pending === "object" &&
+    "kind" in value.pending &&
+    value.pending.kind === "tai-xiu"
+  )
+    return taiDecision.safeParse(value.pending).success;
   if (value.type === "DiceRolled")
     return (
       (!("power" in value) ||
@@ -239,6 +274,7 @@ const lobby = z.object({
   boardRule: z.enum(["country", "legacy", "six", "eight"]).default("country"),
   economyRule: z.enum(["reference", "prototype"]).default("reference"),
   sellBackPercent: z.union([z.literal(50), z.literal(100)]).default(100),
+  trollChance: z.boolean().optional(),
   marketEvents: z.boolean().optional(),
   sellBeyondDebt: z.boolean().optional(),
   hotelPurchaseRule: z
@@ -324,6 +360,7 @@ const envelope = z.discriminatedUnion("type", [
     seat,
     target: seat,
     kind: ReactionSchema,
+    reflected: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("chat"),

@@ -1,7 +1,9 @@
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { LAWN_TOP } from "./board-layout.js";
+import { batchCity } from "./city-batches.js";
+import { DYNAMIC } from "./StaticBatch.js";
 import { avenuePoint, lawnPoint } from "./town-layout.js";
 
 const BALLOON_COLORS = ["#ff7eb6", "#66e3ff", "#ffd15c", "#8be89e"];
@@ -20,13 +22,17 @@ const FLOWER_BUSH_COLORS = [
  * inside the Vietnam board with cohesive zone plazas, instanced flower borders,
  * glowing street lamps, 9 landmarks, and subtle environmental animations.
  */
-export function TourismCity({
+export const TourismCity = memo(function TourismCity({
   animated,
   night,
 }: {
   animated: boolean;
   night: boolean;
 }) {
+  const root = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    if (root.current) return batchCity(root.current);
+  });
   const wheelRef = useRef<THREE.Group>(null);
   const trainRef = useRef<THREE.Group>(null);
   const carouselRef = useRef<THREE.Group>(null);
@@ -333,10 +339,11 @@ export function TourismCity({
   });
 
   return (
-    <group>
+    <group ref={root}>
       {/* INSTANCED PASTEL FLOWER BORDERS, GLOWING STREET LAMPS & SAKURA PETALS */}
       <instancedMesh
         ref={flowerBushesRef}
+        userData={DYNAMIC}
         args={[undefined, undefined, flowerSpots.length]}
         castShadow
       >
@@ -345,6 +352,7 @@ export function TourismCity({
       </instancedMesh>
       <instancedMesh
         ref={lampPostsRef}
+        userData={DYNAMIC}
         args={[undefined, undefined, lampSpots.length]}
         castShadow
       >
@@ -353,6 +361,7 @@ export function TourismCity({
       </instancedMesh>
       <instancedMesh
         ref={lampBulbsRef}
+        userData={DYNAMIC}
         args={[undefined, undefined, lampSpots.length]}
       >
         <sphereGeometry args={[0.014, 8, 6]} />
@@ -360,6 +369,7 @@ export function TourismCity({
       </instancedMesh>
       <instancedMesh
         ref={sakuraPetalsRef}
+        userData={DYNAMIC}
         args={[undefined, undefined, petalSpots.length]}
       >
         <boxGeometry args={[0.022, 0.004, 0.014]} />
@@ -431,7 +441,7 @@ export function TourismCity({
               </mesh>
             </group>
           ))}
-          <group ref={wheelRef} position={[0, 0.34, 0]}>
+          <group name="moving" ref={wheelRef} position={[0, 0.34, 0]}>
             <mesh>
               <torusGeometry args={[0.185, 0.014, 8, 28]} />
               <meshStandardMaterial color="#ffd15c" roughness={0.45} />
@@ -477,7 +487,7 @@ export function TourismCity({
         </group>
 
         {/* Floating Balloons Cluster */}
-        <group ref={balloonsRef} position={[0.16, 0.23, 0.05]}>
+        <group name="moving" ref={balloonsRef} position={[0.16, 0.23, 0.05]}>
           {BALLOON_COLORS.map((c, i) => (
             <group
               key={c}
@@ -523,7 +533,7 @@ export function TourismCity({
           <torusGeometry args={[0.145, 0.013, 6, 24]} />
           <meshStandardMaterial color="#ff85a1" roughness={0.45} />
         </mesh>
-        <group ref={trainRef} position={[0.145, 0.078, 0]}>
+        <group name="moving" ref={trainRef} position={[0.145, 0.078, 0]}>
           <mesh castShadow>
             <boxGeometry args={[0.062, 0.036, 0.036]} />
             <meshStandardMaterial color="#44d4ff" roughness={0.4} />
@@ -554,6 +564,7 @@ export function TourismCity({
           <meshStandardMaterial color="#fff8e8" />
         </mesh>
         <mesh
+          name="moving"
           ref={fountainRingRef}
           position={[0, 0.042, 0]}
           rotation={[Math.PI / 2, 0, 0]}
@@ -561,7 +572,7 @@ export function TourismCity({
           <torusGeometry args={[0.05, 0.005, 6, 16]} />
           <meshBasicMaterial color="#9ef7ff" />
         </mesh>
-        <mesh ref={fountainRef} position={[0, 0.092, 0]}>
+        <mesh name="moving" ref={fountainRef} position={[0, 0.092, 0]}>
           <coneGeometry args={[0.034, 0.085, 8]} />
           <meshStandardMaterial
             color="#66e3ff"
@@ -578,7 +589,7 @@ export function TourismCity({
           <cylinderGeometry args={[0.16, 0.17, 0.024, 16]} />
           <meshStandardMaterial color="#ffe0ec" />
         </mesh>
-        <group ref={carouselRef}>
+        <group name="moving" ref={carouselRef}>
           <mesh position={[0, 0.085, 0]} castShadow>
             <cylinderGeometry args={[0.024, 0.026, 0.13, 8]} />
             <meshStandardMaterial color="#ffd15c" />
@@ -665,6 +676,7 @@ export function TourismCity({
                 ref={
                   idx === 0 ? bobaLedRef : idx === 2 ? foodNeonRef : undefined
                 }
+                userData={DYNAMIC}
                 color={idx % 2 === 0 ? "#ff7eb6" : "#66e3ff"}
                 toneMapped={false}
               />
@@ -773,7 +785,7 @@ export function TourismCity({
           <dodecahedronGeometry args={[0.06, 0]} />
           <meshStandardMaterial color="#9aa5b1" roughness={0.9} />
         </mesh>
-        <mesh ref={waterfallRef} position={[0, 0.08, -0.08]}>
+        <mesh name="moving" ref={waterfallRef} position={[0, 0.08, -0.08]}>
           <boxGeometry args={[0.078, 0.12, 0.022]} />
           <meshBasicMaterial color="#8cf2ff" />
         </mesh>
@@ -810,7 +822,7 @@ export function TourismCity({
             <meshStandardMaterial color="#4ca64f" />
           </mesh>
         ))}
-        <group ref={koiRef} position={[0, 0.029, 0.03]}>
+        <group name="moving" ref={koiRef} position={[0, 0.029, 0.03]}>
           <mesh position={[0.09, 0, 0]}>
             <boxGeometry args={[0.034, 0.01, 0.016]} />
             <meshStandardMaterial color="#ff7733" />
@@ -828,7 +840,7 @@ export function TourismCity({
           <cylinderGeometry args={[0.24, 0.25, 0.014, 20]} />
           <meshStandardMaterial color="#c3f0ca" roughness={0.88} />
         </mesh>
-        <group ref={swayTreesRef}>
+        <group name="moving" ref={swayTreesRef}>
           {[
             [-0.1, -0.055, "#ff9ec4", "#ffb8d4", 1.25],
             [0.1, -0.045, "#ffb3d1", "#ffd1e3", 1.15],
@@ -882,7 +894,7 @@ export function TourismCity({
           <torusGeometry args={[0.11, 0.008, 6, 20]} />
           <meshStandardMaterial color="#ffffff" />
         </mesh>
-        <group ref={aquariumFishRef} position={[0, 0.068, 0]}>
+        <group name="moving" ref={aquariumFishRef} position={[0, 0.068, 0]}>
           <mesh position={[0.045, 0, 0]}>
             <boxGeometry args={[0.036, 0.018, 0.016]} />
             <meshStandardMaterial color="#1d4ed8" />
@@ -939,6 +951,7 @@ export function TourismCity({
           <boxGeometry args={[0.118, 0.098, 0.018]} />
           <meshBasicMaterial
             ref={ledLeftRef}
+            userData={DYNAMIC}
             color="#44f5ff"
             toneMapped={false}
           />
@@ -947,6 +960,7 @@ export function TourismCity({
           <boxGeometry args={[0.118, 0.098, 0.018]} />
           <meshBasicMaterial
             ref={ledRightRef}
+            userData={DYNAMIC}
             color="#ff439b"
             toneMapped={false}
           />
@@ -985,7 +999,7 @@ export function TourismCity({
       </group>
 
       <group position={[festB[0], LAWN_TOP, festB[1]]}>
-        <group ref={festBalloonsRef} position={[0, 0.2, 0]}>
+        <group name="moving" ref={festBalloonsRef} position={[0, 0.2, 0]}>
           {[-0.09, 0, 0.09].map((lx, i) => (
             <mesh key={lx} position={[lx, (i % 2) * 0.032, (i % 2) * 0.04]}>
               <sphereGeometry args={[0.028, 8, 6]} />
@@ -1116,7 +1130,7 @@ export function TourismCity({
 
       {/* Swaying Palm Trees */}
       <group position={[resortB[0], LAWN_TOP, resortB[1]]} scale={1.2}>
-        <group ref={resortPalmsRef}>
+        <group name="moving" ref={resortPalmsRef}>
           {[-0.085, 0.085].map((px) => (
             <group key={px} position={[px, 0, px * 0.4]}>
               <mesh position={[0, 0.095, 0]} castShadow>
@@ -1160,11 +1174,11 @@ export function TourismCity({
           <boxGeometry args={[0.026, 0.12, 0.012]} />
           <meshBasicMaterial color="#ff7043" toneMapped={false} />
         </mesh>
-        <mesh ref={lavaRef} position={[0, 0.155, 0]}>
+        <mesh name="moving" ref={lavaRef} position={[0, 0.155, 0]}>
           <cylinderGeometry args={[0.036, 0.044, 0.02, 10]} />
           <meshBasicMaterial color="#ff5722" toneMapped={false} />
         </mesh>
-        <mesh ref={smokeRef} position={[0, 0.2, 0]}>
+        <mesh name="moving" ref={smokeRef} position={[0, 0.2, 0]}>
           <sphereGeometry args={[0.026, 8, 6]} />
           <meshStandardMaterial color="#f1f5f9" transparent opacity={0.72} />
         </mesh>
@@ -1245,6 +1259,7 @@ export function TourismCity({
           <sphereGeometry args={[0.024, 8, 8]} />
           <meshBasicMaterial
             ref={towerBeaconRef}
+            userData={DYNAMIC}
             color="#ff5c93"
             toneMapped={false}
           />
@@ -1274,7 +1289,7 @@ export function TourismCity({
             <meshStandardMaterial color="#334155" />
           </mesh>
         ))}
-        <group ref={cableCarARef} position={[0, 0.165, -0.022]}>
+        <group name="moving" ref={cableCarARef} position={[0, 0.165, -0.022]}>
           <mesh position={[0, 0.028, 0]}>
             <cylinderGeometry args={[0.003, 0.003, 0.025, 4]} />
             <meshStandardMaterial color="#334155" />
@@ -1288,7 +1303,7 @@ export function TourismCity({
             <meshBasicMaterial color="#bae6fd" />
           </mesh>
         </group>
-        <group ref={cableCarBRef} position={[0, 0.165, 0.022]}>
+        <group name="moving" ref={cableCarBRef} position={[0, 0.165, 0.022]}>
           <mesh position={[0, 0.028, 0]}>
             <cylinderGeometry args={[0.003, 0.003, 0.025, 4]} />
             <meshStandardMaterial color="#334155" />
@@ -1305,16 +1320,24 @@ export function TourismCity({
       </group>
 
       {/* Dual-Layer Dynamic Festival Fireworks */}
-      <instancedMesh ref={fireworksRef} args={[undefined, undefined, 32]}>
+      <instancedMesh
+        ref={fireworksRef}
+        userData={DYNAMIC}
+        args={[undefined, undefined, 32]}
+      >
         <octahedronGeometry args={[0.024, 0]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
 
       {/* Flying Birds */}
-      <instancedMesh ref={birdsRef} args={[undefined, undefined, 6]}>
+      <instancedMesh
+        ref={birdsRef}
+        userData={DYNAMIC}
+        args={[undefined, undefined, 6]}
+      >
         <boxGeometry args={[0.052, 0.008, 0.022]} />
         <meshStandardMaterial color="#ffffff" roughness={0.6} />
       </instancedMesh>
     </group>
   );
-}
+});

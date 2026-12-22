@@ -188,7 +188,7 @@ const VI_CARD_NAMES: Record<ChanceCard, string> = {
   "Village Wedding": "Đám cưới đầu làng",
   "Fake Robin Hood": "Robin Hood rởm",
   "Found Wallet": "Lượm được ví",
-  "Crush Replied": "Crush rep tin nhắn",
+  "Crush Replied": "Được crush nhắn tin",
   "Wedding Crasher": "Ăn ké tiệc cưới",
   "Scrap Sale": "Bán ve chai",
   "Fortune Teller": "Thầy bói phán đúng",
@@ -1546,7 +1546,7 @@ export function describeChanceCard(
         text: t(
           "Votre crush a répondu : vous gagnez un lancer supplémentaire.",
           "Your crush replied: you get an extra dice roll.",
-          "Crush rep tin nhắn: bạn được gieo thêm một lần.",
+          "Crush vừa nhắn tin cho bạn! Bạn được gieo xúc xắc thêm một lần.",
         ),
       };
     case "Wedding Crasher":

@@ -46,6 +46,20 @@ const config = {
   sellBackPercent: rules === "reference" ? (100 as const) : (50 as const),
   roundLimit,
 };
+// --skills aimed|auto deals a different skill card to every seat, with the
+// current target choice or the automatic one of earlier rooms.
+const skillsIndex = process.argv.indexOf("--skills");
+const skills = skillsIndex < 0 ? null : process.argv[skillsIndex + 1];
+if (skills !== null && skills !== "aimed" && skills !== "auto")
+  throw new RangeError("--skills must be aimed or auto");
+const CARDS = 12;
+const skillOf = (seed: number, seat: number) =>
+  (seed + seat * (1 + (Math.floor(seed / CARDS) % (CARDS - 1)))) % CARDS;
+const matchConfig = {
+  ...config,
+  ...(skills ? { trollSkills: true, trollScaleRule: "50-400" as const } : {}),
+  ...(skills === "aimed" ? { skillTargets: true, copiedShields: true } : {}),
+};
 const levelsIndex = process.argv.indexOf("--levels");
 const difficultyIndex = process.argv.indexOf("--difficulty");
 const levels =
@@ -65,7 +79,7 @@ if (
 const results = Array.from({ length: games }, (_, index) =>
   simulateGame(
     seedStart + index,
-    config,
+    matchConfig,
     (state) => {
       const seat = state.pending?.seat;
       if (seat === undefined) throw new Error("Missing decision");
@@ -75,7 +89,12 @@ const results = Array.from({ length: games }, (_, index) =>
         levels[(seat + seedStart + index) % players] as BotDifficulty,
       );
     },
-    simSeats(players),
+    skills
+      ? simSeats(players).map((seat, i) => ({
+          ...seat,
+          skill: skillOf(seedStart + index, i),
+        }))
+      : simSeats(players),
   ),
 );
 const rounds = results.map((result) => result.rounds).sort((a, b) => a - b);
@@ -90,7 +109,12 @@ const difficultyWins: Record<BotDifficulty, number> = {
 const difficultySeats: Record<string, number> = {};
 for (const level of levels)
   difficultySeats[level] = (difficultySeats[level] ?? 0) + 1;
+const skillGames = Array<number>(CARDS).fill(0);
+const skillWins = Array<number>(CARDS).fill(0);
 for (const result of results) {
+  for (let seat = 0; seat < players; seat++)
+    skillGames[skillOf(result.seed, seat)]++;
+  skillWins[skillOf(result.seed, result.winner)]++;
   count[result.kind] = (count[result.kind] ?? 0) + 1;
   seatWins[result.winner]++;
   turnPositionWins[result.turnPosition]++;
@@ -113,6 +137,15 @@ const report = {
   wins: count,
   seatWins,
   turnPositionWins,
+  ...(skills
+    ? {
+        skills,
+        skillWinPercent: skillWins.map(
+          (wins, skill) =>
+            Math.round((wins * 1000) / Math.max(1, skillGames[skill])) / 10,
+        ),
+      }
+    : {}),
   landmarkBuilds: results.reduce(
     (sum, result) => sum + result.landmarkBuilds,
     0,

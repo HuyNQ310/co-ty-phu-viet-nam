@@ -31,8 +31,8 @@ it("trims plain text and rejects blank, multiline, overlong or spoofed messages"
   };
   expect(parseServerMessage(JSON.stringify(echo))).toEqual(echo);
 });
-it("allows the eight targeted reactions without client-selectable senders", () => {
-  expect(ReactionSchema.options).toHaveLength(8);
+it("allows the sixteen player reactions without client-selectable senders", () => {
+  expect(ReactionSchema.options).toHaveLength(16);
   for (const kind of ReactionSchema.options) {
     const action = { type: "reaction", kind, target: 2 };
     expect(ClientMessageSchema.parse(action)).toEqual(action);

@@ -8,6 +8,7 @@ import {
   DEFAULT_BOARD_ORIENTATION,
   frameBoard,
   initializeBoardCamera,
+  openingView,
   rotateBoardOrientation,
 } from "./board-framing.js";
 import {
@@ -359,4 +360,48 @@ describe("player board framing", () => {
       }
     });
   }
+});
+
+it.each([
+  [390, 564],
+  [320, 220],
+  [545, 261],
+  [415, 254],
+  [360, 296],
+])("fits the phone opening angle at %ix%i", (w, h) => {
+  const camera = initializeBoardCamera(new THREE.OrthographicCamera());
+  const opening = boardViewRotation(openingView(w, h));
+  const { bounds, limits, unitsPerPixel, insets } = frameBoard(
+    camera,
+    w,
+    h,
+    false,
+    1,
+    undefined,
+    1,
+    opening,
+    opening,
+  );
+  expect(limits.x).toBeCloseTo(0);
+  expect(limits.y).toBeCloseTo(0);
+  expect(
+    Math.max(
+      (bounds.max.x - bounds.min.x) / unitsPerPixel / (w - 2 * insets.side),
+      (bounds.max.y - bounds.min.y) /
+        unitsPerPixel /
+        (h - insets.top - insets.bottom),
+    ),
+  ).toBeCloseTo(1);
+  const rotated = frameBoard(
+    camera,
+    w,
+    h,
+    false,
+    1,
+    undefined,
+    1,
+    boardViewRotation({ yaw: 1, pitch: 0.1 }),
+    opening,
+  );
+  expect(rotated.unitsPerPixel).toBeCloseTo(unitsPerPixel);
 });

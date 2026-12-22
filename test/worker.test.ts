@@ -264,6 +264,10 @@ afterEach(() => {
 describe("Authoritative private rooms", () => {
   it("delivers seated chat and targeted reactions without spending the next dice sequence", async () => {
     const { inboxes, state, seq } = await startFour();
+    expect(state.config.huntRules).toBe(true);
+    expect(state.config.disasterRules).toBe(true);
+    expect(state.config.copiedShields).toBe(true);
+    expect(state.config.skillTargets).toBe(true);
     inboxes[1].send({ type: "chat", text: "  Chúc cả phòng may mắn!  " });
     const lines = await Promise.all(inboxes.map((i) => i.next("chat")));
     for (const [index, line] of lines.entries())
@@ -283,6 +287,23 @@ describe("Authoritative private rooms", () => {
         target: 2,
         kind: "brick",
       });
+    inboxes[2].send({ type: "reaction", target: 2, kind: "shield" });
+    for (const i of inboxes)
+      expect(await i.next("reaction")).toMatchObject({
+        seat: 2,
+        kind: "shield",
+      });
+    inboxes[0].send({ type: "reaction", target: 2, kind: "frog" });
+    for (const i of inboxes)
+      expect(await i.next("reaction")).toMatchObject({
+        seat: 0,
+        target: 2,
+        kind: "frog",
+        reflected: true,
+      });
+    inboxes[3].send({ type: "reaction", target: 2, kind: "slipper" });
+    for (const i of inboxes)
+      expect(await i.next("reaction")).not.toHaveProperty("reflected");
     inboxes[state.activeSeat].send({
       type: "intent",
       id: "with-strength",
@@ -299,6 +320,63 @@ describe("Authoritative private rooms", () => {
       });
       expect(batch.proofs?.[0].proof.mode).toBe("secure");
     }
+  });
+  it("lets a player choose whom a skill card hits and keeps it after a reconnect", async () => {
+    const host = await create();
+    const credentials = [
+      host,
+      await join(host.roomCode, "Bo"),
+      await join(host.roomCode, "Cam"),
+    ];
+    const inboxes = await Promise.all(credentials.map((c) => connect(c)));
+    await Promise.all(inboxes.map((inbox) => inbox.next("welcome")));
+    for (const seat of [0, 1, 2])
+      expect(
+        await roomOp(inboxes[seat], `card${seat}`, {
+          type: "character",
+          seat,
+          value: seat,
+          skill: 9,
+        }),
+      ).toBe("ack");
+    expect(
+      await roomOp(inboxes[0], "start", { type: "start", fillBots: false }),
+    ).toBe("ack");
+    const opening = await inboxes[0].next("events");
+    const created = opening.events.find((e) => e.type === "GameCreated");
+    if (created?.type !== "GameCreated") throw new Error("No start");
+    const actor = created.state.activeSeat;
+    const target = [0, 1, 2].filter((seat) => seat !== actor)[1] as Seat;
+    const use = (id: string, action: Action) =>
+      inboxes[actor].send({
+        type: "intent",
+        id,
+        atSeq: opening.toSeq,
+        action,
+      });
+    use("no-target", { type: "UseSkill" });
+    expect(await inboxes[actor].next("reject")).toMatchObject({
+      id: "no-target",
+    });
+    use("self", { type: "UseSkill", target: actor });
+    expect(await inboxes[actor].next("reject")).toMatchObject({ id: "self" });
+    use("aimed", { type: "UseSkill", target });
+    const batch = await inboxes[0].next("events");
+    expect(batch.events).toContainEqual(
+      expect.objectContaining({
+        type: "PlayerDebuffed",
+        seat: target,
+        by: actor,
+        skipNextTurn: true,
+      }),
+    );
+    await evictDurableObject(env.GAME_ROOM.getByName(host.roomCode));
+    const again = await connect(host);
+    const { snapshot } = await again.next("welcome");
+    expect(snapshot?.players[target]).toMatchObject({
+      skipNextTurn: true,
+      skipNextTurnBy: actor,
+    });
   });
   it("limits social messages independently of gameplay commands", async () => {
     const { inboxes } = await startFour();

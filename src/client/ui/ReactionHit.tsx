@@ -1,4 +1,5 @@
 import type { Reaction } from "../../shared/protocol/index.js";
+import { partyIcon } from "../party.js";
 
 const rays =
   "M50 4 58 28 78 12 73 32 98 29 79 47 99 62 74 63 81 88 60 75 50 98 40 75 18 88 25 65 2 67 20 47 1 32 28 34 20 12 42 28Z";
@@ -94,7 +95,24 @@ export function ReactionHit({ kind }: { kind: Reaction }) {
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      {kind === "bomb" ? (
+      {partyIcon[kind] ? (
+        <g>
+          {kind === "stink" &&
+            [25, 50, 75].map((x) => (
+              <circle
+                key={x}
+                cx={x}
+                cy={x === 50 ? 32 : 54}
+                r="26"
+                fill="#84cc16"
+                opacity=".72"
+              />
+            ))}
+          <text x="50" y="76" fontSize="72" textAnchor="middle">
+            {partyIcon[kind]}
+          </text>
+        </g>
+      ) : kind === "bomb" ? (
         <>
           <g className="bomb-cloud">
             {[

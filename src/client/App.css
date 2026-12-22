@@ -638,6 +638,125 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* The card key and, for a card that aims, the opponents it can hit. */
+.skill-choice {
+  position: relative;
+}
+
+.skill-picker {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(392px, 94vw);
+  max-height: 90dvh;
+  padding: 14px;
+  border: 2px solid #fff;
+  border-radius: 22px;
+  background: #fffaf0;
+  color: #173b45;
+  font: 600 15px / 1.35 system-ui;
+  text-align: left;
+  box-shadow:
+    0 6px 0 #b87b14,
+    0 16px 46px #102c4077;
+}
+.skill-picker::backdrop {
+  background: #071c35a8;
+}
+.skill-picker header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.skill-picker .skill-art,
+.skill-moment-banner .skill-art {
+  flex: none;
+}
+.skill-picker header strong {
+  font-size: 20px;
+}
+.skill-picker header p {
+  font-size: 14px;
+  margin: 3px 0 0;
+  font-weight: 500;
+}
+.skill-picker header button {
+  margin-left: auto;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  color: #173b45;
+  background: #e2edeb;
+  font-size: 24px;
+  cursor: pointer;
+}
+.skill-picker h3 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+}
+.skill-options {
+  display: grid;
+  gap: 7px;
+}
+.skill-picker .skill-target .player-avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  background: #fff;
+  border-radius: 10px;
+  border: 2px solid var(--player-color);
+}
+.skill-picker .skill-target {
+  min-height: 52px;
+  font-size: 15px;
+  width: 100%;
+  text-align: left;
+}
+.skill-picker .skill-target:focus-visible {
+  outline: 3px solid #176c85;
+  outline-offset: 1px;
+}
+.skill-picker .skill-target small {
+  font-size: 13px;
+  white-space: normal;
+  text-align: right;
+  max-width: 52%;
+}
+.skill-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 5px 10px;
+  border: 2px solid color-mix(in srgb, var(--player-color) 45%, #fffaf0);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--player-color) 10%, #fffaf0);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.skill-target:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--player-color) 24%, #fffaf0);
+}
+.skill-target:focus-visible {
+  outline: 3px solid #287aa7;
+  outline-offset: 1px;
+}
+.skill-target strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-target small {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+}
 /* A physical blue key: a glossy cap on a dark base that sinks when pressed. */
 .game-shell .decision-panel .roll-button {
   --push: 7px;
@@ -3244,6 +3363,8 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
 }
 .flat-board[data-route] button,
 .game-shell .flat-board[data-route] button {
+  grid-column: var(--route-column);
+  grid-row: var(--route-row);
   position: relative;
   min-height: 0;
   min-width: 0;
@@ -3774,52 +3895,8 @@ dialog .world-notice {
   }
 }
 
-.mobile-rotate-gate {
+.mobile-landscape {
   display: none;
-}
-
-@media (max-width: 900px) and (orientation: portrait) {
-  .mobile-rotate-gate {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: rgba(14, 31, 47, 0.78);
-    backdrop-filter: blur(8px);
-  }
-  .mobile-rotate-card {
-    width: min(360px, 100%);
-    padding: 22px 20px;
-    border-radius: 20px;
-    background: var(--cream);
-    color: var(--ink);
-    text-align: center;
-    box-shadow: 0 20px 50px rgba(8, 22, 34, 0.35);
-    display: grid;
-    gap: 10px;
-  }
-  .mobile-rotate-icon {
-    font-size: 36px;
-    line-height: 1;
-  }
-  .mobile-rotate-card h2 {
-    margin: 0;
-    font-size: 20px;
-  }
-  .mobile-rotate-card p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--muted);
-  }
-  .mobile-rotate-actions {
-    display: grid;
-    gap: 8px;
-    margin-top: 6px;
-  }
 }
 
 @media (hover: none) and (pointer: coarse) and (orientation: landscape),
@@ -3990,6 +4067,10 @@ dialog .world-notice {
   justify-content: flex-end;
 }
 .player-status-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10px;
@@ -4200,29 +4281,40 @@ dialog .world-notice {
 }
 .skill-moment-banner {
   position: fixed;
-  top: max(74px, calc(env(safe-area-inset-top) + 64px));
+  top: max(var(--skill-top, 104px), calc(env(safe-area-inset-top) + 12px));
+  box-sizing: border-box;
   left: 0;
   right: 0;
   margin-inline: auto;
   width: fit-content;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 999px;
+  gap: 12px;
+  padding: 10px 18px;
+  border-radius: 18px;
   background: rgba(255, 250, 240, 0.96);
   border: 2px solid #f4b740;
   box-shadow:
     0 4px 0 #b87b14,
     0 12px 28px rgba(15, 44, 58, 0.25);
   color: #173b45;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
-  white-space: nowrap;
-  max-width: calc(100vw - 28px);
+  max-width: min(520px, calc(100vw - 28px));
+}
+.skill-moment-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.skill-moment-result {
+  font-size: 14px;
+  font-weight: 650;
 }
 .skill-moment-icon {
-  font-size: 18px;
+  font-size: 26px;
   line-height: 1;
 }
 .regional-greeting {
