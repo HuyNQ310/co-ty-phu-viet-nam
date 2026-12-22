@@ -5310,4 +5310,282 @@ describe("GLB character selection", () => {
       glbId: "yasuo",
     });
   });
+
+  it("persists look and glbId in locked waiting rooms and applies them when admitted", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    expect(
+      await roomOp(hostSocket, "lock", { type: "lock", locked: true }),
+    ).toBe("ack");
+
+    const joinRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Bo", look: 77, glbId: "yasuo" }),
+      }),
+    );
+    expect(joinRes.status).toBe(200);
+    const bo = await joinRes.json<RoomCredentials>();
+    expect(bo.seat).toBeNull();
+
+    const storedMember = await runInDurableObject(
+      env.GAME_ROOM.getByName(host.roomCode),
+      (_instance, durableState) =>
+        durableState.storage.sql
+          .exec<{ look: number | null; glb_id: string | null }>(
+            "SELECT look,glb_id FROM members",
+          )
+          .toArray()[0],
+    );
+    expect(storedMember).toEqual({ look: 77, glb_id: "yasuo" });
+
+    const boSocket = await connect(bo);
+    const waiting = await boSocket.next("welcome");
+    expect(waiting.you.seat).toBeNull();
+    if (!waiting.you.member) throw new Error("Waiting member id expected");
+
+    expect(
+      await roomOp(hostSocket, "admit-bo", {
+        type: "admit",
+        member: waiting.you.member,
+      }),
+    ).toBe("ack");
+
+    const seatedWelcome = await boSocket.next("welcome");
+    expect(seatedWelcome.you).toEqual({ seat: 1, member: null });
+    expect(seatedWelcome.lobby.seats[0]).toMatchObject({
+      name: "Alex",
+      character: 4,
+      glbId: "gojo",
+    });
+    expect(seatedWelcome.lobby.seats[1]).toMatchObject({
+      name: "Bo",
+      control: "human",
+      character: 77,
+      glbId: "yasuo",
+    });
+
+    const lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats[1]).toMatchObject({
+      name: "Bo",
+      control: "human",
+      character: 77,
+      glbId: "yasuo",
+    });
+  });
+
+  it("applies waiting-room look and glbId on replace-bot and clears stale bot glbId", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      bots: 2,
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", "yasuo", "ahri-chibi", null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    expect(
+      await roomOp(hostSocket, "start", { type: "start", fillBots: true }),
+    ).toBe("ack");
+    await eventsWith(hostSocket, "GameCreated");
+
+    const camRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Cam", look: 88, glbId: "ahri-chibi" }),
+      }),
+    );
+    expect(camRes.status).toBe(200);
+    const cam = await camRes.json<RoomCredentials>();
+    expect(cam.seat).toBeNull();
+
+    const deeRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Dee", look: 99 }),
+      }),
+    );
+    expect(deeRes.status).toBe(200);
+    const dee = await deeRes.json<RoomCredentials>();
+    expect(dee.seat).toBeNull();
+
+    const camSocket = await connect(cam);
+    const camWaiting = await camSocket.next("welcome");
+    if (!camWaiting.you.member) throw new Error("Cam member id expected");
+
+    const deeSocket = await connect(dee);
+    const deeWaiting = await deeSocket.next("welcome");
+    if (!deeWaiting.you.member) throw new Error("Dee member id expected");
+
+    expect(
+      await roomOp(hostSocket, "replace-plain", {
+        type: "replace-bot",
+        member: deeWaiting.you.member,
+        seat: 2,
+      }),
+    ).toBe("ack");
+    expect((await deeSocket.next("welcome")).you).toEqual({
+      seat: 2,
+      member: null,
+    });
+
+    expect(
+      await roomOp(hostSocket, "replace-glb", {
+        type: "replace-bot",
+        member: camWaiting.you.member,
+        seat: 3,
+      }),
+    ).toBe("ack");
+    expect((await camSocket.next("welcome")).you).toEqual({
+      seat: 3,
+      member: null,
+    });
+
+    const lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats[0]).toMatchObject({
+      name: "Alex",
+      character: 4,
+      glbId: "gojo",
+    });
+    expect(lobby.seats[1]).toMatchObject({
+      control: "bot",
+      character: 1,
+      glbId: "yasuo",
+    });
+    expect(lobby.seats[2]).toMatchObject({
+      name: "Dee",
+      control: "human",
+      character: 99,
+    });
+    expect(lobby.seats[2].glbId).toBeUndefined();
+    expect(lobby.seats[3]).toMatchObject({
+      name: "Cam",
+      control: "human",
+      character: 88,
+      glbId: "ahri-chibi",
+    });
+  });
+
+  it("clears glbIds above index 3 without sparse holes and omits glbId for empty seats", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      config: { capacity: 6 },
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", "yasuo", null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    const initialWelcome = await hostSocket.next("welcome");
+    expect(initialWelcome.lobby.seats[0].glbId).toBe("gojo");
+    expect(initialWelcome.lobby.seats[1].control).toBeNull();
+    expect(initialWelcome.lobby.seats[1].glbId).toBeUndefined();
+
+    for (const seat of [1, 2, 3, 4] as const) {
+      expect(
+        await roomOp(hostSocket, `add-bot-${seat}`, { type: "add-bot", seat }),
+      ).toBe("ack");
+    }
+    expect(
+      await roomOp(hostSocket, "add-local-5", {
+        type: "add-local",
+        seat: 5,
+        name: "Sam",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "remove-local-5", {
+        type: "remove-local",
+        seat: 5,
+      }),
+    ).toBe("ack");
+
+    const readStoredGlbIds = () =>
+      runInDurableObject(
+        env.GAME_ROOM.getByName(host.roomCode),
+        (_instance, durableState) => {
+          const row = durableState.storage.sql
+            .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
+            .toArray()[0];
+          return row ? (JSON.parse(row.v) as unknown[]) : null;
+        },
+      );
+
+    let storedGlbIds = await readStoredGlbIds();
+    expect(storedGlbIds).toHaveLength(8);
+    expect(
+      storedGlbIds?.every(
+        (entry) => entry === null || typeof entry === "string",
+      ),
+    ).toBe(true);
+    expect(storedGlbIds?.[4]).toBeNull();
+    expect(storedGlbIds?.[5]).toBeNull();
+
+    expect(
+      await roomOp(hostSocket, "char-4", {
+        type: "character",
+        seat: 4,
+        value: 5,
+        glbId: "yasuo",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "remove-bot-4", {
+        type: "remove-bot",
+        seat: 4,
+      }),
+    ).toBe("ack");
+
+    storedGlbIds = await readStoredGlbIds();
+    expect(storedGlbIds).toHaveLength(8);
+    expect(
+      storedGlbIds?.every(
+        (entry) => entry === null || typeof entry === "string",
+      ),
+    ).toBe(true);
+    expect(storedGlbIds?.[4]).toBeNull();
+
+    const patRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Pat", look: 20, glbId: "ahri-chibi" }),
+      }),
+    );
+    expect(patRes.status).toBe(200);
+    const pat = await patRes.json<RoomCredentials>();
+    expect(pat.seat).toBe(4);
+    const patSocket = await connect(pat);
+    await patSocket.next("welcome");
+    const patClosed = waitForClose(patSocket);
+    expect((await leave(pat)).status).toBe(200);
+    await patClosed;
+
+    storedGlbIds = await readStoredGlbIds();
+    expect(storedGlbIds).toHaveLength(8);
+    expect(
+      storedGlbIds?.every(
+        (entry) => entry === null || typeof entry === "string",
+      ),
+    ).toBe(true);
+    expect(storedGlbIds?.[4]).toBeNull();
+
+    const lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats[4].control).toBeNull();
+    expect(lobby.seats[4].glbId).toBeUndefined();
+    expect(lobby.seats[5].control).toBeNull();
+    expect(lobby.seats[5].glbId).toBeUndefined();
+  });
 });

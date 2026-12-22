@@ -60,7 +60,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import type { PrisonMoment } from "./scene/BoardScene.js";
-import { initialGlbIds } from "./scene/glb-registry.js";
+import { clearAllCustomGlbs, initialGlbIds } from "./scene/glb-registry.js";
 import { updateSettings, useSettings } from "./settings/store.js";
 import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
@@ -616,6 +616,7 @@ function MatchResults({
   onJournal,
   leaving,
   winnerGlbId,
+  winnerAllowCustom,
 }: {
   players: readonly PlayerState[];
   result: NonNullable<PublicState["result"]>;
@@ -628,6 +629,7 @@ function MatchResults({
   onJournal: (button: HTMLButtonElement) => void;
   leaving: boolean;
   winnerGlbId?: string | null;
+  winnerAllowCustom?: boolean;
 }) {
   const winner = players.find((player) => player.seat === result.winner);
   const winnerWealth =
@@ -645,6 +647,7 @@ function MatchResults({
           seat={result.winner}
           look={winner?.character}
           glbId={winnerGlbId}
+          allowCustom={winnerAllowCustom}
         />
         <span className="winner-trophy" aria-hidden="true">
           <Icon name="trophy" size={31} />
@@ -2127,6 +2130,7 @@ function MatchView({
               key={game.config.boardRule}
               state={game}
               glbIds={seatGlbIds}
+              customGlbSeats={mySeats}
               selected={decisionSelected}
               onSelect={selectOnBoard}
               targets={pickTargets}
@@ -2440,13 +2444,19 @@ function MatchView({
                 game.status === "active" ? (
                   <ReactionPicker
                     look={player.character}
+                    glbId={seatGlbIds?.[player.seat]}
                     seat={player.seat}
                     name={player.name}
                     disabled={room.chatLimited || room.connection !== "online"}
                     send={room.reactTo}
                   />
                 ) : (
-                  <PlayerAvatar seat={player.seat} look={player.character} />
+                  <PlayerAvatar
+                    seat={player.seat}
+                    look={player.character}
+                    glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
+                  />
                 )}
                 {player.onIsland && (
                   <>
@@ -2604,6 +2614,7 @@ function MatchView({
               onJournal={(button) => showTool("journal", button)}
               leaving={room.leaving}
               winnerGlbId={seatGlbIds?.[game.result.winner]}
+              winnerAllowCustom={mySeats.includes(game.result.winner)}
             />
           </motion.section>
         ) : (
@@ -3028,6 +3039,9 @@ function App() {
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
       ) as Partial<Record<Seat, string | null>>)
     : undefined;
+  const lobbyCustomGlbSeats = room.lobby
+    ? deviceSeats(room.lobby, room.you?.seat ?? null)
+    : undefined;
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3177,6 +3191,7 @@ function App() {
         join && watch ? undefined : initialLooks(),
         join && watch ? undefined : initialGlbIds(),
       );
+      clearAllCustomGlbs();
       try {
         localStorage.setItem("polytour-name", cleanName);
       } catch {
@@ -3212,6 +3227,7 @@ function App() {
   async function leave(): Promise<boolean> {
     const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
+    clearAllCustomGlbs();
     // A viewer never held a seat, so a saved seat in this tab stays.
     if (!watching) forgetCredentials();
     setCredentials(null);
@@ -3816,6 +3832,7 @@ function App() {
                   state={null}
                   config={previewConfig}
                   glbIds={lobbyGlbIds}
+                  customGlbSeats={lobbyCustomGlbSeats}
                   selected={null}
                   onSelect={setSelected}
                   preview
@@ -3946,12 +3963,14 @@ function App() {
         config={game?.config ?? previewConfig}
       />
       {!credentials && welcomeCharacterOpen && (
-        <Suspense fallback={null}>
-          <WelcomeCharacterDialog
-            open={welcomeCharacterOpen}
-            onClose={() => setWelcomeCharacterOpen(false)}
-          />
-        </Suspense>
+        <SceneBoundary fallback={null}>
+          <Suspense fallback={null}>
+            <WelcomeCharacterDialog
+              open={welcomeCharacterOpen}
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          </Suspense>
+        </SceneBoundary>
       )}
       {!isGame && homeSettingsTab !== null && (
         <PauseMenu

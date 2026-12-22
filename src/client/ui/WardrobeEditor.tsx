@@ -1,5 +1,6 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
+import type { LobbyState } from "../../shared/protocol/index.js";
 import { useLocale } from "../i18n.js";
 import {
   clearCustomGlb,
@@ -11,17 +12,482 @@ import {
   useSeatGlbId,
   validateCustomGlbFile,
 } from "../scene/glb-registry.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import {
   Portrait,
+  PreviewErrorBoundary,
   proceduralCharacterNames,
   setFacePhoto,
   useCharacter,
   useFacePhoto,
 } from "./Characters.js";
 import "./PlayerAvatar.css";
+import { SkillCardArt } from "./SkillCardArt.js";
 
 const ModelStage = lazy(() => import("../scene/ModelStage.js"));
+
+function revokeStagedUrl(url: string | null) {
+  if (!url) return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch {}
+}
+
+export function ChooseLookDialog({
+  seats,
+  seat,
+  value,
+  disabled,
+  isDeviceSeat,
+  save,
+  onClose,
+}: {
+  seats: LobbyState["seats"];
+  seat: Seat;
+  value: number;
+  disabled: boolean;
+  isDeviceSeat?: boolean;
+  save: (
+    seat: Seat,
+    value: number,
+    color: number,
+    skill: number,
+    glbId?: string | null,
+  ) => void;
+  onClose: () => void;
+}) {
+  const { t } = useLocale();
+  const ref = useRef<HTMLDialogElement>(null);
+  const closedRef = useRef(false);
+  const [draft, setDraft] = useState(value);
+  const draftLook = useCharacter(seat, draft);
+  const currentSeat = seats.find((s) => s.seat === seat);
+  const current = currentSeat?.color ?? seat;
+  const [color, setColor] = useState<number>(current);
+  const currentGlb = currentSeat?.glbId ?? null;
+  const [glbId, setGlbId] = useState<string | null>(currentGlb);
+  const [stagedCustom, setStagedCustom] = useState<{
+    file: File;
+    url: string;
+    name: string;
+    size: number;
+  } | null>(null);
+  const [clearStoredCustom, setClearStoredCustom] = useState(false);
+  const stagedUrlRef = useRef<string | null>(null);
+  function resetStaged() {
+    revokeStagedUrl(stagedUrlRef.current);
+    stagedUrlRef.current = null;
+    setStagedCustom(null);
+    setClearStoredCustom(false);
+  }
+  function handleClose() {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    resetStaged();
+    onClose();
+  }
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!el.open) el.showModal();
+    return () => {
+      revokeStagedUrl(stagedUrlRef.current);
+      stagedUrlRef.current = null;
+      if (el.open) el.close();
+    };
+  }, []);
+  function stageCustomFile(file: File) {
+    revokeStagedUrl(stagedUrlRef.current);
+    const url = URL.createObjectURL(file);
+    stagedUrlRef.current = url;
+    setStagedCustom({ file, url, name: file.name, size: file.size });
+    setClearStoredCustom(false);
+    setGlbId(null);
+  }
+  function clearCustomChoice() {
+    revokeStagedUrl(stagedUrlRef.current);
+    stagedUrlRef.current = null;
+    setStagedCustom(null);
+    setClearStoredCustom(true);
+  }
+  const owner = (i: number) =>
+    seats.find(
+      (s) => s.control && s.seat !== seat && (s.color ?? s.seat) === i,
+    );
+  const labels = [
+    t("Rouge", "Red", "Đỏ"),
+    t("Bleu", "Blue", "Xanh dương"),
+    t("Violet", "Purple", "Tím"),
+    t("Vert", "Green", "Xanh lá"),
+    t("Orange", "Orange", "Cam"),
+    t("Rose", "Pink", "Hồng"),
+    t("Sarcelle", "Teal", "Xanh cổ vịt"),
+    t("Taupe", "Taupe", "Nâu xám"),
+    t("Or", "Gold", "Vàng"),
+    t("Indigo", "Indigo", "Chàm"),
+    t("Olive", "Olive", "Xanh ô liu"),
+    t("Brique", "Brick", "Đỏ gạch"),
+  ];
+  const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
+  const [skill, setSkill] = useState(selected);
+  const [cards, setCards] = useState(false);
+  const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
+  const cd = (n: number, scaled = false) =>
+    scaled
+      ? t(
+          `Repos ${n} tours · selon richesse`,
+          `${n}-round CD · scales with table`,
+          `Hồi ${n} vòng · tăng theo độ giàu bàn`,
+        )
+      : t(`Repos ${n} tours`, `${n}-round CD`, `Hồi ${n} vòng`);
+  const skills: readonly [string, string, string, string][] = [
+    [
+      t("Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"),
+      cd(4, true),
+      t(
+        "Prend 30k (15k-120k selon la table) à un adversaire au hasard.",
+        "Take 30k (15k-120k as the table grows) from a random opponent.",
+        "Lấy 30k của một đối thủ ngẫu nhiên (không phải trả lại).",
+      ),
+      t(
+        "Base 30k, ajustée de 15k à 120k selon le patrimoine moyen de la table.",
+        "Starts at 30k base and automatically adjusts between 15k and 120k.",
+        "Mức lấy tự điều chỉnh từ 15k đến 120k theo độ giàu của cả bàn.",
+      ),
+    ],
+    [
+      t("Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"),
+      cd(6, true),
+      t(
+        "Chaque adversaire doit vous offrir 20k.",
+        "Each opponent must gift you 20k.",
+        "Mỗi đối thủ phải mừng bạn 20k.",
+      ),
+      t(
+        "Base 20k par joueur, ajustée entre 10k et 80k selon la richesse de la table.",
+        "Each opponent gifts 10k-80k depending on how rich the table is.",
+        "Mỗi người mừng từ 10k đến 80k tùy độ giàu trung bình của bàn.",
+      ),
+    ],
+    [
+      t("Faux jackpot", "Fake Jackpot", "Trúng số (giả)"),
+      cd(5, true),
+      t(
+        "Pile ou face 50/50 : recevez 80k ou perdez 40k.",
+        "50/50 chance: gain 80k or lose 40k.",
+        "May rủi 50/50: bạn nhận 80k hoặc mất 40k.",
+      ),
+      t(
+        "Gain entre 40k et 320k ou perte entre 20k et 160k selon la table.",
+        "Win 40k-320k or lose 20k-160k automatically scaled to the match.",
+        "Nhận 40k-320k hoặc mất 20k-160k tùy độ giàu hiện tại của bàn.",
+      ),
+    ],
+    [
+      t("Colis COD piégé", "COD Prank", "Shipper bom hàng"),
+      cd(5, true),
+      t(
+        "L'adversaire avec le plus de cash verse 40k à la banque.",
+        "The opponent with the most cash pays 40k to the bank.",
+        "Đối thủ nhiều tiền mặt nhất phải nộp 40k cho ngân hàng.",
+      ),
+      t(
+        "Cible toujours le plus riche en cash (20k-160k selon la table).",
+        "Always hits the richest cash opponent for 20k-160k.",
+        "Luôn trừ đối thủ nhiều tiền mặt nhất từ 20k đến 160k.",
+      ),
+    ],
+    [
+      t("Offrande aux esprits", "Ghost Offering", "Cúng cô hồn"),
+      cd(5, true),
+      t(
+        "Partagez 30k aux adversaires. Prochain loyer réduit de moitié (max 60k).",
+        "Share 30k with opponents. Next rent is halved (max 60k off).",
+        "Bạn chia 30k cho các đối thủ. Lần trả thuê kế tiếp được giảm một nửa.",
+      ),
+      t(
+        "Partage 15k-120k et réduit le prochain loyer de 50% (plafond 30k-240k).",
+        "Share 15k-120k total; your next rent is 50% off (up to 30k-240k off).",
+        "Chia 15k-120k cho mọi người; lần thuê sau giảm 50%, tối đa 30k-240k.",
+      ),
+    ],
+    [
+      t("Course égarée", "Lost Grab Ride", "Grab đi lạc"),
+      cd(5),
+      t(
+        "Le joueur suivant perd 2 cases au prochain lancer (min 1 case).",
+        "The player after you loses 2 steps on their next roll (min 1 step).",
+        "Người đi sau bạn bị bớt 2 bước ở lượt tới (luôn đi ít nhất 1 bước).",
+      ),
+      t(
+        "Réduit son prochain total de dés de 2 pas.",
+        "Subtracts 2 from their next dice movement total.",
+        "Trừ 2 bước vào tổng điểm xúc xắc lượt kế tiếp của họ.",
+      ),
+    ],
+    [
+      t("Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"),
+      cd(7),
+      t(
+        "Échangez votre position avec celle d'un adversaire.",
+        "Swap your board position with an opponent.",
+        "Đổi chỗ đứng của bạn với một đối thủ ngẫu nhiên.",
+      ),
+      t(
+        "Permute immédiatement les cases des deux joueurs.",
+        "Immediately swaps tiles between you and a random opponent.",
+        "Hoán đổi ngay vị trí hiện tại trên bàn cờ giữa hai người.",
+      ),
+    ],
+    [
+      t("Karaoké du quartier", "Neighborhood Karaoke", "Karaoke xóm"),
+      cd(6),
+      t(
+        "La ville la plus haute d'un adversaire ne perçoit aucun loyer pendant 1 tour.",
+        "An opponent's highest-level city collects no rent for 1 round.",
+        "Thành phố cấp cao nhất của đối thủ không thu được tiền thuê trong 1 vòng.",
+      ),
+      t(
+        "Aucun loyer n'est payé sur cette ville jusqu'au tour suivant.",
+        "Anyone landing on that city pays 0 rent for 1 round.",
+        "Tạm khóa thu tiền thuê tại thành phố đó đến hết vòng kế tiếp.",
+      ),
+    ],
+    [
+      t("Contrefaçon", "Fake Goods", "Hàng giả"),
+      cd(6, true),
+      t(
+        "Le prochain achat ou construction du joueur suivant coûte +25% (max 80k).",
+        "Next buy or build by the player after you costs +25% (max 80k).",
+        "Lần mua đất hoặc xây nhà kế tiếp của người đi sau đắt thêm 25%.",
+      ),
+      t(
+        "Surcharge de 25% plafonnée entre 40k et 320k selon la table.",
+        "Adds +25% surcharge, capped between 40k and 320k as the match progresses.",
+        "Phụ thu thêm 25% chi phí, tối đa từ 40k đến 320k tùy độ giàu bàn.",
+      ),
+    ],
+    [
+      t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
+      cd(10),
+      t(
+        "Le joueur après vous perd un tour.",
+        "The player after you loses one turn.",
+        "Người đi sau bạn mất một lượt.",
+      ),
+      t(
+        "Saute son prochain tour de lancer de dés.",
+        "Skips their next dice roll turn completely.",
+        "Bỏ qua hoàn toàn lượt gieo xúc xắc kế tiếp của người đi sau bạn.",
+      ),
+    ],
+    [
+      t("Vol de talent", "Copy Vibe", "Xin vía"),
+      cd(6),
+      t(
+        "Utilisez immédiatement la carte d'un adversaire au hasard.",
+        "Immediately use the card of a random opponent.",
+        "Dùng ngay thẻ kỹ năng của một đối thủ ngẫu nhiên.",
+      ),
+      t(
+        "Copie et déclenche la carte selon la richesse actuelle de la table.",
+        "Copies and triggers their card using current table amounts.",
+        "Sao chép và kích hoạt ngay thẻ đó với mức tiền hiện tại của bàn.",
+      ),
+    ],
+    [
+      t("Faux pauvre", "Play Poor", "Giả nghèo"),
+      cd(9),
+      t(
+        "Lors du prochain loyer à payer, vous ne payez que 30%.",
+        "On your next rent payment, you only pay 30%.",
+        "Lần trả tiền thuê kế tiếp, bạn chỉ trả 30%.",
+      ),
+      t(
+        "Montant arrondi à l'entier supérieur, sans plafond fixe.",
+        "Rounded up to the nearest integer, with no fixed cap.",
+        "Làm tròn lên số nguyên, áp dụng cho mọi mức tiền thuê.",
+      ),
+    ],
+  ];
+  return (
+    <dialog
+      className="look-dialog"
+      ref={ref}
+      onClose={handleClose}
+      aria-label={t("Personnage", "Character", "Nhân vật")}
+    >
+      <div className="customize-tabs">
+        <button
+          type="button"
+          aria-pressed={!cards}
+          onClick={() => setCards(false)}
+        >
+          {t("Personnage", "Character", "Nhân vật & màu")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={cards}
+          onClick={() => setCards(true)}
+        >
+          {title}
+        </button>
+      </div>
+      {cards ? (
+        <section className="skill-cards">
+          <h3>
+            {t("Cartes de talent", "Troll Skill Cards", "Thẻ kỹ năng troll")}
+          </h3>
+          <p>
+            {t(
+              "Cliquez sur la carte à votre tour, avant de lancer les dés. Après usage, attendez les tours de repos.",
+              "Press the card on your turn before rolling dice. After use, wait the cooldown rounds to reuse.",
+              "Bấm thẻ trong lượt của bạn, trước khi gieo xúc xắc. Dùng xong phải chờ đủ số vòng mới dùng lại được.",
+            )}
+          </p>
+          <p>
+            {t(
+              "Les montants s'ajustent automatiquement selon la richesse du plateau : de moitié (x0,5) au début jusqu'à 4 fois (x4) quand la table est riche.",
+              "Card cash amounts adjust automatically to the table's wealth: from half (x0.5) early on up to 4x when players build up.",
+              "Số tiền trên thẻ tự động điều chỉnh theo độ giàu của cả bàn: từ một nửa (x0,5) khi bàn ít tiền đến tối đa gấp 4 lần (x4) khi mọi người xây nhiều nhà.",
+            )}
+          </p>
+          {skills.map(([name, kindTag, detail, how], i) => (
+            <button
+              key={name}
+              type="button"
+              className="skill-card-item"
+              aria-pressed={skill === i}
+              onClick={() => setSkill(i)}
+            >
+              <SkillCardArt index={i} />
+              <div className="skill-card-copy">
+                <div className="skill-card-head">
+                  <b>
+                    {skill === i ? "✓ " : ""}
+                    {name}
+                  </b>
+                  <em className="skill-kind-tag">{kindTag}</em>
+                </div>
+                <span className="skill-card-detail">{detail}</span>
+                <small className="skill-card-how">{how}</small>
+              </div>
+            </button>
+          ))}
+          <p>
+            {t(
+              "Maximum 70 k par passage.",
+              "Up to 70 k per crossing.",
+              "Tối đa 70.000 mỗi lần qua Xuất phát.",
+            )}
+          </p>
+        </section>
+      ) : (
+        <>
+          <PreviewErrorBoundary
+            resetKey={`${seat}:${glbId ?? ""}:${stagedCustom?.url ?? ""}`}
+            fallback={
+              <Portrait
+                seat={seat}
+                glbId={glbId}
+                allowCustom={isDeviceSeat}
+                previewColor={PALETTE[color]}
+                {...draftLook}
+              />
+            }
+          >
+            <WardrobeEditor
+              seat={seat}
+              value={draft}
+              onChange={setDraft}
+              previewColor={PALETTE[color]}
+              glbId={glbId}
+              onGlbChange={setGlbId}
+              allowCustom={isDeviceSeat}
+              stagedCustomGlb={stagedCustom}
+              hideStoredCustomGlb={clearStoredCustom}
+              onStageCustomGlb={stageCustomFile}
+              onClearCustomGlb={clearCustomChoice}
+            />
+          </PreviewErrorBoundary>
+          <fieldset className="ownership-colors">
+            <legend>
+              {t("Couleur", "Property color", "Màu sở hữu")} · {labels[color]}
+            </legend>
+            {PALETTE.map((hex, i) => {
+              const taken = owner(i);
+              const label = labels[i] + (taken ? ` · ${taken.name}` : "");
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={color === i}
+                  disabled={!!taken}
+                  style={{ backgroundColor: hex }}
+                  onClick={() => setColor(i)}
+                >
+                  {taken ? "×" : color === i ? "✓" : ""}
+                </button>
+              );
+            })}
+          </fieldset>
+        </>
+      )}
+      {owner(color) && (
+        <p role="alert">
+          {t("Couleur prise", "Color taken", "Màu đã có người chọn")} ·{" "}
+          {owner(color)?.name}
+        </p>
+      )}
+      <footer>
+        <button
+          type="button"
+          onClick={() => {
+            if (ref.current?.open) {
+              ref.current.close();
+            } else {
+              handleClose();
+            }
+          }}
+        >
+          {t("Annuler", "Cancel", "Hủy")}
+        </button>
+        <button
+          className="button primary"
+          type="button"
+          disabled={disabled || !!owner(color)}
+          onClick={() => {
+            if (stagedCustom) {
+              if (isDeviceSeat) {
+                setCustomGlbFile(seat, stagedCustom.file);
+                setSeatGlbId(seat, null);
+              }
+              save(seat, draft, color, skill, null);
+            } else if (clearStoredCustom) {
+              if (isDeviceSeat) {
+                clearCustomGlb(seat);
+                setSeatGlbId(seat, glbId);
+              }
+              save(seat, draft, color, skill, glbId);
+            } else {
+              if (isDeviceSeat) setSeatGlbId(seat, glbId);
+              save(seat, draft, color, skill, glbId);
+            }
+            if (ref.current?.open) {
+              ref.current.close();
+            } else {
+              handleClose();
+            }
+          }}
+        >
+          {t("Choisir", "Select", "Chọn")}
+        </button>
+      </footer>
+    </dialog>
+  );
+}
 
 async function cropFacePhoto(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -55,6 +521,11 @@ export default function WardrobeEditor({
   previewColor,
   glbId,
   onGlbChange,
+  allowCustom,
+  stagedCustomGlb,
+  hideStoredCustomGlb,
+  onStageCustomGlb,
+  onClearCustomGlb,
 }: {
   seat: Seat;
   value: number;
@@ -62,6 +533,11 @@ export default function WardrobeEditor({
   previewColor?: string;
   glbId?: string | null;
   onGlbChange?: (glbId: string | null) => void;
+  allowCustom?: boolean;
+  stagedCustomGlb?: { url: string; name: string; size: number } | null;
+  hideStoredCustomGlb?: boolean;
+  onStageCustomGlb?: (file: File) => void;
+  onClearCustomGlb?: () => void;
 }) {
   const { locale, t } = useLocale();
   const [angle, setAngle] = useState(-20);
@@ -69,16 +545,39 @@ export default function WardrobeEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const glbFileInputRef = useRef<HTMLInputElement>(null);
   const [glbError, setGlbError] = useState<string | null>(null);
+  const [facePhotoError, setFacePhotoError] = useState<string | null>(null);
   const facePhoto = useFacePhoto(seat);
   const catalog = useGlbCatalog();
   const activeGlbId = useSeatGlbId(seat, glbId);
-  const customGlb = useCustomGlbInfo(seat);
+  const effectiveAllowCustom = allowCustom ?? glbId === undefined;
+  const storedCustomGlb = useCustomGlbInfo(seat);
+  const rawStoredCustom =
+    effectiveAllowCustom && !hideStoredCustomGlb && !activeGlbId
+      ? storedCustomGlb
+      : null;
+  const isStagedMode = onStageCustomGlb !== undefined;
+  const customGlb = stagedCustomGlb ?? rawStoredCustom;
   const look = useCharacter(seat, value);
   const { kind, hat, mood, outfit, tone, hair } = look;
   const badgeColor = previewColor ?? PLAYER_COLORS[seat];
+  const stageFallback = (
+    <Portrait
+      seat={seat}
+      glbId={activeGlbId}
+      allowCustom={
+        effectiveAllowCustom && !hideStoredCustomGlb && !stagedCustomGlb
+      }
+      previewColor={badgeColor}
+      {...look}
+    />
+  );
   function clearGlbSelection() {
     setGlbError(null);
-    clearCustomGlb(seat);
+    if (isStagedMode) {
+      onClearCustomGlb?.();
+    } else {
+      clearCustomGlb(seat);
+    }
     if (onGlbChange) {
       onGlbChange(null);
     } else {
@@ -87,7 +586,11 @@ export default function WardrobeEditor({
   }
   function selectGlbEntry(id: string) {
     setGlbError(null);
-    clearCustomGlb(seat);
+    if (isStagedMode) {
+      onClearCustomGlb?.();
+    } else {
+      clearCustomGlb(seat);
+    }
     if (onGlbChange) {
       onGlbChange(id);
     } else {
@@ -194,19 +697,46 @@ export default function WardrobeEditor({
             dragX.current = null;
           }}
         >
-          <Suspense
-            fallback={<Portrait seat={seat} glbId={activeGlbId} {...look} />}
+          <PreviewErrorBoundary
+            resetKey={`${seat}:${customGlb?.url ?? activeGlbId ?? "procedural"}`}
+            fallback={stageFallback}
           >
-            <ModelStage
-              seat={seat}
-              place="Hà Nội"
-              angle={angle}
-              zoom={1.18}
-              look={value}
-              color={badgeColor}
-              glbId={activeGlbId}
-            />
-          </Suspense>
+            <Suspense fallback={stageFallback}>
+              <ModelStage
+                seat={seat}
+                place="Hà Nội"
+                angle={angle}
+                zoom={1.18}
+                look={value}
+                color={badgeColor}
+                glbId={activeGlbId}
+                allowCustom={effectiveAllowCustom}
+                customGlbUrl={
+                  stagedCustomGlb
+                    ? stagedCustomGlb.url
+                    : isStagedMode
+                      ? (rawStoredCustom?.url ?? null)
+                      : undefined
+                }
+                onGlbError={(failedUrl) => {
+                  if (customGlb && failedUrl === customGlb.url) {
+                    if (isStagedMode) {
+                      onClearCustomGlb?.();
+                    } else {
+                      clearCustomGlb(seat);
+                    }
+                    setGlbError(
+                      t(
+                        "Impossible de charger ce fichier .glb (corrompu ou non pris en charge).",
+                        "Could not load this .glb file (corrupted or unsupported).",
+                        "Không thể tải file .glb này (hỏng hoặc không hỗ trợ).",
+                      ),
+                    );
+                  }
+                }}
+              />
+            </Suspense>
+          </PreviewErrorBoundary>
           <span className="style-rotate-hint" aria-hidden="true">
             ↻ 360°
           </span>
@@ -288,7 +818,20 @@ export default function WardrobeEditor({
                   return;
                 }
                 setGlbError(null);
-                setCustomGlbFile(seat, file);
+                if (onStageCustomGlb) {
+                  onStageCustomGlb(file);
+                } else {
+                  const url = setCustomGlbFile(seat, file);
+                  if (!url) {
+                    setGlbError(
+                      t(
+                        "Impossible de lire ce fichier .glb.",
+                        "Could not load this .glb file.",
+                        "Không thể đọc file .glb này.",
+                      ),
+                    );
+                  }
+                }
               }}
             />
             <button
@@ -310,7 +853,11 @@ export default function WardrobeEditor({
                 className="wardrobe-chip"
                 onClick={() => {
                   setGlbError(null);
-                  clearCustomGlb(seat);
+                  if (isStagedMode) {
+                    onClearCustomGlb?.();
+                  } else {
+                    clearCustomGlb(seat);
+                  }
                 }}
               >
                 ✕ {customGlb.name}
@@ -318,7 +865,7 @@ export default function WardrobeEditor({
             )}
           </div>
           {glbError && (
-            <small style={{ color: "#b91c1c", fontWeight: 700 }}>
+            <small role="alert" style={{ color: "#b91c1c", fontWeight: 700 }}>
               {glbError}
             </small>
           )}
@@ -337,9 +884,21 @@ export default function WardrobeEditor({
                 const file = e.target.files?.[0];
                 e.target.value = "";
                 if (!file) return;
-                void cropFacePhoto(file).then((dataUrl) => {
-                  setFacePhoto(seat, dataUrl);
-                });
+                setFacePhotoError(null);
+                void cropFacePhoto(file)
+                  .then((dataUrl) => {
+                    setFacePhoto(seat, dataUrl);
+                    clearGlbSelection();
+                  })
+                  .catch(() => {
+                    setFacePhotoError(
+                      t(
+                        "Impossible de lire cette image.",
+                        "Could not read this image.",
+                        "Không thể đọc ảnh này.",
+                      ),
+                    );
+                  });
               }}
             />
             <button
@@ -360,6 +919,11 @@ export default function WardrobeEditor({
               </button>
             )}
           </div>
+          {facePhotoError && (
+            <small role="alert" style={{ color: "#b91c1c", fontWeight: 700 }}>
+              {facePhotoError}
+            </small>
+          )}
         </div>
         {rows.map(([label, options, current, weight]) => (
           <div key={label} className="wardrobe-group">

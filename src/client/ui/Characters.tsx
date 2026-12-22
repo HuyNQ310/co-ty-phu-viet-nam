@@ -1,4 +1,12 @@
-import { lazy, Suspense, useId, useState, useSyncExternalStore } from "react";
+import {
+  Component,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
 import {
@@ -133,10 +141,29 @@ export function resolveHair(kind: number, hair = 0): number {
   return 0;
 }
 
+export class PreviewErrorBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode; resetKey?: unknown },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(prevProps: { resetKey?: unknown }) {
+    if (this.state.failed && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
 export function Portrait({
   seat,
   previewColor,
   glbId,
+  allowCustom,
   kind,
   hat,
   mood,
@@ -153,12 +180,16 @@ export function Portrait({
   hair?: number;
   previewColor?: string;
   glbId?: string | null;
+  allowCustom?: boolean;
 }) {
   const clipId = useId();
   const facePhoto = useFacePhoto(seat);
   const catalog = useGlbCatalog();
   const resolvedGlbId = useSeatGlbId(seat, glbId);
-  const customGlb = useCustomGlbInfo(seat);
+  const storedCustomGlb = useCustomGlbInfo(seat);
+  const effectiveAllowCustom = allowCustom ?? glbId === undefined;
+  const customGlb =
+    effectiveAllowCustom && !resolvedGlbId ? storedCustomGlb : null;
   const c = previewColor ?? PLAYER_COLORS[seat],
     fur = resolveSkin(kind, tone),
     worn = resolveOutfit(kind, outfit),
@@ -648,20 +679,36 @@ export function proceduralCharacterNames(
   ] as const;
 }
 
+function formatGlbFallbackLabel(id: string, fallback: string): string {
+  const words = id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1));
+  return words.length > 0 ? words.join(" ") : fallback;
+}
+
 export function useSeatCharacterLabel(
   seat: Seat,
   syncedLook?: number,
   syncedGlbId?: string | null,
+  allowCustom?: boolean,
 ): string {
   const { locale, t } = useLocale();
   const look = useCharacter(seat, syncedLook);
   const glbId = useSeatGlbId(seat, syncedGlbId);
-  const customGlb = useCustomGlbInfo(seat);
+  const storedCustomGlb = useCustomGlbInfo(seat);
+  const effectiveAllowCustom = allowCustom ?? syncedGlbId === undefined;
+  const customGlb = effectiveAllowCustom && !glbId ? storedCustomGlb : null;
   const catalog = useGlbCatalog();
   if (customGlb) return customGlb.name;
   const entry = findGlbCharacter(catalog, glbId);
   if (entry) return getGlbDisplayName(entry, locale);
-  if (glbId !== null) return glbId;
+  if (glbId !== null) {
+    return formatGlbFallbackLabel(
+      glbId,
+      t("Personnage 3D", "3D character", "Nhân vật 3D"),
+    );
+  }
   const names = proceduralCharacterNames(t);
   return names[look.kind] ?? names[0];
 }
@@ -675,11 +722,31 @@ export function WardrobeEditor(props: {
   previewColor?: string;
   glbId?: string | null;
   onGlbChange?: (glbId: string | null) => void;
+  allowCustom?: boolean;
+  stagedCustomGlb?: { url: string; name: string; size: number } | null;
+  hideStoredCustomGlb?: boolean;
+  onStageCustomGlb?: (file: File) => void;
+  onClearCustomGlb?: () => void;
 }) {
+  const look = useCharacter(props.seat, props.value);
+  const fallback = (
+    <Portrait
+      seat={props.seat}
+      glbId={props.glbId}
+      allowCustom={props.allowCustom}
+      previewColor={props.previewColor}
+      {...look}
+    />
+  );
   return (
-    <Suspense fallback={null}>
-      <LazyWardrobeEditor {...props} />
-    </Suspense>
+    <PreviewErrorBoundary
+      resetKey={`${props.seat}:${props.glbId ?? ""}:${props.stagedCustomGlb?.url ?? ""}`}
+      fallback={fallback}
+    >
+      <Suspense fallback={fallback}>
+        <LazyWardrobeEditor {...props} />
+      </Suspense>
+    </PreviewErrorBoundary>
   );
 }
 

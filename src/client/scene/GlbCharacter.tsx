@@ -118,6 +118,7 @@ export function GlbCharacter({
     const clonedMaterials = new Set<THREE.Material>();
     const disposableGeometries = new Set<THREE.BufferGeometry>();
     const disposableTextures = new Set<THREE.Texture>();
+    const disposableSkeletons = new Set<THREE.Skeleton>();
     const isBlobUrl = url.startsWith("blob:");
 
     void Promise.all([loadGltf(url), loadGltfModules()])
@@ -168,6 +169,9 @@ export function GlbCharacter({
           obj.castShadow = true;
           if (obj instanceof THREE.SkinnedMesh) {
             obj.frustumCulled = false;
+            if (obj.skeleton) {
+              disposableSkeletons.add(obj.skeleton);
+            }
           }
           if (isBlobUrl && obj.geometry) {
             disposableGeometries.add(obj.geometry);
@@ -234,6 +238,7 @@ export function GlbCharacter({
       for (const mat of clonedMaterials) mat.dispose();
       for (const geom of disposableGeometries) geom.dispose();
       for (const tex of disposableTextures) tex.dispose();
+      for (const skel of disposableSkeletons) skel.dispose();
     };
   }, [url, targetHeight, offsetY, anchorBone, idleClip, invalidate]);
 

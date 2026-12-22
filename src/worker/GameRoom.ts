@@ -65,6 +65,8 @@ type StoredMember = {
   token_hash: string;
   approved: number;
   joined_at: number;
+  look?: number | null;
+  glb_id?: string | null;
 };
 type Attachment = {
   /** The device's own seat; null while its person waits for a place. */
@@ -241,8 +243,9 @@ export class GameRoom extends DurableObject<Env> {
   private createPeopleTables(): void {
     // People waiting for a place: an approval, the next game or a bot's seat.
     this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL, approved INTEGER NOT NULL, joined_at INTEGER NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL, approved INTEGER NOT NULL, joined_at INTEGER NOT NULL, look INTEGER, glb_id TEXT)",
     );
+    this.ensureMemberLookColumns();
     // A local player shares the controller seat's device and token.
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS local_seats (seat INTEGER PRIMARY KEY, controller INTEGER NOT NULL)",
@@ -507,13 +510,41 @@ export class GameRoom extends DurableObject<Env> {
         "ALTER TABLE seats ADD COLUMN bot_difficulty TEXT",
       );
   }
+  /** Add optional appearance columns to existing waiting lists on wake or write. */
+  private ensureMemberLookColumns(): void {
+    const columns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(members)")
+      .toArray();
+    if (!columns.some((column) => column.name === "look"))
+      this.ctx.storage.sql.exec("ALTER TABLE members ADD COLUMN look INTEGER");
+    if (!columns.some((column) => column.name === "glb_id"))
+      this.ctx.storage.sql.exec("ALTER TABLE members ADD COLUMN glb_id TEXT");
+  }
   private members(): StoredMember[] {
     if (!this.schemaReady) return [];
     return this.ctx.storage.sql
       .exec<StoredMember>(
-        "SELECT id,name,token_hash,approved,joined_at FROM members ORDER BY joined_at,id",
+        "SELECT id,name,token_hash,approved,joined_at,look,glb_id FROM members ORDER BY joined_at,id",
       )
       .toArray();
+  }
+  private applyMemberAppearance(seat: Seat, member: StoredMember): void {
+    const memberLook = member.look;
+    if (typeof memberLook === "number")
+      this.writeMeta(
+        "characters",
+        SEATS.map((s) => (s === seat ? memberLook : this.character(s))),
+      );
+    if (
+      this.readMeta("glbIds") !== null ||
+      (member.glb_id !== null && member.glb_id !== undefined)
+    )
+      this.writeMeta(
+        "glbIds",
+        SEATS.map((s) =>
+          s === seat ? (member.glb_id ?? null) : this.glbId(s),
+        ),
+      );
   }
   private localSeats(): { seat: Seat; controller: Seat }[] {
     if (!this.schemaReady) return [];
@@ -750,13 +781,16 @@ export class GameRoom extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", idle.id);
     }
     if (!watch && members.length >= MAX_WAITING) return { error: "room-full" };
+    this.ensureMemberLookColumns();
     this.ctx.storage.sql.exec(
-      "INSERT INTO members(id,name,token_hash,approved,joined_at) VALUES(?,?,?,?,?)",
+      "INSERT INTO members(id,name,token_hash,approved,joined_at,look,glb_id) VALUES(?,?,?,?,?,?,?)",
       newMemberId(),
       name,
       tokenHash,
       watch ? 2 : locked ? 0 : 1,
       Date.now(),
+      watch || look === undefined ? null : look,
+      watch || glbId === undefined ? null : glbId,
     );
     this.broadcast({ type: "lobby", lobby: this.lobby() });
     return { roomCode: room.roomCode, seat: null, token };
@@ -819,12 +853,11 @@ export class GameRoom extends DurableObject<Env> {
             `takeover:${seat}`,
           );
         }
-        const glbIds = this.readMeta<(string | null)[]>("glbIds");
-        if (glbIds) {
-          const next = [...glbIds];
-          for (const seat of seats) next[seat] = null;
-          this.writeMeta("glbIds", next);
-        }
+        if (this.readMeta("glbIds") !== null)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (seats.includes(s) ? null : this.glbId(s))),
+          );
         if (seats.includes(this.hostSeat()))
           this.writeMeta("host", nextHost?.seat ?? 0);
         // A locked room cannot wait for approval from a leader who has left.
@@ -911,7 +944,7 @@ export class GameRoom extends DurableObject<Env> {
                 skill: this.skill(seat),
                 character: this.character(seat),
                 color: this.colors()[seat],
-                ...(glbId !== null ? { glbId } : {}),
+                ...(entry && glbId !== null ? { glbId } : {}),
               }
             : {}),
           control: entry?.control ?? null,
@@ -953,6 +986,7 @@ export class GameRoom extends DurableObject<Env> {
           member.name,
           member.token_hash,
         );
+        this.applyMemberAppearance(seat, member);
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
         if (needsLeader) this.writeMeta("host", seat);
       });
@@ -1591,12 +1625,11 @@ export class GameRoom extends DurableObject<Env> {
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
-        const glbIds = this.readMeta<(string | null)[]>("glbIds");
-        if (glbIds) {
-          const next = [...glbIds];
-          next[op.seat] = null;
-          this.writeMeta("glbIds", next);
-        }
+        if (this.readMeta("glbIds") !== null)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s === op.seat ? null : this.glbId(s))),
+          );
       });
       this.compactLobbySeats();
       this.seatWaitingMembers();
@@ -1724,12 +1757,11 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
-          const glbIds = this.readMeta<(string | null)[]>("glbIds");
-          if (glbIds) {
-            const next = [...glbIds];
-            next[target] = null;
-            this.writeMeta("glbIds", next);
-          }
+          if (this.readMeta("glbIds") !== null)
+            this.writeMeta(
+              "glbIds",
+              SEATS.map((s) => (s === target ? null : this.glbId(s))),
+            );
         }
       });
       if (!adding) {
@@ -1857,6 +1889,7 @@ export class GameRoom extends DurableObject<Env> {
           member.token_hash,
           op.seat,
         );
+        this.applyMemberAppearance(op.seat, member);
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
         // Someone who stepped away gets the usual reconnect grace.
         if (!present)

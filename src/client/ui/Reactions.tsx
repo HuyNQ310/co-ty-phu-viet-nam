@@ -182,12 +182,14 @@ function Sticker({ kind }: { kind: Reaction }) {
 }
 export function ReactionPicker({
   look,
+  glbId,
   seat,
   name,
   disabled,
   send,
 }: {
   look?: number;
+  glbId?: string | null;
   seat: Seat;
   name: string;
   disabled: boolean;
@@ -206,7 +208,12 @@ export function ReactionPicker({
         popoverTarget={id}
         disabled={disabled}
       >
-        <PlayerAvatar seat={seat} look={look} />
+        <PlayerAvatar
+          seat={seat}
+          look={look}
+          glbId={glbId}
+          allowCustom={false}
+        />
         <span aria-hidden="true">+</span>
       </button>
       <div

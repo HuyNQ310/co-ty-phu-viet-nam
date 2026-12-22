@@ -1,9 +1,10 @@
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
+import { useLocale } from "../i18n.js";
 import { useResolvedReducedMotion } from "../settings/store.js";
 import { PLAYER_COLORS } from "../ui/board-display.js";
-import { useCharacter, useFacePhoto } from "../ui/Characters.js";
+import { Portrait, useCharacter, useFacePhoto } from "../ui/Characters.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
 import { FacePhotoHead } from "./FacePhotoHead.js";
 import { GlbCharacter } from "./GlbCharacter.js";
@@ -24,6 +25,9 @@ export default function ModelStage({
   look,
   color,
   glbId,
+  allowCustom,
+  customGlbUrl: customGlbUrlOverride,
+  onGlbError,
 }: {
   place: string;
   angle: number;
@@ -32,7 +36,11 @@ export default function ModelStage({
   look?: number;
   color?: string;
   glbId?: string | null;
+  allowCustom?: boolean;
+  customGlbUrl?: string | null;
+  onGlbError?: (url: string) => void;
 }) {
+  const { t } = useLocale();
   const concert = seat === undefined && place === "Concert";
   const reducedMotion = useResolvedReducedMotion();
   const { kind, hat, mood, outfit, tone, hair } = useCharacter(seat ?? 0, look);
@@ -42,8 +50,17 @@ export default function ModelStage({
     color ?? (seat === undefined ? "#1264ce" : PLAYER_COLORS[seat]);
 
   const catalog = useGlbCatalog();
-  const customGlbUrl = useCustomGlbUrl(seat ?? 0);
+  const resolvedAllowCustom = allowCustom ?? glbId === undefined;
+  const storedCustomGlbUrl = useCustomGlbUrl(seat ?? 0);
   const resolvedGlbId = useSeatGlbId(seat ?? 0, glbId);
+  const customGlbUrl =
+    seat === undefined
+      ? null
+      : customGlbUrlOverride !== undefined
+        ? customGlbUrlOverride
+        : resolvedAllowCustom && !resolvedGlbId
+          ? storedCustomGlbUrl
+          : null;
   const glbEntry =
     seat !== undefined && !customGlbUrl
       ? findGlbCharacter(catalog, resolvedGlbId)
@@ -137,7 +154,32 @@ export default function ModelStage({
       shadows
       dpr={[1, 2]}
       camera={{ position: [0, seat === undefined ? 1.05 : 0.4, 2.8], fov: 24 }}
-      fallback={<p>WebGL 2</p>}
+      fallback={
+        seat !== undefined ? (
+          <Portrait
+            seat={seat}
+            kind={kind}
+            hat={hat}
+            mood={mood}
+            outfit={outfit}
+            tone={tone}
+            hair={hair}
+            previewColor={seatColor}
+            glbId={glbId}
+            allowCustom={
+              resolvedAllowCustom && customGlbUrlOverride === undefined
+            }
+          />
+        ) : (
+          <p>
+            {t(
+              "WebGL 2 requis pour l’aperçu 3D.",
+              "WebGL 2 is required for the 3D preview.",
+              "Cần WebGL 2 để xem trước mô hình 3D.",
+            )}
+          </p>
+        )
+      }
     >
       <hemisphereLight args={["#fff7ed", "#d5e6ff", 1.45]} />
       <directionalLight
@@ -180,7 +222,10 @@ export default function ModelStage({
                     setGlbReadyFor(glbUrl);
                     if (hasAnims) setGlbAnimatedFor(glbUrl);
                   }}
-                  onError={() => setGlbFailedFor(glbUrl)}
+                  onError={() => {
+                    setGlbFailedFor(glbUrl);
+                    onGlbError?.(glbUrl);
+                  }}
                 />
               </group>
             </group>

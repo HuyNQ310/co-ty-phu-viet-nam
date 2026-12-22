@@ -143,6 +143,7 @@ export type PrisonMoment =
 type BoardProps = {
   state: PublicState | null;
   glbIds?: Partial<Record<Seat, string | null>>;
+  customGlbSeats?: readonly Seat[];
   /** Frozen room rules for a lobby preview before the first game snapshot. */
   config?: GameConfig;
   selected: number | null;
@@ -1816,6 +1817,7 @@ function Pawn({
   expression,
   look,
   glbId,
+  customGlbSeats,
   seat,
   night,
   active,
@@ -1831,6 +1833,7 @@ function Pawn({
   expression?: number;
   look?: number;
   glbId?: string | null;
+  customGlbSeats?: readonly Seat[];
   groupRef: (group: THREE.Group | null) => void;
 }) {
   const {
@@ -1845,8 +1848,13 @@ function Pawn({
   const color = PLAYER_COLORS[seat];
   const facePhoto = useFacePhoto(seat);
   const catalog = useGlbCatalog();
-  const customGlbUrl = useCustomGlbUrl(seat);
+  const allowCustom = customGlbSeats
+    ? customGlbSeats.includes(seat)
+    : glbId === undefined;
+  const storedCustomGlbUrl = useCustomGlbUrl(seat);
   const resolvedGlbId = useSeatGlbId(seat, glbId);
+  const customGlbUrl =
+    allowCustom && !resolvedGlbId ? storedCustomGlbUrl : null;
   const glbEntry = customGlbUrl
     ? null
     : findGlbCharacter(catalog, resolvedGlbId);
@@ -3612,6 +3620,7 @@ function SceneContent(props: BoardProps) {
             <Pawn
               look={state?.players.find((p) => p.seat === seat)?.character}
               glbId={props.glbIds?.[seat]}
+              customGlbSeats={props.customGlbSeats}
               night={night}
               jailed={Boolean(
                 !preview &&

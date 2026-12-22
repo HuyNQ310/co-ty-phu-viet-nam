@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { translate as t } from "../i18n.js";
+import { useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
@@ -26,6 +26,7 @@ export default function InvitationEntry({
   error: string | null;
   invalid: boolean;
 }) {
+  const { t } = useLocale();
   const input = useRef<HTMLInputElement>(null);
   const characterLabel = useSeatCharacterLabel(0);
   useEffect(() => {
