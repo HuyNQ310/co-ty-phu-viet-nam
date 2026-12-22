@@ -1,28 +1,35 @@
 import { z } from "zod";
-import {
-  defaultSeatAppearance,
-  SeatAppearanceSchema,
-} from "../../shared/character.js";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import type { ServerMessage } from "../../shared/protocol/index.js";
 import {
   ChatTextSchema,
+  CheerSchema,
+  GlbIdSchema,
   ReactionSchema,
   RoomConfigSchema,
 } from "../../shared/protocol/index.js";
 import { RoomDiagnosticsSchema } from "../../shared/protocol/room-diagnostics.js";
 
-const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+const seat = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(7),
+]);
 const botDifficulty = z.enum(["easy", "medium", "hard"]);
-const tile = z.number().int().min(0).max(31);
+const tile = z.number().int().min(0).max(47);
 const integer = z.number().int();
 const pause = z
   .discriminatedUnion("kind", [
     z.object({
       kind: z.literal("vote"),
       requestedBy: seat,
-      requiredSeats: z.array(seat).min(2).max(4),
-      acceptedSeats: z.array(seat).min(1).max(4),
+      requiredSeats: z.array(seat).min(2).max(8),
+      acceptedSeats: z.array(seat).min(1).max(8),
       deadline: integer.nonnegative(),
     }),
     z.object({
@@ -85,6 +92,14 @@ const publicState = z.object({
       properties: z.array(tile),
       heldCards: z.array(z.enum(["Guardian Angel", "Coupon", "Escape"])),
       travelPending: z.boolean(),
+      skill: integer.optional(),
+      skillReadyRound: integer.optional(),
+      skillArmed: z.boolean().optional(),
+      rollPenalty: integer.optional(),
+      buySurcharge: z.boolean().optional(),
+      skipNextTurn: z.boolean().optional(),
+      freeNextRent: z.boolean().optional(),
+      chosenRoll: z.boolean().optional(),
     }),
   ),
   properties: z.array(
@@ -93,6 +108,7 @@ const publicState = z.object({
       owner: seat.nullable(),
       level: integer.min(0).max(5),
       powerCutUntilLap: integer.optional(),
+      silencedUntilRound: integer.optional(),
       shielded: z.literal(true).optional(),
     }),
   ),
@@ -154,6 +170,10 @@ const eventTypes = new Set([
   "BoughtOut",
   "PurchaseUnaffordable",
   "RentPaid",
+  "SkillUsed",
+  "PlayerDebuffed",
+  "TileSilenced",
+  "PositionsSwapped",
   "MoneyTransferred",
   "ChampionshipChanged",
   "CardDrawn",
@@ -212,13 +232,12 @@ const lobby = z.object({
         name: z.string(),
         approved: z.boolean(),
         online: z.boolean(),
-        spectator: z.boolean().optional(),
       }),
     )
     .default([]),
   status: z.enum(["lobby", "playing", "finished"]),
   config: RoomConfigSchema,
-  boardRule: z.enum(["country", "legacy"]).default("country"),
+  boardRule: z.enum(["country", "legacy", "six", "eight"]).default("country"),
   economyRule: z.enum(["reference", "prototype"]).default("reference"),
   sellBackPercent: z.union([z.literal(50), z.literal(100)]).default(100),
   marketEvents: z.boolean().optional(),
@@ -235,24 +254,27 @@ const lobby = z.object({
   turnOrderRule: z.enum(["clockwise", "shuffled"]).optional(),
   festivalDistribution: z.enum(["spread", "random"]).optional(),
   resortFestivals: z.boolean().optional(),
+  spectators: z
+    .object({ enabled: z.boolean(), count: integer.nonnegative() })
+    .optional(),
   seats: z
     .array(
-      z
-        .object({
-          seat,
-          name: z.string(),
-          control: z.enum(["human", "bot"]).nullable(),
-          botDifficulty: botDifficulty.optional(),
-          online: z.boolean(),
-          controller: seat.nullable().default(null),
-          appearance: SeatAppearanceSchema.optional(),
-        })
-        .transform((entry) => ({
-          ...entry,
-          appearance: entry.appearance ?? defaultSeatAppearance(entry.seat),
-        })),
+      z.object({
+        seat,
+        name: z.string(),
+        control: z.enum(["human", "bot"]).nullable(),
+        botDifficulty: botDifficulty.optional(),
+        online: z.boolean(),
+        color: integer.min(0).max(11).optional(),
+        skill: integer.min(0).max(11).optional(),
+        character: integer.min(0).max(74843).optional(),
+        glbId: GlbIdSchema.nullable().optional(),
+        controller: seat.nullable().default(null),
+      }),
     )
-    .length(4),
+    .min(4)
+    .max(8)
+    .refine((s) => s.length % 2 === 0),
 });
 const commitment = z.object({
   mode: z.enum(["secure", "drand"]),
@@ -282,7 +304,7 @@ const envelope = z.discriminatedUnion("type", [
     you: z.object({
       seat: seat.nullable(),
       member: z.string().nullable().default(null),
-      spectator: z.boolean().optional(),
+      spectator: z.object({ id: z.string(), name: z.string() }).optional(),
     }),
     seq: integer.nonnegative(),
     snapshot: state.nullable(),
@@ -309,9 +331,16 @@ const envelope = z.discriminatedUnion("type", [
     type: z.literal("chat"),
     id: z.string(),
     seat: seat.nullable(),
-    spectator: z.boolean().optional(),
     name: z.string(),
     text: ChatTextSchema,
+    mine: z.boolean(),
+    spectator: z.literal(true).optional(),
+  }),
+  z.object({
+    type: z.literal("cheer"),
+    id: z.string(),
+    kind: CheerSchema,
+    name: z.string(),
     mine: z.boolean(),
   }),
   z.object({ type: z.literal("chat-limited") }),

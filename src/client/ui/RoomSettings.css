@@ -190,7 +190,7 @@
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -399,28 +399,5 @@
   .room-setting-pill input:checked + span {
     outline: 2px solid Highlight;
     outline-offset: -3px;
-  }
-}
-
-@media (max-width: 520px) and (orientation: portrait) {
-  .room-settings-main,
-  .welcome-quick-settings .room-settings-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-  .room-setting-range {
-    min-height: 44px;
-  }
-  .room-setting-pill > span {
-    min-height: 44px;
-    font-size: 14px;
-  }
-  .room-setting-pill > span > span {
-    font-size: 12px;
-  }
-  .room-setting-precise input,
-  .room-setting-time-value input {
-    font-size: 16px;
-    min-height: 40px;
   }
 }

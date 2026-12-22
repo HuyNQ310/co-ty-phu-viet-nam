@@ -19,6 +19,10 @@ import {
 } from "./board-layout.js";
 
 const SIZES = [
+  // Canvas sizes after reserving phone player cards and decision controls.
+  [320, 220],
+  [390, 442],
+  [415, 254],
   [1280, 720],
   [1440, 900],
   [1920, 1080],
@@ -190,7 +194,13 @@ describe("player board framing", () => {
           expect(camera.right - camera.left).toBeCloseTo(baselineWidth, 12);
           expect(camera.top - camera.bottom).toBeCloseTo(baselineHeight, 12);
           expect(camera.zoom).toBe(zoom);
-          if (orientation.pitch > 0) expect(frame.limits.y).toBeGreaterThan(0);
+          // On a tall phone, the whole tilted board can still fit vertically.
+          const projectedHeight =
+            (frame.bounds.max.y - frame.bounds.min.y) / frame.unitsPerPixel;
+          const usableHeight = height - frame.insets.top - frame.insets.bottom;
+          expect(frame.limits.y > 1e-8).toBe(
+            projectedHeight > usableHeight + 1e-6,
+          );
           for (let tile = 0; tile < 32; tile++) {
             const [x, z] = tilePoint(tile, 0, 0.3);
             const cameraPoint = new THREE.Vector3(x, LOT_TOP + 0.08, z)
@@ -349,102 +359,4 @@ describe("player board framing", () => {
       }
     });
   }
-
-  it("uses compact landscape insets on mobile heights <= 500 without affecting preview or desktop", () => {
-    const camera = initializeBoardCamera(new THREE.OrthographicCamera());
-    for (const [width, height] of [
-      [844, 390],
-      [667, 375],
-    ] as const) {
-      const frame = frameBoard(
-        camera,
-        width,
-        height,
-        false,
-        BOARD_ZOOM.default,
-      );
-      expect(frame.insets).toEqual({
-        top: Math.max(48, height * 0.13),
-        bottom: Math.max(48, height * 0.13),
-        side: width * 0.04,
-      });
-      for (const x of [frame.bounds.min.x, frame.bounds.max.x])
-        for (const y of [frame.bounds.min.y, frame.bounds.max.y]) {
-          const point = screen(camera, x, y, width, height);
-          expect(point.x).toBeGreaterThanOrEqual(frame.insets.side - 0.001);
-          expect(point.x).toBeLessThanOrEqual(
-            width - frame.insets.side + 0.001,
-          );
-          expect(point.y).toBeGreaterThanOrEqual(frame.insets.top - 0.001);
-          expect(point.y).toBeLessThanOrEqual(
-            height - frame.insets.bottom + 0.001,
-          );
-        }
-      const preview = frameBoard(
-        camera,
-        width,
-        height,
-        true,
-        BOARD_ZOOM.default,
-      );
-      expect(preview.insets).toEqual({
-        top: height * 0.03,
-        bottom: height * 0.03,
-        side: width * 0.03,
-      });
-    }
-    const desktop = frameBoard(camera, 1440, 900, false, BOARD_ZOOM.default);
-    expect(desktop.insets).toEqual({
-      top: Math.min(118, Math.max(78, 900 * 0.11)),
-      bottom: Math.min(134, Math.max(86, 900 * 0.125)),
-      side: 1440 * 0.04,
-    });
-  });
-
-  it("uses portrait HUD-safe insets on narrow tall screens without affecting preview", () => {
-    const camera = initializeBoardCamera(new THREE.OrthographicCamera());
-    for (const [width, height] of [
-      [360, 740],
-      [375, 667],
-      [390, 844],
-      [430, 932],
-    ] as const) {
-      const frame = frameBoard(
-        camera,
-        width,
-        height,
-        false,
-        BOARD_ZOOM.default,
-      );
-      expect(frame.insets).toEqual({
-        top: Math.round(THREE.MathUtils.clamp(height * 0.24, 166, 210)),
-        bottom: Math.round(THREE.MathUtils.clamp(height * 0.19, 132, 175)),
-        side: Math.round(width * 0.03),
-      });
-      for (const x of [frame.bounds.min.x, frame.bounds.max.x])
-        for (const y of [frame.bounds.min.y, frame.bounds.max.y]) {
-          const point = screen(camera, x, y, width, height);
-          expect(point.x).toBeGreaterThanOrEqual(frame.insets.side - 0.001);
-          expect(point.x).toBeLessThanOrEqual(
-            width - frame.insets.side + 0.001,
-          );
-          expect(point.y).toBeGreaterThanOrEqual(frame.insets.top - 0.001);
-          expect(point.y).toBeLessThanOrEqual(
-            height - frame.insets.bottom + 0.001,
-          );
-        }
-      const preview = frameBoard(
-        camera,
-        width,
-        height,
-        true,
-        BOARD_ZOOM.default,
-      );
-      expect(preview.insets).toEqual({
-        top: height * 0.03,
-        bottom: height * 0.03,
-        side: width * 0.03,
-      });
-    }
-  });
 });

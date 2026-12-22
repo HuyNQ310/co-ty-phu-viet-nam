@@ -1,10 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
 import { BOT_TIMING, ECONOMY } from "../shared/board/index.js";
-import {
-  type AppearanceInput,
-  defaultAppearanceInput,
-  sanitizeAppearanceInput,
-} from "../shared/character.js";
 import type {
   Action,
   BotDifficulty,
@@ -32,9 +27,12 @@ import type {
   ServerMessage,
 } from "../shared/protocol/index.js";
 import {
+  CHEER_INTERVAL_MS,
   ClientMessageSchema,
+  MAX_SPECTATORS,
   PROTOCOL_VERSION,
   RoomConfigSchema,
+  SPECTATOR_PROTOCOL,
 } from "../shared/protocol/index.js";
 import {
   DEBUG_PING_REQUEST,
@@ -60,7 +58,6 @@ type StoredSeat = {
   control: "human" | "bot";
   token_hash: string | null;
   botDifficulty?: BotDifficulty;
-  appearance?: AppearanceInput;
 };
 type StoredMember = {
   id: string;
@@ -68,16 +65,14 @@ type StoredMember = {
   token_hash: string;
   approved: number;
   joined_at: number;
-  spectator: number;
-  appearance?: AppearanceInput;
 };
 type Attachment = {
   /** The device's own seat; null while its person waits for a place. */
   seat: Seat | null;
   /** The waiting member id, until that person takes a place. */
   member?: string | null;
-  /** True when the member joined to spectate rather than take a seat. */
-  spectator?: boolean;
+  /** A read-only viewer: no seat, no waiting place, never acts. */
+  spectator?: { id: string; name: string };
   synced: boolean;
   departing?: boolean;
   invalid: number;
@@ -94,12 +89,19 @@ type PendingDice = {
   atSeq: number;
 };
 type EventRow = { seq: number; json: string; proof: string | null };
-const BOT_NAMES = ["Iris", "Milo", "Nova", "Atlas"] as const;
-const SEATS = [0, 1, 2, 3] as const;
+const BOT_NAMES = [
+  "Iris",
+  "Milo",
+  "Nova",
+  "Atlas",
+  "An",
+  "Minh",
+  "Lan",
+  "Huy",
+] as const;
+const SEATS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 /** People who can wait at once for a place, an approval or the next game. */
 const MAX_WAITING = 6;
-/** Spectators who can watch the room at once, separate from waiting seats. */
-const MAX_SPECTATORS = 6;
 /** A lobby, or a lobby the leader brought back, expires after two hours. */
 const LOBBY_LIFETIME = 7_200_000;
 /**
@@ -114,9 +116,17 @@ const LOBBY_LIFETIME = 7_200_000;
  * 13 pays 1.5x salary for a clockwise landing exactly on Start;
  * 14 lets a seller who has settled their debt keep selling.
  * 15 adds bank contracts, auctions and an expanded chance deck.
+ * 16 adds extended boards, character bonuses and a round cap on power cuts;
+ * 17 adds the Tai Xiu mini-game tile at board position 20;
+ * 18 shortens auctions (see GameConfig.auctionRule);
+ * 19 adds skill cards 4 to 7 (see GameConfig.skillCards);
+ * 20 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills);
+ * 21 replaces skill cards with 12 active troll cards (see GameConfig.trollSkills);
+ * 22 scales troll card cash values 50%-400% with average table net worth;
+ * 23 adds 20 funny Vietnamese Chance cards (see GameConfig.trollChance).
  */
-const RULES_VERSION = 15;
-function frozenRules(version: number | null) {
+const RULES_VERSION = 23;
+function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
     version !== 3 &&
@@ -131,11 +141,34 @@ function frozenRules(version: number | null) {
     version !== 12 &&
     version !== 13 &&
     version !== 14 &&
-    version !== 15
+    version !== 15 &&
+    version !== 16 &&
+    version !== 17 &&
+    version !== 18 &&
+    version !== 19 &&
+    version !== 20 &&
+    version !== 21 &&
+    version !== 22 &&
+    version !== 23
   )
     throw new Error("Unsupported saved rules version");
   return {
-    boardRule: version >= 5 ? ("country" as const) : ("legacy" as const),
+    ...(version >= 17 ? { taiXiuTile: true } : {}),
+    ...(version >= 16 ? { roundPowerCut: true } : {}),
+    skillCards: version >= 19,
+    activeSkills: version >= 20,
+    trollSkills: version >= 21,
+    ...(version >= 22 ? { trollScaleRule: "50-400" as const } : {}),
+    ...(version >= 23 ? { trollChance: true } : {}),
+    auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
+    boardRule:
+      capacity === 8
+        ? ("eight" as const)
+        : capacity === 6
+          ? ("six" as const)
+          : version >= 5
+            ? ("country" as const)
+            : ("legacy" as const),
     economyRule: version >= 4 ? ("reference" as const) : ("prototype" as const),
     hotelPurchaseRule:
       version === 2 ? ("legacy-lap" as const) : ("staged-hotels" as const),
@@ -178,11 +211,11 @@ async function hashToken(token: string): Promise<string> {
 }
 
 export class GameRoom extends DurableObject<Env> {
+  /** Keys are `seat:<n>` or `spectator:<id>`. */
   private readonly chatTimes = new Map<string, number[]>();
-  private readonly avatarUploadTimes = new Map<Seat, number[]>();
+  private readonly cheerAt = new Map<string, number>();
   private deletingRoom = false;
   private schemaReady = false;
-  private avatarTableReady = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -197,15 +230,7 @@ export class GameRoom extends DurableObject<Env> {
             "SELECT name FROM sqlite_master WHERE type='table' AND name='meta'",
           )
           .toArray().length > 0;
-      if (this.schemaReady) {
-        this.createPeopleTables();
-        this.avatarTableReady =
-          this.ctx.storage.sql
-            .exec(
-              "SELECT name FROM sqlite_master WHERE type='table' AND name='seat_avatars'",
-            )
-            .toArray().length > 0;
-      }
+      if (this.schemaReady) this.createPeopleTables();
     });
   }
 
@@ -216,7 +241,7 @@ export class GameRoom extends DurableObject<Env> {
   private createPeopleTables(): void {
     // People waiting for a place: an approval, the next game or a bot's seat.
     this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL, approved INTEGER NOT NULL, joined_at INTEGER NOT NULL, spectator INTEGER NOT NULL DEFAULT 0)",
+      "CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL, approved INTEGER NOT NULL, joined_at INTEGER NOT NULL)",
     );
     // A local player shares the controller seat's device and token.
     this.ctx.storage.sql.exec(
@@ -230,10 +255,7 @@ export class GameRoom extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
     );
     this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS seats (seat INTEGER PRIMARY KEY, name TEXT NOT NULL, control TEXT NOT NULL, token_hash TEXT, bot_difficulty TEXT, appearance_json TEXT)",
-    );
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS seat_avatars (seat INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS seats (seat INTEGER PRIMARY KEY, name TEXT NOT NULL, control TEXT NOT NULL, token_hash TEXT, bot_difficulty TEXT)",
     );
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), seq INTEGER NOT NULL, json TEXT NOT NULL)",
@@ -248,7 +270,6 @@ export class GameRoom extends DurableObject<Env> {
       "CREATE TABLE IF NOT EXISTS commands (seat INTEGER NOT NULL, id TEXT NOT NULL, PRIMARY KEY(seat,id))",
     );
     this.createPeopleTables();
-    this.ensureAppearanceSchema();
     this.schemaReady = true;
   }
 
@@ -271,6 +292,23 @@ export class GameRoom extends DurableObject<Env> {
   private seatSockets(seat: Seat): WebSocket[] {
     const controller = this.controllerOf(seat);
     return this.socketsWhere((attachment) => attachment.seat === controller);
+  }
+  private spectatorSockets(): WebSocket[] {
+    return this.socketsWhere(
+      (attachment) => attachment.spectator !== undefined,
+    );
+  }
+  private spectatorsEnabled(): boolean {
+    return this.readMeta<boolean>("spectators") === true;
+  }
+  /** Players and viewers see room chat, cheers and thrown items. */
+  private audience(): WebSocket[] {
+    return this.socketsWhere(
+      (attachment) =>
+        attachment.synced &&
+        !attachment.departing &&
+        (attachment.seat !== null || attachment.spectator !== undefined),
+    );
   }
   private memberSockets(id: string): WebSocket[] {
     return this.socketsWhere((attachment) => attachment.member === id);
@@ -312,7 +350,10 @@ export class GameRoom extends DurableObject<Env> {
       .toArray()[0];
     if (!row && this.readMeta("room") === null) return null;
     const rulesVersion = this.readMeta<number>("rulesVersion");
-    const frozen = frozenRules(rulesVersion);
+    const frozen = frozenRules(
+      rulesVersion,
+      this.readMeta<RoomMeta>("room")?.config.capacity,
+    );
     // A deploy restarts every room mid-game, so this build has to read what the
     // previous one wrote: climb the saved shape to CURRENT_STATE_VERSION, and
     // refuse a shape no ladder reaches rather than hand the engine something it
@@ -349,13 +390,43 @@ export class GameRoom extends DurableObject<Env> {
     const turnOrder = state.config.turnOrderRule;
     const festivalDistribution = state.config.festivalDistribution;
     const startBonus = state.config.startLandingBonus;
+    const auctionRule = state.config.auctionRule;
+    const skillCards = state.config.skillCards;
+    const activeSkills = state.config.activeSkills;
+    const trollSkills = state.config.trollSkills;
+    const trollScaleRule = state.config.trollScaleRule;
+    const trollChance = state.config.trollChance;
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
+      // Saves through version 22 have no troll Chance cards.
+      (rulesVersion !== null &&
+        trollChance !== frozen.trollChance &&
+        (rulesVersion >= 23 || trollChance !== undefined)) ||
+      // Saves through version 21 keep the un-clamped troll scale rule.
+      (rulesVersion !== null &&
+        trollScaleRule !== frozen.trollScaleRule &&
+        (rulesVersion >= 22 || trollScaleRule !== undefined)) ||
+      // Saves through version 20 have no troll skill cards.
+      (rulesVersion !== null &&
+        trollSkills !== frozen.trollSkills &&
+        (rulesVersion >= 21 || trollSkills !== undefined)) ||
       // Saves through version 13 end a forced sale at zero cash.
       (rulesVersion !== null &&
         extraSales !== frozen.sellBeyondDebt &&
         (rulesVersion >= 14 || extraSales !== undefined)) ||
+      // Saves through version 19 have no hand-used skill cards.
+      (rulesVersion !== null &&
+        activeSkills !== frozen.activeSkills &&
+        (rulesVersion >= 20 || activeSkills !== undefined)) ||
+      // Saves through version 18 have no skill cards 4 to 7.
+      (rulesVersion !== null &&
+        skillCards !== frozen.skillCards &&
+        (rulesVersion >= 19 || skillCards !== undefined)) ||
+      // Saves through version 17 keep the original auction.
+      (rulesVersion !== null &&
+        auctionRule !== frozen.auctionRule &&
+        (rulesVersion >= 18 || auctionRule !== undefined)) ||
       // Saves through version 12 retain their flat salary.
       (rulesVersion !== null &&
         startBonus !== frozen.startLandingBonus &&
@@ -416,30 +487,15 @@ export class GameRoom extends DurableObject<Env> {
     if (!this.schemaReady) return [];
     return this.ctx.storage.sql
       .exec<
-        Omit<StoredSeat, "botDifficulty" | "appearance"> & {
+        Omit<StoredSeat, "botDifficulty"> & {
           bot_difficulty?: BotDifficulty | null;
-          appearance_json?: string | null;
         }
       >("SELECT * FROM seats ORDER BY seat")
       .toArray()
-      .map(({ bot_difficulty, appearance_json, ...seat }) => {
-        let appearance: AppearanceInput | undefined;
-        if (appearance_json) {
-          try {
-            appearance = sanitizeAppearanceInput(
-              JSON.parse(appearance_json) as unknown,
-              seat.seat,
-            );
-          } catch {
-            appearance = undefined;
-          }
-        }
-        return {
-          ...seat,
-          ...(bot_difficulty ? { botDifficulty: bot_difficulty } : {}),
-          ...(appearance ? { appearance } : {}),
-        };
-      });
+      .map(({ bot_difficulty, ...seat }) => ({
+        ...seat,
+        ...(bot_difficulty ? { botDifficulty: bot_difficulty } : {}),
+      }));
   }
   /** Add the optional column only when a lobby changes or starts, never on lookup. */
   private ensureBotDifficultyColumn(): void {
@@ -451,107 +507,13 @@ export class GameRoom extends DurableObject<Env> {
         "ALTER TABLE seats ADD COLUMN bot_difficulty TEXT",
       );
   }
-  /** Add the spectator column only on member writes, never on read/lookup paths. */
-  private ensureSpectatorColumn(): void {
-    const columns = this.ctx.storage.sql
-      .exec<{ name: string }>("PRAGMA table_info(members)")
-      .toArray();
-    if (!columns.some((column) => column.name === "spectator"))
-      this.ctx.storage.sql.exec(
-        "ALTER TABLE members ADD COLUMN spectator INTEGER NOT NULL DEFAULT 0",
-      );
-  }
-  /** Add appearance column and seat_avatars table lazily on writes only. */
-  private ensureAppearanceSchema(): void {
-    const seatColumns = this.ctx.storage.sql
-      .exec<{ name: string }>("PRAGMA table_info(seats)")
-      .toArray();
-    if (!seatColumns.some((column) => column.name === "appearance_json")) {
-      this.ctx.storage.sql.exec(
-        "ALTER TABLE seats ADD COLUMN appearance_json TEXT",
-      );
-    }
-    const memberColumns = this.ctx.storage.sql
-      .exec<{ name: string }>("PRAGMA table_info(members)")
-      .toArray();
-    if (!memberColumns.some((column) => column.name === "appearance_json")) {
-      this.ctx.storage.sql.exec(
-        "ALTER TABLE members ADD COLUMN appearance_json TEXT",
-      );
-    }
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS seat_avatars (seat INTEGER PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
-    );
-    this.avatarTableReady = true;
-  }
-  private avatarVersions(): Map<number, number> {
-    const map = new Map<number, number>();
-    if (!this.schemaReady || !this.avatarTableReady) return map;
-    for (const row of this.ctx.storage.sql
-      .exec<{ seat: number; version: number }>(
-        "SELECT seat, version FROM seat_avatars",
-      )
-      .toArray()) {
-      map.set(row.seat, row.version);
-    }
-    return map;
-  }
-  private deleteSeatAvatar(seat: Seat): void {
-    if (this.avatarTableReady) {
-      this.ctx.storage.sql.exec("DELETE FROM seat_avatars WHERE seat=?", seat);
-    }
-    this.avatarUploadTimes.delete(seat);
-  }
   private members(): StoredMember[] {
     if (!this.schemaReady) return [];
     return this.ctx.storage.sql
-      .exec<
-        Omit<StoredMember, "spectator" | "appearance"> & {
-          spectator?: number;
-          appearance_json?: string | null;
-        }
-      >("SELECT * FROM members ORDER BY joined_at,id")
-      .toArray()
-      .map(({ appearance_json, ...row }) => {
-        let appearance: AppearanceInput | undefined;
-        if (appearance_json) {
-          try {
-            appearance = sanitizeAppearanceInput(
-              JSON.parse(appearance_json) as unknown,
-              0,
-            );
-          } catch {
-            appearance = undefined;
-          }
-        }
-        return {
-          ...row,
-          spectator: row.spectator === 1 ? 1 : 0,
-          ...(appearance ? { appearance } : {}),
-        };
-      });
-  }
-  private isApproved(attachment: Attachment): boolean {
-    if (attachment.seat !== null) return true;
-    if (!attachment.member) return false;
-    return this.members().some(
-      (member) => member.id === attachment.member && member.approved === 1,
-    );
-  }
-  private welcomeApprovedMembers(ids: readonly string[]): void {
-    if (!ids.length) return;
-    const stillWaiting = new Set(
-      this.members()
-        .filter((member) => member.approved === 1)
-        .map((member) => member.id),
-    );
-    for (const id of ids) {
-      if (!stillWaiting.has(id)) continue;
-      for (const socket of this.memberSockets(id)) {
-        const attachment = socket.deserializeAttachment() as Attachment | null;
-        if (attachment?.synced) this.welcome(socket, attachment, null);
-      }
-    }
+      .exec<StoredMember>(
+        "SELECT id,name,token_hash,approved,joined_at FROM members ORDER BY joined_at,id",
+      )
+      .toArray();
   }
   private localSeats(): { seat: Seat; controller: Seat }[] {
     if (!this.schemaReady) return [];
@@ -587,8 +549,18 @@ export class GameRoom extends DurableObject<Env> {
       seats.map((entry, index) => [entry.seat, SEATS[index]]),
     );
     const locals = this.localSeats();
+    const palette = this.colors();
+    const colors = seats.map((s) => palette[s.seat]);
+    const skills = seats.map((s) => this.skill(s.seat));
+    const looks = seats.map((s) => this.character(s.seat));
+    const hasGlbIds = this.readMeta("glbIds") !== null;
+    const glbIds = seats.map((s) => this.glbId(s.seat));
     const host = moved.get(this.hostSeat()) ?? 0;
     this.ctx.storage.transactionSync(() => {
+      this.writeMeta("colors", colors);
+      this.writeMeta("skills", skills);
+      this.writeMeta("characters", looks);
+      if (hasGlbIds) this.writeMeta("glbIds", glbIds);
       // Moving left in seat order never overwrites a remaining occupant.
       for (const entry of seats) {
         const target = moved.get(entry.seat);
@@ -603,29 +575,6 @@ export class GameRoom extends DurableObject<Env> {
           target,
           entry.seat,
         );
-        if (this.avatarTableReady) {
-          const avatarRow = this.ctx.storage.sql
-            .exec<{ version: number }>(
-              "SELECT version FROM seat_avatars WHERE seat=?",
-              entry.seat,
-            )
-            .toArray()[0];
-          if (avatarRow) {
-            const prevTargetSeq =
-              this.readMeta<number>(`avatar_seq:${target}`) ?? 0;
-            const nextVersion =
-              avatarRow.version > prevTargetSeq
-                ? avatarRow.version
-                : prevTargetSeq + 1;
-            this.ctx.storage.sql.exec(
-              "UPDATE seat_avatars SET seat=?, version=? WHERE seat=?",
-              target,
-              nextVersion,
-              entry.seat,
-            );
-            this.writeMeta(`avatar_seq:${target}`, nextVersion);
-          }
-        }
       }
       this.ctx.storage.sql.exec("DELETE FROM local_seats");
       for (const local of locals) {
@@ -664,23 +613,41 @@ export class GameRoom extends DurableObject<Env> {
     this.chatTimes.clear();
     for (const [key, times] of remappedChatTimes)
       this.chatTimes.set(key, times);
-    const remappedAvatarTimes = new Map<Seat, number[]>();
-    for (const [oldSeat, times] of this.avatarUploadTimes) {
-      const target = moved.get(oldSeat);
-      if (target !== undefined) remappedAvatarTimes.set(target, times);
-    }
-    this.avatarUploadTimes.clear();
-    for (const [seatKey, times] of remappedAvatarTimes)
-      this.avatarUploadTimes.set(seatKey, times);
     // All attachments must be updated before a welcome reports lobby presence.
     for (const { socket, attachment } of shifted)
       if (attachment.synced) this.welcome(socket, attachment, null);
   }
   /** A person arriving takes an open place first, then a bot's place. */
+  // Keep a unique color reserved for every open slot as well.
+  private colors(): number[] {
+    const saved = this.readMeta<number[]>("colors") ?? [];
+    const available = Array.from({ length: 12 }, (_, i) => i).filter(
+      (i) => !saved.includes(i),
+    );
+    return [...saved, ...available].slice(0, SEATS.length);
+  }
+
+  private skill(seat: Seat) {
+    return this.readMeta<number[]>("skills")?.[seat] ?? 0;
+  }
+
+  private character(seat: Seat) {
+    return (
+      this.readMeta<number[]>("characters")?.[seat] ??
+      [4, 1, 10, 15, 5, 6, 7, 8][seat]
+    );
+  }
+
+  private glbId(seat: Seat): string | null {
+    return this.readMeta<(string | null)[]>("glbIds")?.[seat] ?? null;
+  }
   private freeSeat(): Seat | undefined {
     const seats = this.seats();
     return (
-      SEATS.find((seat) => !seats.some((entry) => entry.seat === seat)) ??
+      SEATS.slice(
+        0,
+        this.readMeta<RoomMeta>("room")?.config.capacity ?? 4,
+      ).find((seat) => !seats.some((entry) => entry.seat === seat)) ??
       seats.find((entry) => entry.control === "bot")?.seat
     );
   }
@@ -690,7 +657,8 @@ export class GameRoom extends DurableObject<Env> {
     name: string,
     config: RoomConfig,
     bots = 0,
-    appearance?: AppearanceInput,
+    looks?: number[],
+    glbIds?: (string | null)[],
   ): Promise<RoomCredentials | null> {
     if (this.deletingRoom) return null;
     const token = newToken();
@@ -707,15 +675,19 @@ export class GameRoom extends DurableObject<Env> {
         } satisfies RoomMeta);
         this.writeMeta("stateVersion", CURRENT_STATE_VERSION);
         this.writeMeta("rulesVersion", RULES_VERSION);
+        // Rooms created before spectators existed have no key and stay closed.
+        this.writeMeta("spectators", true);
+        if (looks) this.writeMeta("characters", looks);
+        if (glbIds) this.writeMeta("glbIds", glbIds);
         this.ctx.storage.sql.exec(
-          "INSERT INTO seats(seat,name,control,token_hash,appearance_json) VALUES(0,?,'human',?,?)",
+          "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
           name,
           tokenHash,
-          appearance
-            ? JSON.stringify(sanitizeAppearanceInput(appearance, 0))
-            : null,
         );
-        for (const seat of SEATS.slice(1, 1 + Math.max(0, Math.min(3, bots))))
+        for (const seat of SEATS.slice(
+          1,
+          1 + Math.max(0, Math.min((config.capacity ?? 4) - 1, bots)),
+        ))
           this.ctx.storage.sql.exec(
             "INSERT INTO seats(seat,name,control,token_hash) VALUES(?,?,'bot',NULL)",
             seat,
@@ -742,75 +714,62 @@ export class GameRoom extends DurableObject<Env> {
    */
   async join(
     name: string,
-    spectate = false,
-    appearance?: AppearanceInput,
+    watch = false,
+    look?: number,
+    glbId?: string | null,
   ): Promise<RoomCredentials | { error: string }> {
     if (this.deletingRoom) return { error: "room-not-found" };
     const token = newToken();
     const tokenHash = await hashToken(token);
     const room = this.readMeta<RoomMeta>("room");
     if (!room) return { error: "room-not-found" };
+    if (watch && !this.spectatorsEnabled()) return { error: "watch-closed" };
     const playing = this.readState() !== null;
     const locked = this.readMeta<boolean>("locked") === true;
-    if (spectate) {
-      if (
-        this.members().filter((member) => member.spectator === 1).length >=
-        MAX_SPECTATORS
-      )
-        return { error: "room-full" };
-      this.ensureSpectatorColumn();
-      this.ctx.storage.sql.exec(
-        "INSERT INTO members(id,name,token_hash,approved,joined_at,spectator) VALUES(?,?,?,?,?,1)",
-        newMemberId(),
-        name,
-        tokenHash,
-        locked ? 0 : 1,
-        Date.now(),
-      );
-      this.broadcast({ type: "lobby", lobby: this.lobby() });
-      return { roomCode: room.roomCode, seat: null, token };
-    }
     // Four people already hold the places, so none could ever open up.
     const seat = this.freeSeat();
-    if (seat === undefined) return { error: "room-full" };
-    if (!playing && !locked) {
+    if (!watch && seat === undefined) return { error: "room-full" };
+    if (!watch && !playing && !locked && seat !== undefined) {
       const needsLeader = !this.seats().some(
         (entry) => entry.control === "human" && entry.token_hash !== null,
       );
       this.ctx.storage.transactionSync(() => {
-        this.ensureAppearanceSchema();
-        this.deleteSeatAvatar(seat);
         this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash,appearance_json) VALUES(?,?,'human',?,?)",
+          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash) VALUES(?,?,'human',?)",
           seat,
           name,
           tokenHash,
-          appearance
-            ? JSON.stringify(sanitizeAppearanceInput(appearance, seat))
-            : null,
         );
+        if (look !== undefined)
+          this.writeMeta(
+            "characters",
+            SEATS.map((s) => (s === seat ? look : this.character(s))),
+          );
+        if (glbId !== undefined)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s === seat ? glbId : this.glbId(s))),
+          );
         if (needsLeader) this.writeMeta("host", seat);
       });
       this.broadcast({ type: "lobby", lobby: this.lobby() });
       return { roomCode: room.roomCode, seat, token };
     }
-    if (
-      this.members().filter((member) => member.spectator !== 1).length >=
-      MAX_WAITING
-    )
-      return { error: "room-full" };
-    this.ensureSpectatorColumn();
-    this.ensureAppearanceSchema();
+    // Viewers never enter the approval queue. Recycle disconnected tokens first.
+    const members = this.members().filter((m) => (m.approved === 2) === watch);
+    if (watch && members.length >= 24) {
+      const idle = members.find((m) => !this.memberSockets(m.id).length);
+      if (!idle) return { error: "room-full" };
+      this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", idle.id);
+    }
+    if (!watch && members.length >= MAX_WAITING) return { error: "room-full" };
     this.ctx.storage.sql.exec(
-      "INSERT INTO members(id,name,token_hash,approved,joined_at,spectator,appearance_json) VALUES(?,?,?,?,?,0,?)",
+      "INSERT INTO members(id,name,token_hash,approved,joined_at) VALUES(?,?,?,?,?)",
       newMemberId(),
       name,
       tokenHash,
-      locked ? 0 : 1,
+      watch ? 2 : locked ? 0 : 1,
       Date.now(),
-      appearance
-        ? JSON.stringify(sanitizeAppearanceInput(appearance, 0))
-        : null,
     );
     this.broadcast({ type: "lobby", lobby: this.lobby() });
     return { roomCode: room.roomCode, seat: null, token };
@@ -843,10 +802,8 @@ export class GameRoom extends DurableObject<Env> {
     });
     const saved = this.readState();
     const seats = entry ? this.controlledSeats(entry.seat) : [];
-    let newlyApprovedIds: string[] = [];
     if (member) {
       this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
-      this.chatTimes.delete(`member:${member.id}`);
     } else if (!saved) {
       const humans = this.seats().filter(
         (candidate) =>
@@ -858,11 +815,6 @@ export class GameRoom extends DurableObject<Env> {
         humans.find(
           (candidate) => this.seatSockets(candidate.seat).length > 0,
         ) ?? humans[0];
-      if (!nextHost) {
-        newlyApprovedIds = this.members()
-          .filter((candidate) => candidate.approved === 0)
-          .map((candidate) => candidate.id);
-      }
       this.ctx.storage.transactionSync(() => {
         for (const seat of seats) {
           this.ctx.storage.sql.exec("DELETE FROM seats WHERE seat=?", seat);
@@ -879,7 +831,12 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM meta WHERE k=?",
             `takeover:${seat}`,
           );
-          this.deleteSeatAvatar(seat);
+        }
+        const glbIds = this.readMeta<(string | null)[]>("glbIds");
+        if (glbIds) {
+          const next = [...glbIds];
+          for (const seat of seats) next[seat] = null;
+          this.writeMeta("glbIds", next);
         }
         if (seats.includes(this.hostSeat()))
           this.writeMeta("host", nextHost?.seat ?? 0);
@@ -907,9 +864,9 @@ export class GameRoom extends DurableObject<Env> {
       socket.close(1008, "Left room");
     }
     if (!saved) {
+      for (const seat of seats) this.chatTimes.delete(`seat:${seat}`);
       this.compactLobbySeats();
       this.seatWaitingMembers();
-      this.welcomeApprovedMembers(newlyApprovedIds);
     }
     this.broadcast({ type: "lobby", lobby: this.lobby() });
     if (entry && saved) {
@@ -925,19 +882,19 @@ export class GameRoom extends DurableObject<Env> {
     if (!room) throw new Error("Room has not been initialized");
     const seats = this.seats();
     const locals = this.localSeats();
-    const avatars = this.avatarVersions();
     const saved = this.readState();
     return {
       roomCode: room.roomCode,
       hostSeat: this.hostSeat(),
       locked: this.readMeta<boolean>("locked") === true,
-      waiting: this.members().map((member) => ({
-        id: member.id,
-        name: member.name,
-        approved: member.approved === 1,
-        online: this.memberSockets(member.id).length > 0,
-        ...(member.spectator === 1 ? { spectator: true } : {}),
-      })),
+      waiting: this.members()
+        .filter((m) => m.approved !== 2)
+        .map((member) => ({
+          id: member.id,
+          name: member.name,
+          approved: member.approved === 1,
+          online: this.memberSockets(member.id).length > 0,
+        })),
       status: !saved
         ? "lobby"
         : saved.state.status === "finished"
@@ -947,14 +904,30 @@ export class GameRoom extends DurableObject<Env> {
         ...room.config,
         botDifficulty: room.config.botDifficulty ?? "medium",
       },
-      ...frozenRules(this.readMeta<number>("rulesVersion")),
-      seats: SEATS.map((seat) => {
+      ...frozenRules(
+        this.readMeta<number>("rulesVersion"),
+        room.config.capacity,
+      ),
+      spectators: {
+        enabled: this.spectatorsEnabled(),
+        count: this.spectatorSockets().length,
+      },
+      seats: SEATS.slice(0, room.config.capacity ?? 4).map((seat) => {
         const entry = seats.find((candidate) => candidate.seat === seat);
         const controller =
           locals.find((local) => local.seat === seat)?.controller ?? null;
+        const glbId = this.glbId(seat);
         return {
           seat,
           name: entry?.name ?? "Place libre",
+          ...((this.readMeta<number>("rulesVersion") ?? 0) >= 16
+            ? {
+                skill: this.skill(seat),
+                character: this.character(seat),
+                color: this.colors()[seat],
+                ...(glbId !== null ? { glbId } : {}),
+              }
+            : {}),
           control: entry?.control ?? null,
           ...(entry?.control === "bot"
             ? {
@@ -967,10 +940,6 @@ export class GameRoom extends DurableObject<Env> {
               (attachment) => attachment.seat === (controller ?? seat),
             ).length > 0,
           controller,
-          appearance: {
-            ...(entry?.appearance ?? defaultAppearanceInput(seat)),
-            faceVersion: entry ? (avatars.get(seat) ?? null) : null,
-          },
         };
       }),
     };
@@ -984,11 +953,7 @@ export class GameRoom extends DurableObject<Env> {
     if (this.readState()) return false;
     let seated = false;
     for (const member of this.members()) {
-      if (
-        member.spectator === 1 ||
-        member.approved !== 1 ||
-        !this.memberSockets(member.id).length
-      )
+      if (member.approved !== 1 || !this.memberSockets(member.id).length)
         continue;
       const seat = this.freeSeat();
       if (seat === undefined) break;
@@ -996,16 +961,11 @@ export class GameRoom extends DurableObject<Env> {
         (entry) => entry.control === "human" && entry.token_hash !== null,
       );
       this.ctx.storage.transactionSync(() => {
-        this.ensureAppearanceSchema();
-        this.deleteSeatAvatar(seat);
         this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash,appearance_json) VALUES(?,?,'human',?,?)",
+          "INSERT OR REPLACE INTO seats(seat,name,control,token_hash) VALUES(?,?,'human',?)",
           seat,
           member.name,
           member.token_hash,
-          member.appearance
-            ? JSON.stringify(sanitizeAppearanceInput(member.appearance, seat))
-            : null,
         );
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
         if (needsLeader) this.writeMeta("host", seat);
@@ -1021,7 +981,6 @@ export class GameRoom extends DurableObject<Env> {
       const attachment = socket.deserializeAttachment() as Attachment;
       attachment.seat = seat;
       attachment.member = null;
-      delete attachment.spectator;
       socket.serializeAttachment(attachment);
       if (attachment.synced) this.welcome(socket, attachment, null);
     }
@@ -1045,6 +1004,10 @@ export class GameRoom extends DurableObject<Env> {
       return Response.json({ lobby: this.lobby() });
     if (request.headers.get("Origin") !== url.origin)
       return Response.json({ error: "origin-rejected" }, { status: 403 });
+    const offered = (request.headers.get("Sec-WebSocket-Protocol") ?? "")
+      .split(",")
+      .map((part) => part.trim());
+    if (offered.includes(SPECTATOR_PROTOCOL)) return this.watchRoom(request);
     const token = request.headers
       .get("Sec-WebSocket-Protocol")
       ?.split(",")
@@ -1076,7 +1039,6 @@ export class GameRoom extends DurableObject<Env> {
     pair[1].serializeAttachment({
       seat: entry?.seat ?? null,
       member: member?.id ?? null,
-      ...(member ? { spectator: member.spectator === 1 } : {}),
       synced: false,
       invalid: 0,
       tokens: 40,
@@ -1104,6 +1066,33 @@ export class GameRoom extends DurableObject<Env> {
     });
   }
 
+  /** Read-only viewers need no token: the room code is the capability. */
+  private watchRoom(request: Request): Response {
+    if (!this.spectatorsEnabled())
+      return Response.json({ error: "watch-closed" }, { status: 403 });
+    if (this.spectatorSockets().length >= MAX_SPECTATORS)
+      return Response.json({ error: "watch-full" }, { status: 429 });
+    const number = (this.readMeta<number>("viewerSeq") ?? 0) + 1;
+    this.writeMeta("viewerSeq", number);
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ["spectator"]);
+    pair[1].serializeAttachment({
+      seat: null,
+      member: null,
+      spectator: { id: crypto.randomUUID(), name: `Khán giả ${number}` },
+      synced: false,
+      invalid: 0,
+      tokens: 40,
+      rateAt: Date.now(),
+      workerDiagnostics: workerDiagnostics(request),
+    } satisfies Attachment);
+    return new Response(null, {
+      status: 101,
+      webSocket: pair[0],
+      headers: { "Sec-WebSocket-Protocol": "polytour" },
+    });
+  }
+
   private send(socket: WebSocket, message: ServerMessage): void {
     try {
       socket.send(JSON.stringify(message));
@@ -1112,13 +1101,9 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
   private broadcast(message: ServerMessage): void {
-    const gated = message.type === "events" || message.type === "randomness";
     for (const socket of this.openSockets()) {
       const attachment = socket.deserializeAttachment() as Attachment | null;
-      if (!attachment?.synced) continue;
-      if (gated && attachment.seat === null && !this.isApproved(attachment))
-        continue;
-      this.send(socket, message);
+      if (attachment?.synced) this.send(socket, message);
     }
   }
   private reject(
@@ -1217,33 +1202,55 @@ export class GameRoom extends DurableObject<Env> {
         this.send(socket, { type: "pong", t: message.t, serverNow: now });
       return;
     }
+    if (message.type === "cheer") {
+      const viewer = attachment.spectator;
+      if (!attachment.synced || !viewer) return;
+      const last = this.cheerAt.get(viewer.id);
+      if (last !== undefined && now - last < CHEER_INTERVAL_MS) return;
+      this.cheerAt.set(viewer.id, now);
+      const id = crypto.randomUUID();
+      for (const peer of this.audience()) {
+        const recipient = peer.deserializeAttachment() as Attachment;
+        this.send(peer, {
+          type: "cheer",
+          id,
+          kind: message.kind,
+          name: viewer.name,
+          mine: recipient.spectator?.id === viewer.id,
+        });
+      }
+      return;
+    }
     if (message.type === "chat" || message.type === "reaction") {
-      if (!attachment.synced) return;
       const seat = attachment.seat;
+      const viewer = attachment.spectator;
+      if (!attachment.synced || (seat === null && !viewer)) return;
+      // Thrown items are for players; viewers cheer instead.
+      if (message.type === "reaction" && (viewer || seat === null)) return;
+      const key = viewer ? `spectator:${viewer.id}` : `seat:${seat}`;
+      const recent = (this.chatTimes.get(key) ?? []).filter(
+        (t) => now - t < 5000,
+      );
+      if (recent.length >= 5)
+        return this.send(socket, { type: "chat-limited" });
       const seats = this.seats();
-      if (message.type === "reaction") {
-        if (seat === null) return;
-        const player = seats.find(
-          (p) => p.seat === seat && p.control === "human",
-        );
-        if (
-          !player ||
-          message.target === seat ||
+      const player =
+        seat === null
+          ? undefined
+          : seats.find((p) => p.seat === seat && p.control === "human");
+      if (
+        message.type === "reaction" &&
+        seat !== null &&
+        (message.target === seat ||
           !seats.some((s) => s.seat === message.target) ||
-          this.readState()?.state.status !== "active"
-        )
-          return;
-        const rateKey = `seat:${seat}`;
-        const recent = (this.chatTimes.get(rateKey) ?? []).filter(
-          (t) => now - t < 5000,
-        );
-        if (recent.length >= 5)
-          return this.send(socket, { type: "chat-limited" });
-        this.chatTimes.set(rateKey, [...recent, now]);
-        const id = crypto.randomUUID();
-        for (const peer of this.socketsWhere(
-          (a) => a.synced && !a.departing && this.isApproved(a),
-        )) {
+          this.readState()?.state.status !== "active")
+      )
+        return;
+      if (!viewer && !player) return;
+      this.chatTimes.set(key, [...recent, now]);
+      const id = crypto.randomUUID();
+      for (const peer of this.audience()) {
+        if (message.type === "reaction" && seat !== null) {
           this.send(peer, {
             type: "reaction",
             id,
@@ -1251,59 +1258,31 @@ export class GameRoom extends DurableObject<Env> {
             kind: message.kind,
             target: message.target,
           });
+          continue;
         }
-        return;
-      }
-      const player =
-        seat !== null
-          ? seats.find((p) => p.seat === seat && p.control === "human")
-          : undefined;
-      const spectator =
-        seat === null && attachment.member
-          ? this.members().find(
-              (m) =>
-                m.id === attachment.member &&
-                m.approved === 1 &&
-                m.spectator === 1,
-            )
-          : undefined;
-      const rateKey = player
-        ? `seat:${player.seat}`
-        : spectator
-          ? `member:${spectator.id}`
-          : null;
-      if (!rateKey) return;
-      const recent = (this.chatTimes.get(rateKey) ?? []).filter(
-        (t) => now - t < 5000,
-      );
-      if (recent.length >= 5)
-        return this.send(socket, { type: "chat-limited" });
-      this.chatTimes.set(rateKey, [...recent, now]);
-      const id = crypto.randomUUID();
-      for (const peer of this.socketsWhere(
-        (a) => a.synced && !a.departing && this.isApproved(a),
-      )) {
+        if (message.type !== "chat") continue;
         const recipient = peer.deserializeAttachment() as Attachment;
-        if (player) {
-          this.send(peer, {
-            type: "chat",
-            id,
-            seat: player.seat,
-            name: player.name,
-            text: message.text,
-            mine: recipient.seat === player.seat,
-          });
-        } else if (spectator) {
-          this.send(peer, {
-            type: "chat",
-            id,
-            seat: null,
-            spectator: true,
-            name: spectator.name,
-            text: message.text,
-            mine: recipient.member === spectator.id,
-          });
-        }
+        this.send(
+          peer,
+          viewer
+            ? {
+                type: "chat",
+                id,
+                seat: null,
+                name: viewer.name,
+                text: message.text,
+                mine: recipient.spectator?.id === viewer.id,
+                spectator: true,
+              }
+            : {
+                type: "chat",
+                id,
+                seat,
+                name: player?.name ?? "",
+                text: message.text,
+                mine: recipient.seat === seat,
+              },
+        );
       }
       return;
     }
@@ -1334,8 +1313,6 @@ export class GameRoom extends DurableObject<Env> {
     if (!attachment.synced) return;
     if (message.type === "lobby")
       return this.handleLobby(socket, attachment, message);
-    if (message.type === "appearance")
-      return this.handleAppearance(socket, attachment, message);
     if (attachment.seat === null)
       return this.reject(socket, message.id, "not-seated");
     // A device acts for its own seat, or names one of its local players.
@@ -1442,28 +1419,19 @@ export class GameRoom extends DurableObject<Env> {
     attachment: Attachment,
     lastSeq: number | null,
   ): void {
-    const approved = this.isApproved(attachment);
-    const saved = approved ? this.readState() : null;
+    const saved = this.readState();
     const seq = saved?.seq ?? 0;
     const replay =
       saved !== null &&
       lastSeq !== null &&
       lastSeq <= seq &&
       seq - lastSeq <= 500;
-    const pending = approved ? this.readMeta<PendingDice>("pendingDice") : null;
-    const lastProof = approved
-      ? this.ctx.storage.sql
-          .exec<{ proof: string }>(
-            "SELECT proof FROM events WHERE proof IS NOT NULL ORDER BY seq DESC LIMIT 1",
-          )
-          .toArray()[0]
-      : undefined;
-    const spectator =
-      attachment.seat === null &&
-      (attachment.spectator === true ||
-        this.members().some(
-          (member) => member.id === attachment.member && member.spectator === 1,
-        ));
+    const pending = this.readMeta<PendingDice>("pendingDice");
+    const lastProof = this.ctx.storage.sql
+      .exec<{ proof: string }>(
+        "SELECT proof FROM events WHERE proof IS NOT NULL ORDER BY seq DESC LIMIT 1",
+      )
+      .toArray()[0];
     this.send(socket, {
       type: "welcome",
       protocolVersion: PROTOCOL_VERSION,
@@ -1471,7 +1439,7 @@ export class GameRoom extends DurableObject<Env> {
       you: {
         seat: attachment.seat,
         member: attachment.member ?? null,
-        ...(spectator ? { spectator: true } : {}),
+        ...(attachment.spectator ? { spectator: attachment.spectator } : {}),
       },
       seq,
       snapshot: saved && !replay ? toPublic(saved.state) : null,
@@ -1526,170 +1494,6 @@ export class GameRoom extends DurableObject<Env> {
     );
   }
 
-  private handleAppearance(
-    socket: WebSocket,
-    attachment: Attachment,
-    message: Extract<ClientMessage, { type: "appearance" }>,
-  ): void {
-    const seat = attachment.seat;
-    if (seat === null) {
-      this.reject(socket, message.id, "not-seated");
-      return;
-    }
-    if (this.commandUsed(seat, message.id)) {
-      this.reject(socket, message.id, "duplicate");
-      return;
-    }
-    const targetSeat = message.seat ?? seat;
-    if (!this.controlledSeats(seat).includes(targetSeat)) {
-      this.reject(socket, message.id, "not-your-seat");
-      return;
-    }
-    const entry = this.seats().find(
-      (candidate) => candidate.seat === targetSeat,
-    );
-    if (entry?.control !== "human") {
-      this.reject(socket, message.id, "not-a-human");
-      return;
-    }
-    const sanitized = sanitizeAppearanceInput(message.appearance, targetSeat);
-    this.ctx.storage.transactionSync(() => {
-      this.ensureAppearanceSchema();
-      this.ctx.storage.sql.exec(
-        "UPDATE seats SET appearance_json=? WHERE seat=?",
-        JSON.stringify(sanitized),
-        targetSeat,
-      );
-      this.rememberCommand(seat, message.id);
-    });
-    this.broadcast({ type: "lobby", lobby: this.lobby() });
-    this.send(socket, { type: "ack", id: message.id });
-  }
-
-  async putAvatar(
-    token: string,
-    requestedSeat: Seat | null,
-    mime: "image/webp" | "image/png",
-    data: Uint8Array,
-  ): Promise<
-    | { ok: true; seat: Seat; faceVersion: number }
-    | { error: string; status: 401 | 403 | 404 | 429 }
-  > {
-    if (this.deletingRoom || !this.readMeta("room")) {
-      return { error: "room-not-found", status: 404 };
-    }
-    const tokenHash = await hashToken(token);
-    const entry = this.seats().find(
-      (candidate) =>
-        candidate.control === "human" && candidate.token_hash === tokenHash,
-    );
-    if (!entry) {
-      const member = this.members().find(
-        (candidate) => candidate.token_hash === tokenHash,
-      );
-      if (member) return { error: "forbidden", status: 403 };
-      return { error: "unauthorized", status: 401 };
-    }
-    const targetSeat = requestedSeat ?? entry.seat;
-    if (!this.controlledSeats(entry.seat).includes(targetSeat)) {
-      return { error: "forbidden", status: 403 };
-    }
-    const now = Date.now();
-    const recent = (this.avatarUploadTimes.get(targetSeat) ?? []).filter(
-      (timestamp) => now - timestamp < 60_000,
-    );
-    if (recent.length >= 8) {
-      return { error: "rate-limited", status: 429 };
-    }
-    this.avatarUploadTimes.set(targetSeat, [...recent, now]);
-    const prevSeq = this.readMeta<number>(`avatar_seq:${targetSeat}`) ?? 0;
-    const nextVersion = prevSeq + 1;
-    this.ctx.storage.transactionSync(() => {
-      this.ensureAppearanceSchema();
-      this.writeMeta(`avatar_seq:${targetSeat}`, nextVersion);
-      this.ctx.storage.sql.exec(
-        "INSERT OR REPLACE INTO seat_avatars(seat, mime, data, version, updated_at) VALUES(?, ?, ?, ?, ?)",
-        targetSeat,
-        mime,
-        data,
-        nextVersion,
-        now,
-      );
-    });
-    this.broadcast({ type: "lobby", lobby: this.lobby() });
-    return { ok: true, seat: targetSeat, faceVersion: nextVersion };
-  }
-
-  async deleteAvatar(
-    token: string,
-    requestedSeat: Seat | null,
-  ): Promise<
-    | { ok: true; seat: Seat; faceVersion: null }
-    | { error: string; status: 401 | 403 | 404 }
-  > {
-    if (this.deletingRoom || !this.readMeta("room")) {
-      return { error: "room-not-found", status: 404 };
-    }
-    const tokenHash = await hashToken(token);
-    const entry = this.seats().find(
-      (candidate) =>
-        candidate.control === "human" && candidate.token_hash === tokenHash,
-    );
-    if (!entry) {
-      const member = this.members().find(
-        (candidate) => candidate.token_hash === tokenHash,
-      );
-      if (member) return { error: "forbidden", status: 403 };
-      return { error: "unauthorized", status: 401 };
-    }
-    const targetSeat = requestedSeat ?? entry.seat;
-    if (!this.controlledSeats(entry.seat).includes(targetSeat)) {
-      return { error: "forbidden", status: 403 };
-    }
-    this.ctx.storage.transactionSync(() => {
-      this.ensureAppearanceSchema();
-      this.deleteSeatAvatar(targetSeat);
-    });
-    this.broadcast({ type: "lobby", lobby: this.lobby() });
-    return { ok: true, seat: targetSeat, faceVersion: null };
-  }
-
-  async getAvatar(
-    token: string,
-    targetSeat: Seat,
-  ): Promise<
-    | { mime: string; data: Uint8Array; version: number }
-    | { error: string; status: 401 | 403 | 404 }
-  > {
-    if (this.deletingRoom || !this.readMeta("room")) {
-      return { error: "room-not-found", status: 404 };
-    }
-    const tokenHash = await hashToken(token);
-    const humanSeat = this.seats().find(
-      (candidate) =>
-        candidate.control === "human" && candidate.token_hash === tokenHash,
-    );
-    if (!humanSeat) {
-      const member = this.members().find(
-        (candidate) => candidate.token_hash === tokenHash,
-      );
-      if (!member) return { error: "unauthorized", status: 401 };
-      if (member.approved !== 1) return { error: "forbidden", status: 403 };
-    }
-    if (!this.avatarTableReady) {
-      return { error: "avatar-not-found", status: 404 };
-    }
-    const row = this.ctx.storage.sql
-      .exec<{ mime: string; data: ArrayBuffer; version: number }>(
-        "SELECT mime, data, version FROM seat_avatars WHERE seat=?",
-        targetSeat,
-      )
-      .toArray()[0];
-    if (!row) return { error: "avatar-not-found", status: 404 };
-    const bytes = new Uint8Array(row.data);
-    return { mime: row.mime, data: bytes, version: row.version };
-  }
-
   /**
    * Room operations. The leader runs the room; any seated device may also add
    * a player who shares its screen, and remove that player again.
@@ -1720,6 +1524,54 @@ export class GameRoom extends DurableObject<Env> {
       this.broadcast({ type: "lobby", lobby: this.lobby() });
       this.send(socket, { type: "ack", id: message.id });
     };
+    if (op.type === "character") {
+      if (saved || (this.readMeta<number>("rulesVersion") ?? 0) < 16)
+        return this.reject(socket, message.id, "game-already-started");
+      // Cards 4 to 7 belong to rules 19; an older lobby cannot use them.
+      if (
+        (op.skill ?? 0) > 3 &&
+        (this.readMeta<number>("rulesVersion") ?? 0) <
+          ((op.skill ?? 0) > 7 ? 20 : 19)
+      )
+        return this.reject(socket, message.id, "bad-request");
+      if (
+        !this.controlledSeats(seat).includes(op.seat) &&
+        !(
+          leader &&
+          this.seats().some((s) => s.seat === op.seat && s.control === "bot")
+        )
+      )
+        return this.reject(socket, message.id, "not-authorized");
+      const colors = this.colors();
+      if (op.color !== undefined) {
+        const previous = colors.indexOf(op.color);
+        if (
+          previous !== op.seat &&
+          this.seats().some((s) => s.seat === previous)
+        )
+          return this.reject(socket, message.id, "seat-taken");
+        if (previous >= 0) colors[previous] = colors[op.seat];
+        colors[op.seat] = op.color;
+      }
+      done(() => {
+        this.writeMeta("colors", colors);
+        if (op.skill !== undefined)
+          this.writeMeta(
+            "skills",
+            SEATS.map((s) => (s === op.seat ? op.skill : this.skill(s))),
+          );
+        this.writeMeta(
+          "characters",
+          SEATS.map((s) => (s === op.seat ? op.value : this.character(s))),
+        );
+        if (op.glbId !== undefined)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s === op.seat ? op.glbId : this.glbId(s))),
+          );
+      });
+      return finish();
+    }
     if (op.type === "add-local" || op.type === "remove-local") {
       if (saved) return this.reject(socket, message.id, "game-already-started");
       const entry = this.seats().find(
@@ -1754,8 +1606,14 @@ export class GameRoom extends DurableObject<Env> {
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
-        this.deleteSeatAvatar(op.seat);
+        const glbIds = this.readMeta<(string | null)[]>("glbIds");
+        if (glbIds) {
+          const next = [...glbIds];
+          next[op.seat] = null;
+          this.writeMeta("glbIds", next);
+        }
       });
+      this.chatTimes.delete(`seat:${op.seat}`);
       this.compactLobbySeats();
       this.seatWaitingMembers();
       return finish();
@@ -1813,7 +1671,12 @@ export class GameRoom extends DurableObject<Env> {
               "DELETE FROM meta WHERE k=?",
               `takeover:${op.seat}`,
             );
-            this.deleteSeatAvatar(op.seat);
+            const glbIds = this.readMeta<(string | null)[]>("glbIds");
+            if (glbIds) {
+              const next = [...glbIds];
+              next[op.seat] = null;
+              this.writeMeta("glbIds", next);
+            }
           });
           this.chatTimes.delete(`seat:${op.seat}`);
           this.compactLobbySeats();
@@ -1821,10 +1684,10 @@ export class GameRoom extends DurableObject<Env> {
           return finish();
         }
         const kickedSeats = this.controlledSeats(op.seat);
-        const kickedSockets = this.ctx.getWebSockets().filter((socket) => {
-          const attachment =
-            socket.deserializeAttachment() as Attachment | null;
-          return attachment !== null && attachment.seat === op.seat;
+        const kickedSockets = this.ctx.getWebSockets().filter((candidate) => {
+          const current =
+            candidate.deserializeAttachment() as Attachment | null;
+          return current !== null && current.seat === op.seat;
         });
         done(() => {
           for (const s of kickedSeats) {
@@ -1842,7 +1705,12 @@ export class GameRoom extends DurableObject<Env> {
               "DELETE FROM meta WHERE k=?",
               `takeover:${s}`,
             );
-            this.deleteSeatAvatar(s);
+          }
+          const glbIds = this.readMeta<(string | null)[]>("glbIds");
+          if (glbIds) {
+            const next = [...glbIds];
+            for (const s of kickedSeats) next[s] = null;
+            this.writeMeta("glbIds", next);
           }
         });
         for (const s of kickedSeats) this.chatTimes.delete(`seat:${s}`);
@@ -1857,28 +1725,23 @@ export class GameRoom extends DurableObject<Env> {
         this.seatWaitingMembers();
         return finish();
       }
-      case "lock": {
-        const newlyApprovedIds = !op.locked
-          ? this.members()
-              .filter((member) => member.approved === 0)
-              .map((member) => member.id)
-          : [];
+      case "lock":
         done(() => {
           this.writeMeta("locked", op.locked);
           // Opening the door admits everyone who was waiting at it.
           if (!op.locked)
-            this.ctx.storage.sql.exec("UPDATE members SET approved=1");
+            this.ctx.storage.sql.exec(
+              "UPDATE members SET approved=1 WHERE approved=0",
+            );
         });
         this.seatWaitingMembers();
-        this.welcomeApprovedMembers(newlyApprovedIds);
         return finish();
-      }
       case "admit":
       case "deny": {
         const member = this.members().find((entry) => entry.id === op.member);
-        if (!member) return this.reject(socket, message.id, "member-not-found");
+        if (!member || member.approved === 2)
+          return this.reject(socket, message.id, "member-not-found");
         if (op.type === "admit") {
-          const wasUnapproved = member.approved === 0;
           done(() =>
             this.ctx.storage.sql.exec(
               "UPDATE members SET approved=1 WHERE id=?",
@@ -1886,11 +1749,9 @@ export class GameRoom extends DurableObject<Env> {
             ),
           );
           this.seatWaitingMembers();
-          if (wasUnapproved) this.welcomeApprovedMembers([op.member]);
           return finish();
         }
         const sockets = this.memberSockets(op.member);
-        this.chatTimes.delete(`member:${op.member}`);
         done(() =>
           this.ctx.storage.sql.exec(
             "DELETE FROM members WHERE id=?",
@@ -1901,6 +1762,12 @@ export class GameRoom extends DurableObject<Env> {
           turnedAway.close(4003, "Not admitted");
         return finish();
       }
+      case "spectators":
+        done(() => this.writeMeta("spectators", op.enabled));
+        if (!op.enabled)
+          for (const viewer of this.spectatorSockets())
+            viewer.close(1000, "Watching closed");
+        return finish();
       case "replace-bot":
         return this.replaceBot(socket, seat, message.id, op);
       case "return-to-lobby":
@@ -1919,7 +1786,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (saved) return this.reject(socket, message.id, "game-already-started");
     if (op.type === "settings") {
-      const config = op.config;
+      const config = { ...op.config, capacity: room.config.capacity };
       done(() => this.writeMeta("room", { ...room, config }));
       return finish();
     }
@@ -1964,7 +1831,12 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
-          this.deleteSeatAvatar(target);
+          const glbIds = this.readMeta<(string | null)[]>("glbIds");
+          if (glbIds) {
+            const next = [...glbIds];
+            next[target] = null;
+            this.writeMeta("glbIds", next);
+          }
         }
       });
       if (!adding) {
@@ -1984,13 +1856,19 @@ export class GameRoom extends DurableObject<Env> {
       );
     // Seats keep their lobby number (colour and corner) in the match, so a
     // three-player room can leave any one of the four places empty.
-    const allSeats: SeatInfo[] = SEATS.flatMap((index) => {
+    const allSeats: SeatInfo[] = SEATS.slice(
+      0,
+      room.config.capacity ?? 4,
+    ).flatMap((index) => {
       const entry = seats.find((candidate) => candidate.seat === index);
       if (!entry && !fillBots) return [];
       return [
         {
           playerId: `seat-${index}`,
           name: entry?.name ?? BOT_NAMES[index],
+          ...((this.readMeta<number>("rulesVersion") ?? 0) >= 16
+            ? { character: this.character(index), skill: this.skill(index) }
+            : {}),
           control: entry?.control ?? "bot",
           seat: index,
           ...(entry?.control !== "human"
@@ -2009,7 +1887,7 @@ export class GameRoom extends DurableObject<Env> {
       {
         ...room.config,
         gameId: room.roomCode,
-        ...frozenRules(rulesVersion),
+        ...frozenRules(rulesVersion, room.config.capacity),
       },
       allSeats,
       seed,
@@ -2065,7 +1943,7 @@ export class GameRoom extends DurableObject<Env> {
     if (this.readMeta("pendingDice"))
       return this.reject(socket, id, "randomness-pending");
     const member = this.members().find((entry) => entry.id === op.member);
-    if (member?.approved !== 1 || member.spectator === 1)
+    if (member?.approved !== 1)
       return this.reject(socket, id, "member-not-found");
     const target = this.seats().find((entry) => entry.seat === op.seat);
     if (target?.control !== "bot") return this.reject(socket, id, "not-a-bot");
@@ -2080,17 +1958,10 @@ export class GameRoom extends DurableObject<Env> {
       false,
       () => {
         this.ensureBotDifficultyColumn();
-        this.ensureAppearanceSchema();
-        this.deleteSeatAvatar(op.seat);
         this.ctx.storage.sql.exec(
-          "UPDATE seats SET name=?,control='human',token_hash=?,bot_difficulty=NULL,appearance_json=? WHERE seat=?",
+          "UPDATE seats SET name=?,control='human',token_hash=?,bot_difficulty=NULL WHERE seat=?",
           member.name,
           member.token_hash,
-          member.appearance
-            ? JSON.stringify(
-                sanitizeAppearanceInput(member.appearance, op.seat),
-              )
-            : null,
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM members WHERE id=?", member.id);
@@ -2464,8 +2335,6 @@ export class GameRoom extends DurableObject<Env> {
         await this.ctx.storage.deleteAll();
         // Keep expired and unknown rooms storage-free, including after eviction.
         this.schemaReady = false;
-        this.avatarTableReady = false;
-        this.avatarUploadTimes.clear();
         this.deletingRoom = false;
         return;
       }

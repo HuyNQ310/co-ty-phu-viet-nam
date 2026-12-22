@@ -4,7 +4,7 @@ export type CountryId = (typeof COUNTRY_IDS)[number];
 export type BoardSide = 1 | 2 | 3 | 4;
 export type BuildLevel = 0 | 1 | 2 | 3 | 4 | 5;
 /** Frozen layout of a match; old saves without a marker use "legacy". */
-export type BoardRule = "country" | "legacy";
+export type BoardRule = "country" | "legacy" | "six" | "eight";
 /**
  * Frozen economy of a match. "reference" (rules version 4) follows the
  * reference game's grid and fees; "prototype" (rules versions 2-3, and saves
@@ -32,7 +32,7 @@ export type CityTile = {
   readonly kind: "city";
   readonly index: number;
   readonly country: CountryId;
-  readonly city: 1 | 2 | 3;
+  readonly city: 1 | 2 | 3 | 4 | 5;
   readonly side: BoardSide;
 };
 
@@ -47,11 +47,12 @@ export type Tile =
   | CityTile
   | ResortTile
   | { readonly kind: "start"; readonly index: 0 }
-  | { readonly kind: "island"; readonly index: 8 }
-  | { readonly kind: "championship"; readonly index: 16 }
-  | { readonly kind: "world-tour"; readonly index: 24 }
-  | { readonly kind: "chance"; readonly index: 3 | 12 | 14 | 19 | 20 | 28 }
-  | { readonly kind: "tax"; readonly index: 29 | 30 };
+  | { readonly kind: "island"; readonly index: number }
+  | { readonly kind: "championship"; readonly index: number }
+  | { readonly kind: "world-tour"; readonly index: number }
+  | { readonly kind: "chance"; readonly index: number }
+  | { readonly kind: "tai-xiu"; readonly index: number }
+  | { readonly kind: "tax"; readonly index: number };
 
 export type BuildLevelConfig = {
   readonly level: BuildLevel;

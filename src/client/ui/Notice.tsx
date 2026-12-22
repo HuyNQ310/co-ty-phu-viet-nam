@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import type { CSSProperties, Ref } from "react";
+import { type CSSProperties, type Ref, useId } from "react";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
 import { money, PLAYER_COLORS, tileName } from "./board-display.js";
@@ -27,13 +27,20 @@ const SIGNS = {
   buyout: { x: 530, y: 265, width: 231 },
 } as const;
 
+export function buyoutScene(buyer: number, owner: number) {
+  const b = buyer % 4;
+  const o = owner % 4 === b ? (owner + 1) % 4 : owner % 4;
+  return `buyout-${b}-${o}`;
+}
+
 /** The scene in its cloud, with the real price written on its blank sign. */
-function NoticeArt({ scene, price }: { scene: string; price: string }) {
+export function NoticeArt({ scene, price }: { scene: string; price: string }) {
   const sign = SIGNS[scene.startsWith("buyout") ? "buyout" : "buy"];
+  const clipId = useId();
   return (
     <svg className="notice-art" viewBox="0 0 800 470" aria-hidden="true">
       <defs>
-        <clipPath id="notice-stage">
+        <clipPath id={clipId}>
           <path d={STAGE} />
         </clipPath>
       </defs>
@@ -43,14 +50,14 @@ function NoticeArt({ scene, price }: { scene: string; price: string }) {
         width="800"
         height="470"
         preserveAspectRatio="xMidYMid slice"
-        clipPath="url(#notice-stage)"
+        clipPath={`url(#${clipId})`}
       />
       <text
         x={sign.x}
         y={sign.y}
         textAnchor="middle"
         dominantBaseline="central"
-        fontFamily="Trebuchet MS, Segoe UI, sans-serif"
+        fontFamily="var(--font-ui), Trebuchet MS, Segoe UI, sans-serif"
         // About 0.6 em per character keeps "1,16 M" inside the sign too.
         fontSize={Math.min(sign.width / 4, (sign.width * 1.3) / price.length)}
         fontWeight="900"
@@ -94,16 +101,17 @@ export default function PurchaseNotice({
     null;
   const verbFr = buyout ? "racheter" : "acheter";
   const verbEn = buyout ? "buy out" : "buy";
+  const verbVi = buyout ? "mua lại" : "mua";
   const headline = own
     ? t(
         `Vous n’avez pas assez d’argent pour ${verbFr} ${city}`,
         `You don’t have enough money to ${verbEn} ${city}`,
-        `Bạn không đủ tiền để ${verbEn} ${city}`,
+        `Bạn không đủ tiền để ${verbVi} ${city}`,
       )
     : t(
         `${name} n’a pas assez d’argent pour ${verbFr} ${city}`,
         `${name} doesn’t have enough money to ${verbEn} ${city}`,
-        `${name} không đủ tiền để ${verbEn} ${city}`,
+        `${name} không đủ tiền để ${verbVi} ${city}`,
       );
   return (
     <dialog
@@ -130,8 +138,8 @@ export default function PurchaseNotice({
         <NoticeArt
           scene={
             buyout && owner !== null
-              ? `buyout-${event.seat}-${owner}`
-              : `buy-${event.seat}`
+              ? `buyout-${event.seat % 4}-${owner % 4 === event.seat % 4 ? (owner + 1) % 4 : owner % 4}`
+              : `buy-${event.seat % 4}`
           }
           price={money(event.price)}
         />

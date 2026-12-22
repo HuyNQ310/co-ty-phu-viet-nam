@@ -7,8 +7,11 @@ import {
   applyEvent,
   applyTimeout,
   botAction,
+  chanceDeck,
   createGame,
   DEFAULT_GAME_CONFIG,
+  decisionWindow,
+  type GameConfig,
   type GameState,
   getPlayer,
   getProperty,
@@ -17,10 +20,16 @@ import {
   legalActions,
   MARKET_CARDS,
   netWorth,
-  type PublicState,
-  powerCutRemainingLaps,
+  powerCutActive,
+  powerCutRemaining,
   propertyRent,
+  skillBonus,
+  skillCooldownRemaining,
+  skillRent,
+  skillRentRelief,
+  TROLL_CHANCE_CARDS,
   toPublic,
+  trollScalePercent,
   WORLD_EVENTS,
   worldEventTurnsRemaining,
 } from "./index.js";
@@ -71,6 +80,81 @@ function position(state: GameState, value: number): GameState {
 const roll = { type: "Roll" } as const;
 const pass = { type: "Decline" } as const;
 describe("market rules", () => {
+  it("pays independent skill cards with capped growth", () => {
+    const state = game();
+    const player = state.players[0];
+    for (const character of [0, 1, 2, 3]) {
+      expect(
+        [0, 1, 2, 3].map((skill) =>
+          skillBonus(state, { ...player, character, skill }),
+        ),
+      ).toEqual([40000, 28000, 34000, 30000]);
+    }
+    const properties = state.properties.map((p) => ({
+      ...p,
+      level: 1 as const,
+    }));
+    for (const skill of [1, 2, 3])
+      expect(
+        skillBonus(
+          { ...state, properties },
+          {
+            ...player,
+            skill,
+            laps: 10,
+            properties: properties.map((p) => p.tile),
+          },
+        ),
+      ).toBe(48000);
+  });
+  it.each(["six", "eight"] as const)(
+    "handles extended movement, rent and duplicate skills on %s",
+    (boardRule) => {
+      const capacity = boardRule === "six" ? 6 : 8;
+      const start = createGame(
+        { ...DEFAULT_GAME_CONFIG, boardRule, roundPowerCut: true },
+        Array.from({ length: capacity }, (_, i) => ({
+          name: `P${i}`,
+          playerId: `p${i}`,
+          control: "human" as const,
+          character: 4,
+        })),
+        7,
+        { now: 0 },
+      ).state;
+      const size = 16 + capacity * 4;
+      const board = getBoard(start.config);
+      expect(board.length).toBe(size);
+      expect(board[size / 4].kind).toBe("island");
+      expect(board[size / 2].kind).toBe("championship");
+      expect(board[(3 * size) / 4].kind).toBe("world-tour");
+      for (const p of start.properties)
+        expect(propertyRent(start, p.tile)).toBeGreaterThanOrEqual(0);
+      const next = act(position(start, size - 2), roll);
+      expect(getPlayer(next, start.activeSeat)).toMatchObject({
+        position: 1,
+        laps: 1,
+        cash: start.config.startingCash + start.config.startSalary + 40000,
+      });
+      const cut = {
+        ...start,
+        championshipHost: { tile: 1, multiplier: 2 },
+        properties: start.properties.map((p) =>
+          p.tile === 1
+            ? {
+                ...p,
+                owner: start.activeSeat,
+                powerCutUntilRound: 4,
+                powerCutUntilLap: 3,
+              }
+            : p,
+        ),
+      };
+      expect(propertyRent({ ...cut, round: 3 }, 1)).toBe(0);
+      expect(propertyRent({ ...cut, round: 4 }, 1)).toBeGreaterThan(0);
+    },
+  );
+
   it("keeps the old deck and normal turn for older rooms", () => {
     const old = game(false);
     expect(old.deck).toHaveLength(36);
@@ -202,13 +286,34 @@ describe("whole board calendar", () => {
       expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
         start.config.startingCash * 0.9,
       );
-    else if (kind === "tet")
+    else if (kind === "subsidy")
+      expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
+        start.config.startingCash + 100_000,
+      );
+    else if (kind === "food_fest")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(
+          start.config.startingCash - 20_000,
+        );
+    else if (kind === "shark_tank")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(start.config.startingCash);
+    else if (kind === "tax_refund")
+      for (const s of next.turnOrder)
+        expect(getPlayer(next, s).cash).toBe(
+          start.config.startingCash + 40_000,
+        );
+    else if (kind === "charity_day") {
+      expect(getPlayer(next, start.turnOrder[0]).cash).toBe(
+        start.config.startingCash,
+      );
+    } else if (kind === "tet")
       expect(
         next.turnOrder.map(
           (s) => getPlayer(next, s).cash - start.config.startingCash,
         ),
       ).toEqual([50000, 70000, 90000, 110000]);
-    else if (kind === "crisis") {
+    else if (kind === "crisis" || kind === "inflation") {
       const pending = {
         kind: "buy",
         tile: 3,
@@ -217,26 +322,44 @@ describe("whole board calendar", () => {
         maxLevel: 2,
       } as const;
       const buy = { type: "Buy", level: 2 } as const;
-      expect(landPrice(next, 3)).toBe(landPrice(base, 3) * 0.7);
+      const delta =
+        kind === "crisis"
+          ? -Math.round(landPrice(base, 3) * 0.3)
+          : Math.round(landPrice(base, 3) * 0.25);
+      expect(landPrice(next, 3)).toBe(landPrice(base, 3) + delta);
       expect(actionCost({ ...next, pending }, buy)).toBe(
-        actionCost({ ...base, pending }, buy) - landPrice(base, 3) * 0.3,
+        actionCost({ ...base, pending }, buy) + delta,
       );
     } else {
       expect(tiles.length).toBeGreaterThan(0);
-      if (kind === "storm") expect(tiles).toHaveLength(3);
-      if (kind === "tourism") expect(tiles).toHaveLength(4);
-      if (kind === "concert") expect(tiles).toHaveLength(1);
+      if (kind === "storm" || kind === "traffic" || kind === "flood")
+        expect(tiles).toHaveLength(3);
+      if (kind === "land_grab" || kind === "night_owl")
+        expect(tiles).toHaveLength(2);
+      if (kind === "tourism" || kind === "free_parking")
+        expect(tiles).toHaveLength(4);
+      if (kind === "concert" || kind === "golden_hour")
+        expect(tiles).toHaveLength(1);
+      const mult =
+        kind === "storm"
+          ? 0.5
+          : kind === "flood"
+            ? 0.25
+            : kind === "blackout" || kind === "free_parking"
+              ? 0
+              : kind === "tourism" || kind === "traffic"
+                ? 1.5
+                : kind === "night_owl"
+                  ? 1.75
+                  : kind === "land_grab"
+                    ? 2.5
+                    : kind === "golden_hour"
+                      ? 3
+                      : 2;
       for (const p of next.properties)
         expect(propertyRent(next, p.tile)).toBe(
           Math.round(
-            propertyRent(base, p.tile) *
-              (tiles.includes(p.tile)
-                ? kind === "storm"
-                  ? 0.5
-                  : kind === "tourism"
-                    ? 1.5
-                    : 2
-                : 1),
+            propertyRent(base, p.tile) * (tiles.includes(p.tile) ? mult : 1),
           ),
         );
     }
@@ -246,204 +369,875 @@ describe("whole board calendar", () => {
   });
 });
 
-function prop(state: PublicState, tile: number) {
-  const entry = getProperty(state, tile);
-  if (!entry) throw new Error(`Missing property ${tile}`);
-  return entry;
-}
-describe("countdown helpers", () => {
-  it("tracks powerCutRemainingLaps from 3 to 0 and resets on owner change, sale, or bankruptcy", () => {
-    const base = game(true, 2);
-    const bought = applyEvent(base, {
-      type: "PropertyBought",
-      seat: 0,
-      tile: 1,
-      level: 1,
-      amount: 100_000,
-    });
-    const cut = applyEvent(bought, {
-      type: "PowerCut",
-      seat: 1,
-      tile: 1,
-      untilLap: 3,
-    });
-    expect(powerCutRemainingLaps(cut, prop(cut, 1))).toBe(3);
-
-    const lap1 = applyEvent(cut, {
-      type: "PlayerMoved",
-      seat: 0,
-      position: 0,
-      laps: 1,
-    });
-    expect(powerCutRemainingLaps(lap1, prop(lap1, 1))).toBe(2);
-
-    const lap2 = applyEvent(lap1, {
-      type: "PlayerMoved",
-      seat: 0,
-      position: 0,
-      laps: 2,
-    });
-    expect(powerCutRemainingLaps(lap2, prop(lap2, 1))).toBe(1);
-
-    const lap3 = applyEvent(lap2, {
-      type: "PlayerMoved",
-      seat: 0,
-      position: 0,
-      laps: 3,
-    });
-    expect(powerCutRemainingLaps(lap3, prop(lap3, 1))).toBe(0);
-
-    const boughtOut = applyEvent(cut, {
-      type: "BoughtOut",
-      seat: 1,
-      previousOwner: 0,
-      tile: 1,
-      amount: 200_000,
-    });
-    expect(powerCutRemainingLaps(boughtOut, prop(boughtOut, 1))).toBe(0);
-
-    const sold = applyEvent(cut, {
-      type: "PropertySold",
-      seat: 0,
-      tile: 1,
-      amount: 100_000,
-    });
-    expect(powerCutRemainingLaps(sold, prop(sold, 1))).toBe(0);
-
-    const bankrupt = applyEvent(cut, {
-      type: "PlayerBankrupt",
-      seat: 0,
-      creditor: null,
-      writtenOff: 0,
-      turnOrder: [1],
-      roundSeatsRemaining: [1],
-    });
-    expect(powerCutRemainingLaps(bankrupt, prop(bankrupt, 1))).toBe(0);
+describe("quick auctions", () => {
+  function quick(extra: Partial<GameConfig> = {}) {
+    return createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        marketEvents: true,
+        auctionRule: "quick",
+        festivalCount: 0,
+        timeLimitMinutes: null,
+        ...extra,
+      },
+      Array.from({ length: 4 }, (_, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+  }
+  it("keeps the player who declined out of the sale", () => {
+    const start = quick();
+    let state = act(act(start, roll), pass);
+    const [a, b, c, d] = start.turnOrder;
+    expect(state.pending).toMatchObject({ kind: "auction", seat: b });
+    if (state.pending?.kind !== "auction") throw new Error("Missing sale");
+    expect(state.pending.queue).toEqual([b, c, d]);
+    for (let i = 0; i < 3; i++) state = act(state, pass);
+    expect(getProperty(state, 3)?.owner).toBeNull();
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(a).toBe(start.activeSeat);
   });
-
-  it("counts down worldEventTurnsRemaining across turns and handles mid-round bankruptcy", () => {
-    const start = game(true, 4);
-    expect(worldEventTurnsRemaining(start)).toBe(0);
-
-    const eventStart = finish({ ...start, round: 3, nextEventRound: 4 }, [
-      WORLD_EVENTS.indexOf("crisis"),
-      0,
-      1,
-      2,
-      3,
-      2,
-    ]);
-    expect(eventStart.worldEvent?.kind).toBe("crisis");
-    expect(worldEventTurnsRemaining(eventStart)).toBe(4);
-
-    // Seat 1 bankrupts mid-round, leaving seats 0, 2, 3 in the round order.
-    const afterBankrupt = applyEvent(eventStart, {
-      type: "PlayerBankrupt",
-      seat: 1,
-      creditor: null,
-      writtenOff: 0,
-      turnOrder: [0, 2, 3],
-      roundSeatsRemaining: [2, 3],
-    });
-    expect(worldEventTurnsRemaining(afterBankrupt)).toBe(2);
-
-    const oneLeft = applyEvent(afterBankrupt, {
-      type: "TurnAdvanced",
-      activeSeat: 3,
-      round: afterBankrupt.round,
-      roundSeatsRemaining: [3],
-    });
-    expect(worldEventTurnsRemaining(oneLeft)).toBe(1);
-
-    // Even if roundSeatsRemaining contains a bankrupt seat, ignore it (min 1 while active).
-    const staleSeats = {
-      ...oneLeft,
-      roundSeatsRemaining: [1, 3] as const,
+  it("stops bidding at 110% of the land price", () => {
+    const start = quick();
+    let state = act(act(start, roll), pass);
+    const base = landPrice(state, 3);
+    let bids = 0;
+    while (state.pending?.kind === "auction") {
+      state = act(state, { type: "Bid" });
+      bids++;
+      if (bids > 10) throw new Error("Auction never closed");
+    }
+    expect(bids).toBe(4);
+    expect(getProperty(state, 3)?.owner).not.toBeNull();
+    const owner = getProperty(state, 3)?.owner as GameState["activeSeat"];
+    expect(start.config.startingCash - getPlayer(state, owner).cash).toBe(
+      Math.round(base * 1.1),
+    );
+  });
+  it("gives an auction 10 seconds and leaves other decisions alone", () => {
+    const config = { ...quick().config, decisionSeconds: 30 };
+    expect(decisionWindow(config, "auction")).toBe(10_000);
+    expect(decisionWindow(config, "buy")).toBe(30_000);
+    expect(
+      decisionWindow({ ...config, auctionRule: "classic" }, "auction"),
+    ).toBe(30_000);
+    expect(decisionWindow({ ...config, decisionSeconds: 10 }, "auction")).toBe(
+      10_000,
+    );
+  });
+  it("skips the sale when nobody else can pay the opening price", () => {
+    const start = quick();
+    const poor = {
+      ...start,
+      players: start.players.map((p) =>
+        p.seat === start.activeSeat ? p : { ...p, cash: 0 },
+      ),
     };
-    expect(worldEventTurnsRemaining(staleSeats)).toBe(1);
+    const state = act(act(poor, roll), pass);
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(getProperty(state, 3)?.owner).toBeNull();
+  });
+  it("opens no sale when the room turned auctions off", () => {
+    const state = act(act(quick({ auctions: false }), roll), pass);
+    expect(state.pending?.kind).not.toBe("auction");
+    expect(getProperty(state, 3)?.owner).toBeNull();
+  });
+  it("keeps the original sale for rooms without the quick rule", () => {
+    const start = game();
+    const state = act(act(start, roll), pass);
+    if (state.pending?.kind !== "auction") throw new Error("Missing sale");
+    expect(state.pending.queue).toContain(start.activeSeat);
+  });
+});
 
-    const finished = { ...oneLeft, status: "finished" as const };
-    expect(worldEventTurnsRemaining(finished)).toBe(0);
+describe("skill cards", () => {
+  function cards(skills: number[], cash = 1_000_000) {
+    const state = createGame(
+      { ...DEFAULT_GAME_CONFIG, skillCards: true, timeLimitMinutes: null },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    return {
+      ...state,
+      players: state.players.map((p) => ({ ...p, cash })),
+    };
+  }
+  it("pays the soup seller 7% of cash on passing Start, capped", () => {
+    const rich = cards([4, 0], 500_000);
+    expect(skillBonus(rich, rich.players[0])).toBe(35_000);
+    const very = cards([4, 0], 5_000_000);
+    expect(skillBonus(very, very.players[0])).toBe(70_000);
+    const poor = cards([4, 0], 100_000);
+    expect(skillBonus(poor, poor.players[0])).toBe(7_000);
+  });
+  it("gives the spender a bigger Start bonus and the warden a small one", () => {
+    const s = cards([6, 7]);
+    expect(skillBonus(s, s.players[0])).toBe(55_000);
+    expect(skillBonus(s, s.players[1])).toBe(15_000);
+  });
+  it("ignores the new cards in rooms without the card rule", () => {
+    const old = { ...cards([4, 6]), config: { ...DEFAULT_GAME_CONFIG } };
+    expect(skillBonus(old, old.players[0])).toBe(0);
+    expect(skillRent(old, 0, 1, 100_000)).toBe(100_000);
+  });
+  it("adjusts rent between payer and owner", () => {
+    const s = cards([0, 5, 6, 7]);
+    // Plain payer, creditor owner: owner collects 8% extra.
+    expect(skillRent(s, 0, 1, 100_000)).toBe(108_000);
+    // Creditor pays 8% extra to a plain owner.
+    expect(skillRent(s, 1, 0, 100_000)).toBe(108_000);
+    // Spender pays 5% extra.
+    expect(skillRent(s, 2, 0, 100_000)).toBe(105_000);
+    // Warden pays 12% less, at most 30k less.
+    expect(skillRent(s, 3, 0, 100_000)).toBe(88_000);
+    expect(skillRent(s, 3, 0, 400_000)).toBe(370_000);
+    // The effects stack: a warden paying a creditor.
+    expect(skillRent(s, 3, 1, 100_000)).toBe(96_000);
+  });
+  it("rounds charges up and discounts down to whole units", () => {
+    const s = cards([0, 5, 6, 7]);
+    expect(skillRent(s, 2, 0, 1_005)).toBe(1_056);
+    expect(skillRent(s, 3, 0, 1_005)).toBe(885);
+  });
+});
 
-    const afterRound = finish({ ...eventStart, ...oneLeft }, []);
-    expect(afterRound.worldEvent).toBeNull();
-    expect(worldEventTurnsRemaining(afterRound)).toBe(0);
+describe("skill actions", () => {
+  function active(skills: number[], extra: Partial<GameConfig> = {}) {
+    const state = createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        skillCards: true,
+        activeSkills: true,
+        timeLimitMinutes: null,
+        ...extra,
+      },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    // The first card goes to whoever rolls first, the rest follow in turn order.
+    const order = [
+      state.activeSeat,
+      ...state.players.map((p) => p.seat).filter((x) => x !== state.activeSeat),
+    ];
+    return {
+      ...state,
+      players: state.players.map((p) => ({
+        ...p,
+        skill: skills[order.indexOf(p.seat)],
+      })),
+    };
+  }
+  const use = { type: "UseSkill" } as const;
+  const cashOf = (state: GameState, seat: number) =>
+    state.players.find((p) => p.seat === seat)?.cash ?? 0;
+  function asSeat(state: GameState, seat: number) {
+    // Make `seat` the one to roll without playing the turns before it.
+    return {
+      ...state,
+      activeSeat: seat as GameState["activeSeat"],
+      pending: state.pending
+        ? { ...state.pending, seat: seat as GameState["activeSeat"] }
+        : state.pending,
+    } as GameState;
+  }
+  it("offers the skill only to its owner, in rooms with the rule", () => {
+    const state = active([8, 0]);
+    const first = state.activeSeat;
+    expect(legalActions(state, first)).toContainEqual(use);
+    const plain = active([0, 8]);
+    expect(legalActions(plain, plain.activeSeat)).not.toContainEqual(use);
+    const off = active([8, 0], { activeSkills: false });
+    expect(legalActions(off, off.activeSeat)).not.toContainEqual(use);
+  });
+  it("lets the motorbike driver pay 20k for 2 extra steps, then rest", () => {
+    const start = active([8, 0]);
+    const seat = start.activeSeat;
+    const before = getPlayer(start, seat);
+    let state = act(start, use);
+    expect(getPlayer(state, seat).cash).toBe(before.cash - 20_000);
+    expect(getPlayer(state, seat).skillArmed).toBe(true);
+    expect(getPlayer(state, seat).skillReadyRound).toBe(state.round + 4);
+    expect(state.pending).toMatchObject({ kind: "roll", seat });
+    expect(legalActions(state, seat)).not.toContainEqual(use);
+    state = act(state, roll);
+    const moved = getPlayer(state, seat).position;
+    expect(moved).toBe(
+      (before.position + 1 + 2 + 2) % getBoard(state.config).length,
+    );
+    expect(getPlayer(state, seat).skillArmed).toBeFalsy();
+  });
+  it("lets the drinker take 30k from the richest richer player", () => {
+    const base = active([9, 0, 0]);
+    const seat = base.activeSeat;
+    const rich = base.players.find((p) => p.seat !== seat)?.seat ?? 0;
+    const state = {
+      ...base,
+      players: base.players.map((p) =>
+        p.seat === rich ? { ...p, cash: p.cash + 500_000 } : p,
+      ),
+    };
+    const next = act(state, use);
+    expect(cashOf(next, seat)).toBe(cashOf(state, seat) + 30_000);
+    expect(cashOf(next, rich)).toBe(cashOf(state, rich) - 30_000);
+    const poor = {
+      ...state,
+      players: state.players.map((p) =>
+        p.seat === seat ? { ...p, cash: p.cash + 2_000_000 } : p,
+      ),
+    };
+    expect(legalActions(poor, seat)).not.toContainEqual(use);
+  });
+  it("lets the gossip arm a half-rent shield, capped at 40k", () => {
+    const state = act(active([10, 0]), use);
+    const seat = state.pending?.seat as GameState["activeSeat"];
+    expect(getPlayer(state, seat).skillArmed).toBe(true);
+    expect(skillRentRelief(state, seat, 100_000)).toBe(60_000);
+    expect(skillRentRelief(state, seat, 400_000)).toBe(360_000);
+    expect(skillRentRelief(active([10, 0]), seat, 100_000)).toBe(100_000);
+  });
+  it("lets the matchmaker pay both herself and the next player 20k", () => {
+    const start = active([11, 0, 0]);
+    const seat = start.activeSeat;
+    const next = start.turnOrder[(start.turnOrder.indexOf(seat) + 1) % 3];
+    const state = act(start, use);
+    expect(cashOf(state, seat)).toBe(cashOf(start, seat) + 20_000);
+    expect(cashOf(state, next)).toBe(cashOf(start, next) + 20_000);
+  });
+  it("makes a card ready again after its rest rounds", () => {
+    const used = act(active([8, 0]), use);
+    const seat = used.pending?.seat as GameState["activeSeat"];
+    const ready = getPlayer(used, seat).skillReadyRound ?? 0;
+    const later = {
+      ...used,
+      round: ready,
+      players: used.players.map((p) => ({ ...p, skillArmed: false })),
+    };
+    expect(legalActions(later, seat)).toContainEqual(use);
+    expect(asSeat(later, seat).activeSeat).toBe(seat);
+  });
+});
+
+describe("skill rent and rent cards", () => {
+  /** The roller stands three tiles before a level-1 city of the other player. */
+  function landing(
+    skill: number,
+    extra: Partial<GameState["players"][number]>,
+  ) {
+    const base = createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        skillCards: true,
+        activeSkills: true,
+        timeLimitMinutes: null,
+      },
+      [skill, 0].map((s, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill: s,
+      })),
+      7,
+      { now: 0 },
+    ).state;
+    const payer = base.activeSeat;
+    const owner = base.players.find((p) => p.seat !== payer)?.seat ?? 0;
+    const target = getBoard(base.config).findIndex(
+      (tile, i) => i >= 3 && tile.kind === "city",
+    );
+    const state: GameState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        skill: p.seat === payer ? skill : 0,
+        position: p.seat === payer ? target - 3 : p.position,
+        ...(p.seat === payer ? extra : {}),
+      })),
+      properties: base.properties.map((p) =>
+        p.tile === target ? { ...p, owner, level: 1 as const } : p,
+      ),
+    };
+    return { state, payer, owner, target };
+  }
+  it("shows the rent with the payer's skill card before a Coupon halves it", () => {
+    const {
+      state: start,
+      payer,
+      owner,
+      target,
+    } = landing(5, {
+      heldCards: ["Coupon"],
+    });
+    const plain = propertyRent(start, target);
+    const shown = skillRent(start, payer, owner, plain);
+    expect(shown).toBeGreaterThan(plain);
+    let state = act(start, roll);
+    expect(state.pending).toMatchObject({ kind: "rent-card", amount: shown });
+    const before = getPlayer(state, payer).cash;
+    state = act(state, { type: "UseRentCard", card: "Coupon" });
+    expect(before - getPlayer(state, payer).cash).toBe(Math.ceil(shown / 2));
+  });
+  it("spends the gossip shield on the next rent it lands on", () => {
+    const { state: start, payer, target } = landing(10, { skillArmed: true });
+    const plain = propertyRent(start, target);
+    const before = getPlayer(start, payer).cash;
+    const state = act(start, roll);
+    const paid = before - getPlayer(state, payer).cash;
+    expect(paid).toBe(plain - Math.min(40_000, Math.floor(plain / 2)));
+    expect(getPlayer(state, payer).skillArmed).toBe(false);
+  });
+});
+
+describe("troll skill cards", () => {
+  function trollSetup(
+    skills: number[],
+    trollScaleRule: "50-400" | "legacy" = "50-400",
+  ) {
+    return createGame(
+      {
+        ...DEFAULT_GAME_CONFIG,
+        trollSkills: true,
+        ...(trollScaleRule === "50-400" ? { trollScaleRule } : {}),
+        timeLimitMinutes: null,
+      },
+      skills.map((skill, i) => ({
+        playerId: `p${i}`,
+        name: `P${i}`,
+        control: "human" as const,
+        skill,
+      })),
+      11,
+      { now: 0 },
+    ).state;
+  }
+
+  it("runs all 12 troll cards and preserves cooldowns and money conservation", () => {
+    for (let s = 0; s < 12; s++) {
+      let state = trollSetup([s, 1, 2, 3]);
+      if (s === 7) {
+        const opp = state.turnOrder[1];
+        const city = state.properties.find((p) => p.tile === 1);
+        if (city) {
+          state = {
+            ...state,
+            properties: state.properties.map((p) =>
+              p.tile === 1 ? { ...p, owner: opp, level: 2 } : p,
+            ),
+          };
+        }
+      }
+      const seat = state.activeSeat;
+      const totalBefore =
+        state.players.reduce((sum, p) => sum + p.cash, 0) + state.bankLedger;
+      const res = applyAction(state, seat, { type: "UseSkill" }, { now: 0 });
+      if (!res.ok) throw new Error(`UseSkill ${s} failed: ${res.error}`);
+      const totalAfter =
+        res.state.players.reduce((sum, p) => sum + p.cash, 0) +
+        res.state.bankLedger;
+      expect(totalAfter).toBe(totalBefore);
+      expect(getPlayer(res.state, seat).skillReadyRound).toBeGreaterThan(
+        state.round,
+      );
+    }
   });
 
-  it("computes islandTurnsRemaining for reference and prototype economies", () => {
-    const refGame = createGame(
-      { ...DEFAULT_GAME_CONFIG, economyRule: "reference" },
-      [
-        { playerId: "p0", name: "P0", control: "human" },
-        { playerId: "p1", name: "P1", control: "human" },
-      ],
-      11,
-      { now: 0 },
-    ).state;
-    expect(islandTurnsRemaining(refGame, getPlayer(refGame, 0))).toBeNull();
+  it("charges 30% rent when Gia ngheo (11) is armed and scales cash cards with table wealth", () => {
+    let state = trollSetup([11, 0]);
+    const payer = state.activeSeat;
+    const owner = state.turnOrder.find((s) => s !== payer) ?? 1;
+    state = {
+      ...state,
+      players: state.players.map((p) =>
+        p.seat === payer ? { ...p, position: 0, skillArmed: true } : p,
+      ),
+      properties: state.properties.map((p) =>
+        p.tile === 6 ? { ...p, owner, level: 3 } : p,
+      ),
+    };
+    const plain = propertyRent(state, 6);
+    const before = getPlayer(state, payer).cash;
+    const res = applyAction(
+      state,
+      payer,
+      { type: "Roll" },
+      { now: 0, dice: [3, 3] },
+    );
+    if (!res.ok) throw new Error(`Roll failed: ${res.error}`);
+    expect(before - getPlayer(res.state, payer).cash).toBe(
+      Math.ceil((plain * 30) / 100),
+    );
+    expect(getPlayer(res.state, payer).skillArmed).toBe(false);
 
-    let refJailed = applyEvent(refGame, {
-      type: "SentToIsland",
-      seat: 0,
-      reason: "tile",
-    });
-    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(3);
+    // Rich 6M average table scales salt steal (30k -> 90k).
+    const rich = {
+      ...trollSetup([0, 1]),
+      players: trollSetup([0, 1]).players.map((p) => ({
+        ...p,
+        cash: 6_000_000,
+      })),
+    };
+    const seat = rich.activeSeat;
+    const stolen = applyAction(rich, seat, { type: "UseSkill" }, { now: 0 });
+    if (!stolen.ok) throw new Error(`UseSkill failed: ${stolen.error}`);
+    expect(getPlayer(stolen.state, seat).cash).toBe(6_090_000);
+  });
 
-    refJailed = applyEvent(refJailed, {
-      type: "IslandEscapeFailed",
-      seat: 0,
-      islandTurns: 1,
+  it("clamps table wealth multiplier at 0.5x, 1x, and 4x and keeps old saves at 1x min", () => {
+    const base = trollSetup([0, 1]);
+    const setAvg = (cash: number, rule: "50-400" | "legacy" = "50-400") => ({
+      ...trollSetup([0, 1], rule),
+      players: base.players.map((p) => ({ ...p, cash })),
     });
-    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(2);
+    expect(trollScalePercent(setAvg(500_000, "50-400"))).toBe(50);
+    expect(trollScalePercent(setAvg(2_000_000, "50-400"))).toBe(100);
+    expect(trollScalePercent(setAvg(10_000_000, "50-400"))).toBe(400);
+    // Saved version 21 without trollScaleRule keeps 100% floor.
+    expect(trollScalePercent(setAvg(500_000, "legacy"))).toBe(100);
+  });
 
-    refJailed = applyEvent(refJailed, {
-      type: "IslandEscapeFailed",
-      seat: 0,
-      islandTurns: 2,
+  it("scales all cash troll cards and charges richest opponent on Shipper (3)", () => {
+    // 0.5x table (1M avg cash -> 50%)
+    const half = (skills: number[]) => ({
+      ...trollSetup(skills),
+      players: trollSetup(skills).players.map((p) => ({
+        ...p,
+        cash: 1_000_000,
+      })),
     });
-    expect(islandTurnsRemaining(refJailed, getPlayer(refJailed, 0))).toBe(1);
+    // Card 0: 30k * 0.5 = 15k
+    const s0 = half([0, 1]);
+    const r0 = applyAction(s0, s0.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r0.ok) throw new Error("Card 0 failed");
+    expect(getPlayer(r0.state, s0.activeSeat).cash).toBe(1_015_000);
 
-    const refReleased = applyEvent(refJailed, {
-      type: "LeftIsland",
-      seat: 0,
-      method: "released",
-    });
-    expect(
-      islandTurnsRemaining(refReleased, getPlayer(refReleased, 0)),
-    ).toBeNull();
+    // Card 1: 20k * 0.5 = 10k per opponent
+    const s1 = half([1, 0, 2]);
+    const r1 = applyAction(s1, s1.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r1.ok) throw new Error("Card 1 failed");
+    expect(getPlayer(r1.state, s1.activeSeat).cash).toBe(1_020_000);
 
-    const refBankrupt = applyEvent(refJailed, {
-      type: "PlayerBankrupt",
-      seat: 0,
-      creditor: null,
-      writtenOff: 0,
-      turnOrder: [1],
-      roundSeatsRemaining: [1],
-    });
-    expect(
-      islandTurnsRemaining(refBankrupt, getPlayer(refBankrupt, 0)),
-    ).toBeNull();
+    // Card 3 (Shipper): user is richest (10M), opponents have 6M and 2M -> drains 6M opponent (avg 6M => 3x => 120k)!
+    const base3 = trollSetup([3, 0, 1]);
+    const s3 = {
+      ...base3,
+      players: base3.players.map((p, i) => ({
+        ...p,
+        cash: i === 0 ? 10_000_000 : i === 1 ? 6_000_000 : 2_000_000,
+      })),
+    };
+    const r3 = applyAction(s3, s3.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r3.ok) throw new Error("Card 3 failed");
+    // avg = (10M + 6M + 2M)/3 = 6M -> 300% -> 40k * 3 = 120k drained from richest opponent (seat 1)
+    expect(getPlayer(r3.state, s3.turnOrder[1]).cash).toBe(5_880_000);
+    expect(getPlayer(r3.state, s3.activeSeat).cash).toBe(10_000_000);
 
-    const protoGame = createGame(
-      { ...DEFAULT_GAME_CONFIG, economyRule: "prototype" },
-      [
-        { playerId: "p0", name: "P0", control: "human" },
-        { playerId: "p1", name: "P1", control: "human" },
-      ],
-      11,
-      { now: 0 },
-    ).state;
-    let jailed = applyEvent(protoGame, {
-      type: "SentToIsland",
-      seat: 0,
-      reason: "tile",
+    // Card 4 (Cung co hon): 4x table (8M avg) -> scatter 120k, cap 240k at rent time
+    const s4 = {
+      ...trollSetup([4, 0]),
+      players: trollSetup([4, 0]).players.map((p) => ({
+        ...p,
+        cash: 8_000_000,
+      })),
+    };
+    const r4 = applyAction(s4, s4.activeSeat, { type: "UseSkill" }, { now: 0 });
+    if (!r4.ok) throw new Error("Card 4 failed");
+    expect(getPlayer(r4.state, s4.activeSeat).cash).toBe(7_880_000);
+    expect(getPlayer(r4.state, s4.activeSeat).skillArmed).toBe(true);
+    expect(skillRentRelief(r4.state, s4.activeSeat, 600_000)).toBe(360_000);
+  });
+
+  describe("trollChance cards", () => {
+    const chanceTile = () => {
+      const tile = getBoard(DEFAULT_GAME_CONFIG).find(
+        (t) => t.kind === "chance",
+      );
+      if (!tile) throw new Error("Missing chance tile");
+      return tile.index;
+    };
+
+    const drawCard = (
+      card: (typeof TROLL_CHANCE_CARDS)[number],
+      overrides?: (state: GameState) => GameState,
+    ) => {
+      const base = createGame(
+        {
+          ...DEFAULT_GAME_CONFIG,
+          gameId: "troll-chance-test",
+          trollChance: true,
+        },
+        [
+          { playerId: "p0", name: "P0", control: "human" },
+          { playerId: "p1", name: "P1", control: "human" },
+          { playerId: "p2", name: "P2", control: "human" },
+          { playerId: "p3", name: "P3", control: "human" },
+        ],
+        1,
+        { now: 0 },
+      ).state;
+      const target = chanceTile();
+      let seeded: GameState = {
+        ...base,
+        deck: [card, ...base.deck],
+        players: base.players.map((p) =>
+          p.seat === base.activeSeat ? { ...p, position: target - 3 } : p,
+        ),
+      };
+      if (overrides) seeded = overrides(seeded);
+      const res = applyAction(
+        seeded,
+        seeded.activeSeat,
+        { type: "Roll" },
+        { now: 1, dice: [1, 2] },
+      );
+      if (!res.ok)
+        throw new Error(`Roll failed for ${card}: ${res.error.message}`);
+      return { ...res, drawer: seeded.activeSeat };
+    };
+
+    const totalMoney = (state: GameState) =>
+      state.players.reduce((s, p) => s + p.cash, 0) + state.bankLedger;
+
+    it("includes all 20 troll Chance cards only when trollChance is true", () => {
+      const withTroll = chanceDeck({
+        chanceRule: "reworked",
+        trollChance: true,
+      });
+      const withoutTroll = chanceDeck({ chanceRule: "reworked" });
+      for (const card of TROLL_CHANCE_CARDS) {
+        expect(withTroll).toContain(card);
+        expect(withoutTroll).not.toContain(card);
+      }
+      expect(withoutTroll.length).toBe(36);
+      expect(withTroll.length).toBe(56);
     });
-    expect(islandTurnsRemaining(jailed, getPlayer(jailed, 0))).toBe(2);
-    jailed = applyEvent(jailed, {
-      type: "IslandEscapeFailed",
-      seat: 0,
-      islandTurns: 1,
+
+    it("resolves cash, movement, and status troll Chance cards with money conservation", () => {
+      // Milk Tea Mistake: -60k
+      const milk = drawCard("Milk Tea Mistake");
+      expect(getPlayer(milk.state, milk.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash - 60_000,
+      );
+      expect(totalMoney(milk.state)).toBe(
+        totalMoney(drawCard("Found Wallet").state),
+      );
+
+      // Unread Terms: -5% cash
+      const terms = drawCard("Unread Terms");
+      expect(getPlayer(terms.state, terms.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash -
+          Math.ceil((DEFAULT_GAME_CONFIG.startingCash * 5) / 100),
+      );
+
+      // Wrong Restroom: -5 spaces from chance tile
+      const restroom = drawCard("Wrong Restroom");
+      expect(getPlayer(restroom.state, restroom.drawer).position).toBe(
+        chanceTile() - 5,
+      );
+
+      // Dawn Karaoke: all others -2 spaces
+      const karaoke = drawCard("Dawn Karaoke");
+      for (const p of karaoke.state.players)
+        if (p.seat !== karaoke.drawer)
+          expect(p.position).toBe(getBoard(DEFAULT_GAME_CONFIG).length - 2);
+
+      // Hood Lottery: total cash preserved across table
+      const lottery = drawCard("Hood Lottery");
+      const sumBefore = 4 * DEFAULT_GAME_CONFIG.startingCash;
+      const sumAfter = lottery.state.players.reduce((s, p) => s + p.cash, 0);
+      expect(sumAfter).toBe(sumBefore);
+
+      // Blackout Hood: owned properties silenced for 1 round
+      const blackout = drawCard("Blackout Hood", (s) => ({
+        ...s,
+        properties: s.properties.map((p, idx) =>
+          idx === 0 ? { ...p, owner: s.turnOrder[1], level: 1 } : p,
+        ),
+      }));
+      expect(blackout.state.properties[0]?.silencedUntilRound).toBe(
+        blackout.state.round + 1,
+      );
+
+      // Village Wedding: everyone moves to tile 0 with no salary
+      const wedding = drawCard("Village Wedding", (s) => ({
+        ...s,
+        players: s.players.map((p) =>
+          p.seat === s.activeSeat ? p : { ...p, position: 10 },
+        ),
+      }));
+      for (const p of wedding.state.players) {
+        expect(p.position).toBe(0);
+        expect(p.cash).toBe(DEFAULT_GAME_CONFIG.startingCash);
+      }
+
+      // Wedding Crasher: free next rent
+      const crasher = drawCard("Wedding Crasher");
+      const crasherPlayer = getPlayer(crasher.state, crasher.drawer);
+      expect(crasherPlayer.freeNextRent).toBe(true);
+      expect(skillRentRelief(crasher.state, crasherPlayer.seat, 500_000)).toBe(
+        0,
+      );
+
+      // Scrap Sale: 20k per building level
+      const scrap = drawCard("Scrap Sale", (s) => ({
+        ...s,
+        properties: s.properties.map((p, idx) =>
+          idx === 0 ? { ...p, owner: s.activeSeat, level: 3 } : p,
+        ),
+      }));
+      expect(getPlayer(scrap.state, scrap.drawer).cash).toBe(
+        DEFAULT_GAME_CONFIG.startingCash + 60_000,
+      );
+
+      // Fortune Teller: allows choosing roll total 2..12 on next Roll
+      const fortune = drawCard("Fortune Teller");
+      const ftSeat = fortune.drawer;
+      expect(getPlayer(fortune.state, ftSeat).chosenRoll).toBe(true);
+      // Roll with chosenTotal = 11
+      const rolled = applyAction(
+        {
+          ...fortune.state,
+          pending: { kind: "roll", seat: ftSeat, deadline: 999999 },
+          phase: "roll",
+        },
+        ftSeat,
+        { type: "Roll", chosenTotal: 11 },
+        { now: 2 },
+      );
+      if (!rolled.ok) throw new Error("Chosen roll failed");
+      expect(
+        (rolled.state.lastRoll?.dice[0] ?? 0) +
+          (rolled.state.lastRoll?.dice[1] ?? 0),
+      ).toBe(11);
+      expect(getPlayer(rolled.state, ftSeat).chosenRoll).toBe(false);
     });
-    expect(islandTurnsRemaining(jailed, getPlayer(jailed, 0))).toBe(1);
+  });
+
+  describe("effect countdown helpers", () => {
+    it("computes powerCutRemaining across silenced, round power-cut, lap power-cut, and precedence", () => {
+      const base = game(true, 2);
+      const seat = base.activeSeat;
+      const baseState = {
+        ...base,
+        config: { ...base.config, roundPowerCut: true },
+        round: 3,
+        players: base.players.map((p) =>
+          p.seat === seat ? { ...p, laps: 1 } : p,
+        ),
+      };
+      const baseProp = baseState.properties[0];
+      if (!baseProp) throw new Error("Missing property");
+
+      // Silenced only
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 2, reason: "silenced" });
+
+      // Round power-cut with roundPowerCut enabled
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 3, reason: "power-cut" });
+      const roundOnlyCutProp = {
+        ...baseProp,
+        owner: seat,
+        powerCutUntilRound: 6,
+      };
+      expect(powerCutActive(baseState, roundOnlyCutProp)).toBe(true);
+      expect(powerCutRemaining(baseState, roundOnlyCutProp)).toEqual({
+        unit: "round",
+        remaining: 3,
+        reason: "power-cut",
+      });
+
+      // Lap-based power-cut when roundPowerCut is disabled
+      const lapState = {
+        ...baseState,
+        config: { ...baseState.config, roundPowerCut: false },
+      };
+      expect(
+        powerCutRemaining(lapState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilLap: 4,
+        }),
+      ).toEqual({ unit: "lap", remaining: 3, reason: "power-cut" });
+
+      // Both silenced and round power-cut active: longer remaining wins (tie favors silenced)
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 5,
+          powerCutUntilRound: 7,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 4, reason: "power-cut" });
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 8,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 5, reason: "silenced" });
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 6,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 3, reason: "silenced" });
+
+      // Silenced active alongside lap-based power-cut: silenced wins
+      expect(
+        powerCutRemaining(lapState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 4,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 1, reason: "silenced" });
+
+      // Cleared when owner completes laps or property has no owner
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 1,
+        }),
+      ).toBeNull();
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: null,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toBeNull();
+
+      // Null when expired
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 3,
+          powerCutUntilRound: 3,
+          powerCutUntilLap: 1,
+        }),
+      ).toBeNull();
+    });
+
+    it("computes worldEventTurnsRemaining for inactive, finished, and active states", () => {
+      const base = game(true, 4);
+      const event = { kind: "boom" as const, tiles: [], transfers: [] };
+      expect(
+        worldEventTurnsRemaining({ ...base, worldEvent: null }),
+      ).toBeNull();
+      expect(
+        worldEventTurnsRemaining({
+          ...base,
+          status: "finished",
+          worldEvent: event,
+        }),
+      ).toBeNull();
+
+      const seats = base.turnOrder;
+      const withBankrupt = {
+        ...base,
+        status: "active" as const,
+        worldEvent: event,
+        roundSeatsRemaining: [seats[0], seats[1], seats[2]],
+        players: base.players.map((p) =>
+          p.seat === seats[1] ? { ...p, bankrupt: true } : p,
+        ),
+      };
+      expect(worldEventTurnsRemaining(withBankrupt)).toBe(2);
+
+      expect(
+        worldEventTurnsRemaining({
+          ...withBankrupt,
+          roundSeatsRemaining: [],
+        }),
+      ).toBe(1);
+    });
+
+    it("computes islandTurnsRemaining for active, free, and bankrupt players", () => {
+      const base = game(true, 2);
+      const player = base.players[0];
+      expect(islandTurnsRemaining(base, player)).toBeNull();
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          bankrupt: true,
+          islandTurns: 1,
+        }),
+      ).toBeNull();
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 0,
+        }),
+      ).toBe(3);
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 2,
+        }),
+      ).toBe(1);
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 4,
+        }),
+      ).toBe(0);
+    });
+
+    it("computes skillCooldownRemaining when ready, undefined, or cooling down", () => {
+      const base = { ...game(true, 2), round: 5 };
+      const player = base.players[0];
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: undefined }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 5 }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 3 }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 9 }),
+      ).toBe(4);
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { getBoard } from "../../src/shared/board/index.js";
 import type {
   Action,
   GameConfig,
@@ -28,7 +29,13 @@ export const SIM_SEATS: readonly SeatInfo[] = ["Ada", "Bea", "Cy", "Dan"].map(
 );
 /** The first `players` simulator seats, at their own table seats. */
 export function simSeats(players: number): readonly SeatInfo[] {
-  return SIM_SEATS.slice(0, players);
+  if (players <= 4) return SIM_SEATS.slice(0, players);
+  return Array.from({ length: players }, (_, i) => ({
+    name: `Bot ${i}`,
+    playerId: `sim-${i}`,
+    control: "bot",
+    character: i % 4,
+  }));
 }
 export const SIM_CONFIG: GameConfig = {
   ...DEFAULT_GAME_CONFIG,
@@ -72,7 +79,7 @@ export function assertInvariants(state: GameState, expectedCash: number): void {
     if (
       !Number.isSafeInteger(player.cash) ||
       player.position < 0 ||
-      player.position >= 32
+      player.position >= getBoard(state.config).length
     )
       throw new Error("Invalid player amounts or position");
     if (

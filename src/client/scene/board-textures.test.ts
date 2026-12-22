@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Seat } from "../../shared/engine/index.js";
-import { PLAYER_COLORS } from "../ui/board-display.js";
+import { PALETTE, PLAYER_COLORS, syncColors } from "../ui/board-display.js";
 import { INK, lotStripStyle } from "./board-textures.js";
 
-const SEATS: readonly Seat[] = [0, 1, 2, 3];
+const SEATS: readonly Seat[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 describe("lotStripStyle", () => {
   it("keeps concrete for unowned cities and natural sand for unowned resorts", () => {
@@ -75,4 +75,25 @@ describe("lotStripStyle", () => {
       }
     },
   );
+
+  it("reflects dynamic 12-color palette updates from syncColors", () => {
+    try {
+      syncColors([
+        { seat: 0, color: 8 },
+        { seat: 3, color: 11 },
+        { seat: 7, color: 10 },
+      ]);
+      expect(lotStripStyle({ owner: 0, isResort: false }).stripFill).toBe(
+        PALETTE[8],
+      );
+      expect(lotStripStyle({ owner: 3, isResort: true }).badgeText).toBe(
+        PALETTE[11],
+      );
+      expect(
+        lotStripStyle({ owner: 7, forSale: true, isResort: false }).badgeFill,
+      ).toBe(PALETTE[10]);
+    } finally {
+      syncColors([]);
+    }
+  });
 });

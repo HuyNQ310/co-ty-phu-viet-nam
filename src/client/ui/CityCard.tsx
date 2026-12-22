@@ -17,7 +17,7 @@ import {
   getProperty,
   islandTurnsRemaining,
   type PublicState,
-  powerCutRemainingLaps,
+  powerCutRemaining,
   previewPropertyRent,
   propertyRent,
   propertyRentAt,
@@ -30,6 +30,7 @@ import {
 } from "../../shared/engine/index.js";
 import { useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
+import { soundUi } from "../sound.js";
 import {
   levelName,
   money,
@@ -76,6 +77,7 @@ export default function CityCard({
         ? document.activeElement
         : null;
     dialog.showModal();
+    soundUi("card-open");
     return () => {
       dialog.close();
       if (previousFocus?.isConnected) previousFocus.focus();
@@ -90,7 +92,6 @@ export default function CityCard({
   const tile = getBoard(state.config)[index];
   const landmark = sites[tileName(index, state.config)];
   const property = getProperty(state, index);
-  const powerCutLaps = property ? powerCutRemainingLaps(state, property) : 0;
   const owner =
     property?.owner != null
       ? state.players.find((player) => player.seat === property.owner)
@@ -140,9 +141,9 @@ export default function CityCard({
                 {TILE_ICONS[tile.kind]}
               </span>
               {t(
-                `Case ${index + 1} / 32`,
-                `Space ${index + 1} / 32`,
-                `Ô ${index + 1} / 32`,
+                `Case ${index + 1} / ${getBoard(state.config).length}`,
+                `Space ${index + 1} / ${getBoard(state.config).length}`,
+                `Ô ${index + 1} / ${getBoard(state.config).length}`,
               )}
             </span>
             <span className="city-card-kind-name">{kind}</span>
@@ -227,35 +228,6 @@ export default function CityCard({
                 )}
               </p>
               <BoostBadge boost={rentBoost(state, index)} />
-              {property.shielded && (
-                <p className="city-card-shield">
-                  <span aria-hidden="true">🛡️</span>
-                  {t(
-                    "Bouclier actif · bloque la prochaine attaque",
-                    "Shield active · blocks the next attack",
-                    "Lá chắn đang bật · chặn đòn tấn công tiếp theo",
-                  )}
-                </p>
-              )}
-              {powerCutLaps > 0 && (
-                <div className="city-card-power-cut" role="status">
-                  <strong>
-                    <span aria-hidden="true">⚡</span>
-                    {t(
-                      `Coupure · ${powerCutLaps} ${powerCutLaps === 1 ? "tour restant" : "tours restants"}`,
-                      `Power cut · ${powerCutLaps} ${powerCutLaps === 1 ? "lap" : "laps"} left`,
-                      `Cúp điện · còn ${powerCutLaps} vòng`,
-                    )}
-                  </strong>
-                  <small>
-                    {t(
-                      `Loyer = 0 jusqu’à ${powerCutLaps} ${powerCutLaps === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
-                      `Rent = 0 until the owner passes Start ${powerCutLaps} ${powerCutLaps === 1 ? "time" : "times"} or ownership changes.`,
-                      `Tiền thuê = 0 cho tới khi chủ qua Xuất phát ${powerCutLaps} lần hoặc đổi chủ.`,
-                    )}
-                  </small>
-                </div>
-              )}
             </div>
             {tile.kind === "city" ? (
               <CityDeed state={state} seat={seat} index={index} />
@@ -343,6 +315,7 @@ function CityDeed({
 }) {
   const tile = getBoard(state.config)[index];
   const property = getProperty(state, index);
+  const powerCut = property ? powerCutRemaining(state, property) : null;
   const owner = property?.owner ?? null;
   const boost = rentBoost(state, index);
   const buyout = buyoutPrice(state, index);
@@ -391,6 +364,49 @@ function CityDeed({
         ];
   return (
     <div className="city-card-deed">
+      {powerCut && (
+        <div className="city-card-power-cut" role="status">
+          <strong className="city-card-power-cut-title">
+            <span aria-hidden="true">
+              {powerCut.reason === "silenced" ? "🔇" : "⚡"}
+            </span>
+            {powerCut.reason === "silenced"
+              ? t("Loyer bloqué", "Rent locked", "Khóa thuê")
+              : t("Coupure", "Power cut", "Cúp điện")}{" "}
+            ·{" "}
+            {powerCut.unit === "round"
+              ? t(
+                  `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"}`,
+                  `${powerCut.remaining} ${powerCut.remaining === 1 ? "round" : "rounds"} left`,
+                  `còn ${powerCut.remaining} vòng`,
+                )
+              : t(
+                  `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "passage" : "passages"}`,
+                  `${powerCut.remaining} ${powerCut.remaining === 1 ? "lap" : "laps"} left`,
+                  `còn ${powerCut.remaining} lượt qua Xuất phát`,
+                )}
+          </strong>
+          <small className="city-card-power-cut-note">
+            {powerCut.unit === "round"
+              ? powerCut.reason === "silenced"
+                ? t(
+                    `Loyer = 0 pendant encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"}.`,
+                    `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"}.`,
+                    `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa.`,
+                  )
+                : t(
+                    `Loyer = 0 pendant encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"} ou jusqu’au changement de propriétaire.`,
+                    `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"} or until ownership changes.`,
+                    `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa hoặc đến khi đổi chủ.`,
+                  )
+              : t(
+                  `Loyer = 0 jusqu’à ${powerCut.remaining} ${powerCut.remaining === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
+                  `Rent = 0 until the owner passes Start ${powerCut.remaining} ${powerCut.remaining === 1 ? "time" : "times"} or ownership changes.`,
+                  `Tiền thuê = 0 cho tới khi chủ qua Xuất phát ${powerCut.remaining} lần hoặc đổi chủ.`,
+                )}
+          </small>
+        </div>
+      )}
       <Ledger items={items} />
       <table
         className="city-card-table"
@@ -634,7 +650,7 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
           )
       : [];
   const text = (() => {
-    switch (getBoard(state.config)[index].kind) {
+    switch (tileKind) {
       case "start":
         return state.config.startLandingBonus === true
           ? t(
@@ -701,6 +717,12 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
           "Draw a card and follow its instructions.",
           "Rút thẻ và làm theo hướng dẫn.",
         );
+      case "tai-xiu":
+        return t(
+          "Pariez sur 3 dés : Petit (4-10) ou Grand (11-17) pour doubler votre mise. Les triples reviennent à la banque.",
+          "Bet on 3 dice: Under (4-10) or Over (11-17) to double your bet. Triples go to the bank.",
+          "Đặt cược 3 xúc xắc: Xỉu (4-10) hoặc Tài (11-17) để nhận x2 tiền cược. Ra Bão (3 mặt giống nhau) nhà cái ăn.",
+        );
       default:
         return t(
           `La taxe représente ${ECONOMY.taxPercent} % du montant investi dans vos propriétés${rules.minimumTax > 0 ? `, avec un minimum de ${money(rules.minimumTax)}` : ""}.`,
@@ -716,25 +738,27 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
         style={{ backgroundColor: tileColor(index, state.config) }}
         aria-hidden="true"
       >
-        {TILE_ICONS[getBoard(state.config)[index].kind]}
+        {TILE_ICONS[tileKind]}
       </span>
       <p className="tile-rule">{text}</p>
       {prisoners.length > 0 && (
         <div className="city-card-prisoners">
-          <strong>
+          <strong className="city-card-prisoners-title">
             {t(
               isVietnamBoard()
-                ? "Détenus actuellement :"
+                ? "Détenus actuellement (Hoa Lo) :"
                 : "Actuellement sur l’île :",
               isVietnamBoard()
                 ? "Currently detained:"
                 : "Currently on the Island:",
-              isVietnamBoard() ? "Đang bị giam:" : "Đang ở đảo:",
+              isVietnamBoard()
+                ? "Đang bị giam tại Nhà tù Hỏa Lò:"
+                : "Đang ở đảo:",
             )}
           </strong>
-          <ul>
+          <ul className="city-card-prisoners-list">
             {prisoners.map(({ player, turnsLeft }) => (
-              <li key={player.seat}>
+              <li key={player.seat} className="city-card-prisoner-row">
                 <span
                   className="city-card-prisoner-dot"
                   style={{ backgroundColor: PLAYER_COLORS[player.seat] }}

@@ -4,7 +4,6 @@ import {
   screenPoint,
   tilePoint,
 } from "../src/client/scene/board-layout.js";
-import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   applyAction,
   createGame,
@@ -124,8 +123,6 @@ async function enterSaleRoom(
           name: player.name,
           control: player.control,
           online: true,
-          controller: null,
-          appearance: defaultSeatAppearance(player.seat),
         })),
       },
     });

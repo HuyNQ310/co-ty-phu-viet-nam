@@ -81,12 +81,60 @@ export const LEGACY_BOARD: readonly Tile[] = [
   { kind: "city", index: 31, country: "H", city: 2, side: 4 },
 ] satisfies readonly Tile[];
 
-export type BoardSelector = BoardRule | { readonly boardRule?: BoardRule };
+// New stops use the price schedule of the last original city in each district.
+function extendedBoard(extra: 1 | 2) {
+  const tiles: Tile[] = [];
+  const sources: number[] = [];
+  for (const tile of BOARD) {
+    sources.push(tile.index);
+    tiles.push({ ...tile, index: tiles.length } as Tile);
+    if (
+      tile.kind !== "city" ||
+      BOARD.some(
+        (next) =>
+          next.kind === "city" &&
+          next.country === tile.country &&
+          next.index > tile.index,
+      )
+    )
+      continue;
+    for (let i = 1; i <= extra; i++) {
+      sources.push(tile.index);
+      tiles.push({
+        ...tile,
+        index: tiles.length,
+        city: (tile.city + i) as CityTile["city"],
+      });
+    }
+  }
+  return { tiles, sources };
+}
+const routes = { six: extendedBoard(1), eight: extendedBoard(2) };
+export function originalTile(index: number, rule: BoardRule) {
+  return rule === "six" || rule === "eight"
+    ? routes[rule].sources[index]
+    : index;
+}
+export type BoardSelector =
+  | BoardRule
+  | { readonly boardRule?: BoardRule; readonly taiXiuTile?: boolean };
 /** An absent marker on a config is a production save, not a new board. */
 export function getBoard(selector: BoardSelector = "country"): readonly Tile[] {
   const rule =
     typeof selector === "string" ? selector : (selector.boardRule ?? "legacy");
-  return rule === "legacy" ? LEGACY_BOARD : BOARD;
+  const taiXiu = typeof selector === "object" && Boolean(selector.taiXiuTile);
+  const base =
+    rule === "six" || rule === "eight"
+      ? routes[rule].tiles
+      : rule === "legacy"
+        ? LEGACY_BOARD
+        : BOARD;
+  if (!taiXiu || rule === "legacy") return base;
+  return base.map((tile) =>
+    originalTile(tile.index, rule) === 20 && tile.kind === "chance"
+      ? { kind: "tai-xiu", index: tile.index }
+      : tile,
+  );
 }
 
 function findTileIndex(kind: Tile["kind"]): number {

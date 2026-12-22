@@ -28,6 +28,35 @@ describe("rules invariants for generated matches", () => {
       { numRuns: 100, seed: 20261001 },
     );
   });
+  it("keeps the same guarantees when every seat plays a skill card", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 0x7fff_ffff }),
+        fc.array(fc.integer({ min: 4, max: 11 }), {
+          minLength: 4,
+          maxLength: 4,
+        }),
+        fc.array(fc.nat(1000), { minLength: 1, maxLength: 100 }),
+        (seed, skills, selections) => {
+          const result = simulateGame(
+            seed,
+            {
+              ...SIM_CONFIG,
+              roundLimit: 15,
+              marketEvents: true,
+              skillCards: true,
+              activeSkills: true,
+            },
+            (_state, actions, index) =>
+              actions[selections[index % selections.length] % actions.length],
+            SIM_SEATS.map((seat, i) => ({ ...seat, skill: skills[i] })),
+          );
+          expect(result.decisions).toBeGreaterThan(0);
+        },
+      ),
+      { numRuns: 60, seed: 20261002 },
+    );
+  });
   it("keeps the same guarantees for saved prototype rooms", () => {
     fc.assert(
       fc.property(

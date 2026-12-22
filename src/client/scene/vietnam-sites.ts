@@ -1072,6 +1072,36 @@ export function siteGeometry(place: string) {
       roof(0, 29, 0, 47, 12, 28);
       roof(0, 38, 0, 26, 9, 19);
       break;
+    case "Lào Cai":
+    case "Bắc Kạn":
+    case "Uông Bí":
+    case "Hải Dương":
+    case "Hà Tĩnh":
+    case "Quảng Trị":
+    case "Tam Kỳ":
+    case "Quảng Ngãi":
+    case "Tuy Hòa":
+    case "Cam Ranh":
+    case "Pleiku":
+    case "Kon Tum":
+    case "Sóc Trăng":
+    case "Bạc Liêu":
+    case "Bến Tre":
+    case "Mỹ Tho": {
+      const variant = place.charCodeAt(0) % 3;
+      terrace(82);
+      for (const side of [-1, 0, 1]) {
+        const x = side * 21,
+          h = side ? 19 + variant * 3 : 33;
+        box(white, x, 4, 0, 19, h, 20);
+        box([red, ink, wood][variant], x, h + 4, 0, 21, 4, 22);
+        for (let y = 9; y < h; y += 7)
+          for (const dx of [-5, 0, 5]) box(water, x + dx, y, 10, 3, 4, 1);
+      }
+      tree(-36, 7, 18);
+      tree(36, 3, 22);
+      break;
+    }
     default:
       throw new Error(`Unknown Vietnam board location: ${place}`);
   }

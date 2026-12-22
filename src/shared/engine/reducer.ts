@@ -1,4 +1,4 @@
-import { ISLAND_TILE_INDEX } from "../board/index.js";
+import { getBoard } from "../board/index.js";
 import type {
   GameEvent,
   GameState,
@@ -63,7 +63,12 @@ function changeOwner(
     properties: state.properties.map((property) => {
       if (property.tile !== tile) return property;
       // A new owner, or the bank, restores power and drops the shield.
-      const { powerCutUntilLap: _cut, shielded: _shield, ...rest } = property;
+      const {
+        powerCutUntilRound: _round,
+        powerCutUntilLap: _cut,
+        shielded: _shield,
+        ...rest
+      } = property;
       return { ...rest, owner, level: owner === null ? 0 : property.level };
     }),
     players: state.players.map((player) => ({
@@ -140,7 +145,7 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     case "SentToIsland":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
-        position: ISLAND_TILE_INDEX,
+        position: getBoard(state.config).length / 4,
         onIsland: true,
         islandTurns: 0,
         travelPending: false,
@@ -150,6 +155,56 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...player,
         islandTurns: event.islandTurns,
       }));
+    case "SkillUsed":
+      return updatePlayer(state, event.seat, (player) => ({
+        ...player,
+        ...(event.readyRound === undefined
+          ? {}
+          : { skillReadyRound: event.readyRound }),
+        ...(event.armed === undefined ? {} : { skillArmed: event.armed }),
+      }));
+    case "PlayerDebuffed":
+      return updatePlayer(state, event.seat, (player) => ({
+        ...player,
+        ...(event.rollPenalty === undefined
+          ? {}
+          : { rollPenalty: event.rollPenalty }),
+        ...(event.buySurcharge === undefined
+          ? {}
+          : { buySurcharge: event.buySurcharge }),
+        ...(event.skipNextTurn === undefined
+          ? {}
+          : { skipNextTurn: event.skipNextTurn }),
+        ...(event.freeNextRent === undefined
+          ? {}
+          : { freeNextRent: event.freeNextRent }),
+        ...(event.chosenRoll === undefined
+          ? {}
+          : { chosenRoll: event.chosenRoll }),
+      }));
+    case "TileSilenced":
+      return {
+        ...state,
+        properties: state.properties.map((property) =>
+          property.tile === event.tile
+            ? { ...property, silencedUntilRound: event.untilRound }
+            : property,
+        ),
+      };
+    case "PositionsSwapped": {
+      const posA = state.players.find((p) => p.seat === event.a)?.position ?? 0;
+      const posB = state.players.find((p) => p.seat === event.b)?.position ?? 0;
+      return {
+        ...state,
+        players: state.players.map((p) =>
+          p.seat === event.a
+            ? { ...p, position: posB }
+            : p.seat === event.b
+              ? { ...p, position: posA }
+              : p,
+        ),
+      };
+    }
     case "LeftIsland":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
@@ -234,6 +289,8 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     }
     case "ChampionshipChanged":
       return { ...state, championshipHost: event.host };
+    case "TaiXiuRolled":
+      return state;
     case "CardDrawn":
       return {
         ...updatePlayer(state, event.seat, (player) => ({
@@ -281,7 +338,13 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         ...state,
         properties: state.properties.map((property) =>
           property.tile === event.tile
-            ? { ...property, powerCutUntilLap: event.untilLap }
+            ? {
+                ...property,
+                powerCutUntilLap: event.untilLap,
+                ...(event.untilRound === undefined
+                  ? {}
+                  : { powerCutUntilRound: event.untilRound }),
+              }
             : property,
         ),
       };

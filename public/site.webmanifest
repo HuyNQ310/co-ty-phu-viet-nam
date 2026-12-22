@@ -1,11 +1,12 @@
 {
   "id": "/",
-  "name": "Polytour",
-  "short_name": "Polytour",
-  "lang": "fr",
+  "name": "Cờ Tỷ Phú",
+  "short_name": "Cờ Tỷ Phú",
+  "lang": "vi",
   "start_url": "/",
   "scope": "/",
-  "display": "browser",
+  "display": "standalone",
+  "orientation": "landscape",
   "background_color": "#75d4ed",
   "theme_color": "#75d4ed",
   "icons": [

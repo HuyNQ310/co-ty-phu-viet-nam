@@ -5,8 +5,6 @@ import type {
   EconomyRule,
   WorldTourRule,
 } from "../board/index.js";
-import type { AppearanceInput, SeatAppearance } from "../character.js";
-import { AppearanceInputSchema } from "../character.js";
 import type {
   Action,
   BotDifficulty,
@@ -17,15 +15,20 @@ import type {
 import type { DiceCommitment, DiceProof } from "../randomness/types.js";
 import type { RoomDiagnostics } from "./room-diagnostics.js";
 
-// Version 13 adds character appearance presets/proportions and avatar sync;
-// version 12 added lobby host kick. Stale clients reload.
+// Version 13 adds lobby kick and optional GLB character selection.
+// Version 12 adds read-only spectators, chat and cheers to version 11 rooms.
+// Version 11 extends seats and tiles and adds synchronized character choices.
+// Version 10 adds the public PurchaseUnaffordable notice; version 9 added
+// per-bot lobby choices and frozen player difficulty. Stale clients reload.
 export const PROTOCOL_VERSION = 13;
+export const GlbIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-_]{0,63}$/);
 export const RoomCodeSchema = z
   .string()
   .regex(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 export const NameSchema = z.string().trim().min(1).max(24);
 export const RoomConfigSchema = z
   .object({
+    capacity: z.union([z.literal(4), z.literal(6), z.literal(8)]).optional(),
     startingCash: z.number().int().min(0).max(10_000_000).default(2_000_000),
     startSalary: z.number().int().min(0).max(1_000_000).default(400_000),
     roundLimit: z.number().int().min(1).max(10_000).default(10_000),
@@ -40,6 +43,7 @@ export const RoomConfigSchema = z
     botCanBuild: z.boolean().default(true),
     botDifficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
     giftCanBankrupt: z.boolean().default(true),
+    auctions: z.boolean().default(true),
     decisionSeconds: z.number().int().min(10).max(60).default(30),
     randomnessMode: z.enum(["secure", "drand"]).default("secure"),
   })
@@ -49,23 +53,35 @@ export const CreateRoomSchema = z
   .object({
     name: NameSchema,
     config: RoomConfigSchema.optional(),
+    looks: z.array(z.number().int().min(0).max(74843)).length(4).optional(),
+    glbIds: z.array(GlbIdSchema.nullable()).length(4).optional(),
     /** Server bots seated after the creator. Play opens a lobby with three. */
-    bots: z.number().int().min(0).max(3).default(0),
-    appearance: AppearanceInputSchema.optional(),
+    bots: z.number().int().min(0).max(7).default(0),
   })
-  .strict();
+  .strict()
+  .refine((data) => data.bots < (data.config?.capacity ?? 4));
 export const JoinRoomSchema = z
   .object({
     name: NameSchema,
-    spectate: z.boolean().optional(),
-    appearance: AppearanceInputSchema.optional(),
+    watch: z.boolean().optional(),
+    look: z.number().int().min(0).max(74843).optional(),
+    glbId: GlbIdSchema.nullable().optional(),
   })
   .strict();
 
-const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
+const seat = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(7),
+]);
 /** A waiting member's public id: random, and never a capability. */
 export const MemberIdSchema = z.string().regex(/^[a-f0-9]{16}$/);
-const tile = z.number().int().min(0).max(31);
+const tile = z.number().int().min(0).max(47);
 const level = z.number().int().min(0).max(5);
 export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("RequestPause") }).strict(),
@@ -74,7 +90,13 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Bid") }).strict(),
   z.object({ type: z.literal("Deposit") }).strict(),
   z.object({ type: z.literal("Borrow") }).strict(),
-  z.object({ type: z.literal("Roll") }).strict(),
+  z.object({ type: z.literal("UseSkill") }).strict(),
+  z
+    .object({
+      type: z.literal("Roll"),
+      chosenTotal: z.number().int().min(2).max(12).optional(),
+    })
+    .strict(),
   z.object({ type: z.literal("PayIsland") }).strict(),
   z.object({ type: z.literal("UseEscapeCard") }).strict(),
   z.object({ type: z.literal("Decline") }).strict(),
@@ -83,6 +105,13 @@ export const ActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Sell"), tile }).strict(),
   z.object({ type: z.literal("ChooseHost"), tile }).strict(),
   z.object({ type: z.literal("ChooseTarget"), tile }).strict(),
+  z
+    .object({
+      type: z.literal("PlayTaiXiu"),
+      side: z.enum(["tai", "xiu"]),
+      amount: z.number().int().positive(),
+    })
+    .strict(),
   z.object({ type: z.literal("Buy"), level }).strict(),
   z.object({ type: z.literal("Build"), level }).strict(),
   z
@@ -108,6 +137,21 @@ export const ReactionSchema = z.enum([
   "tomato",
 ]);
 export type Reaction = z.infer<typeof ReactionSchema>;
+/** Applause from the stands: shown to everyone, never aimed at a seat. */
+export const CheerSchema = z.enum([
+  "applause",
+  "cheer",
+  "confetti",
+  "spotlight",
+  "gasp",
+  "boo",
+]);
+export type Cheer = z.infer<typeof CheerSchema>;
+/** WebSocket subprotocol that joins a room as a read-only spectator. */
+export const SPECTATOR_PROTOCOL = "spectator";
+export const MAX_SPECTATORS = 30;
+/** One cheer per spectator per interval. */
+export const CHEER_INTERVAL_MS = 3000;
 export type ReactionEvent = {
   type: "reaction";
   id: string;
@@ -147,6 +191,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
         z
           .object({ type: z.literal("settings"), config: RoomConfigSchema })
           .strict(),
+        z
+          .object({
+            type: z.literal("character"),
+            skill: z.number().int().min(0).max(11).optional(),
+            color: z.number().int().min(0).max(11).optional(),
+            glbId: GlbIdSchema.nullable().optional(),
+            seat,
+            value: z.number().int().min(0).max(74843),
+          })
+          .strict(),
         z.object({ type: z.literal("add-bot"), seat }).strict(),
         z.object({ type: z.literal("remove-bot"), seat }).strict(),
         z
@@ -173,6 +227,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
           })
           .strict(),
         z.object({ type: z.literal("return-to-lobby") }).strict(),
+        z
+          .object({ type: z.literal("spectators"), enabled: z.boolean() })
+          .strict(),
       ]),
     })
     .strict(),
@@ -181,15 +238,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("reaction"), target: seat, kind: ReactionSchema })
     .strict(),
   z.object({ type: z.literal("chat"), text: ChatTextSchema }).strict(),
+  z.object({ type: z.literal("cheer"), kind: CheerSchema }).strict(),
   z.object({ type: z.literal("debug-info") }).strict(),
-  z
-    .object({
-      type: z.literal("appearance"),
-      id,
-      seat: seat.optional(),
-      appearance: AppearanceInputSchema,
-    })
-    .strict(),
 ]);
 /**
  * Room operations. The room leader (`hostSeat`) owns all of them except the
@@ -200,6 +250,14 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
  * `replace-bot` needs a match in progress and `return-to-lobby` a match.
  */
 export type LobbyOp =
+  | {
+      type: "character";
+      skill?: number;
+      color?: number;
+      glbId?: string | null;
+      seat: Seat;
+      value: number;
+    }
   | { type: "start"; fillBots: boolean }
   | { type: "settings"; config: RoomConfig }
   | { type: "add-bot"; seat: Seat }
@@ -213,10 +271,12 @@ export type LobbyOp =
   | { type: "admit"; member: string }
   | { type: "deny"; member: string }
   | { type: "replace-bot"; member: string; seat: Seat }
-  | { type: "return-to-lobby" };
+  | { type: "return-to-lobby" }
+  | { type: "spectators"; enabled: boolean };
 export type ClientMessage =
   | Pick<ReactionEvent, "type" | "target" | "kind">
   | { type: "chat"; text: string }
+  | { type: "cheer"; kind: Cheer }
   | { type: "sync"; lastSeq: number | null }
   | {
       type: "intent";
@@ -229,13 +289,7 @@ export type ClientMessage =
     }
   | { type: "lobby"; id: string; op: LobbyOp }
   | { type: "ping"; t: number }
-  | { type: "debug-info" }
-  | {
-      type: "appearance";
-      id: string;
-      seat?: Seat;
-      appearance: AppearanceInput;
-    };
+  | { type: "debug-info" };
 
 /** `seat` is null for someone who joined a waiting room instead of a place. */
 export type RoomCredentials = {
@@ -244,6 +298,10 @@ export type RoomCredentials = {
   token: string;
 };
 export type LobbySeat = {
+  color?: number;
+  skill?: number;
+  character?: number;
+  glbId?: string | null;
   seat: Seat;
   name: string;
   control: "human" | "bot" | null;
@@ -252,7 +310,6 @@ export type LobbySeat = {
   online: boolean;
   /** A local player shares this seat's device and screen. */
   controller: Seat | null;
-  appearance: SeatAppearance;
 };
 /**
  * Someone without a place: they joined during a match, found every place
@@ -263,7 +320,6 @@ export type LobbyMember = {
   name: string;
   approved: boolean;
   online: boolean;
-  spectator?: boolean;
 };
 export type LobbyState = {
   roomCode: string;
@@ -296,6 +352,8 @@ export type LobbyState = {
   /** Omitted by older servers; those rooms retain their economy's festival rule. */
   readonly resortFestivals?: boolean;
   seats: LobbySeat[];
+  /** Omitted by older servers; those rooms cannot be watched. */
+  spectators?: { enabled: boolean; count: number };
 };
 export type RandomnessStatus = {
   status: "committed" | "waiting" | "error" | "resolved";
@@ -306,22 +364,36 @@ export type RandomnessStatus = {
 export type ChatLine = {
   type: "chat";
   id: string;
+  /** Null for a spectator, who holds no seat. */
   seat: Seat | null;
-  spectator?: boolean;
   name: string;
   text: string;
+  mine: boolean;
+  spectator?: true;
+};
+export type CheerEvent = {
+  type: "cheer";
+  id: string;
+  kind: Cheer;
+  name: string;
   mine: boolean;
 };
 export type ServerMessage =
   | ReactionEvent
   | ChatLine
+  | CheerEvent
   | { type: "chat-limited" }
   | {
       type: "welcome";
       protocolVersion: number;
       roomDebugVersion?: number;
       /** A seated device has a seat; a waiting member has an id instead. */
-      you: { seat: Seat | null; member: string | null; spectator?: boolean };
+      you: {
+        seat: Seat | null;
+        member: string | null;
+        /** Present for a read-only viewer; such a device never acts. */
+        spectator?: { id: string; name: string };
+      };
       seq: number;
       snapshot: PublicState | null;
       lobby: LobbyState;

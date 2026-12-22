@@ -1,5 +1,8 @@
 :root {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-ui:
+    "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto",
+    sans-serif;
+  font-family: var(--font-ui);
   color: #173b45;
   background: #75d4ed;
   font-synthesis: none;
@@ -12,10 +15,6 @@
   --coral-dark: #98291a;
   /* Interface zoom on large screens; see the match layer in App.css. */
   --ui-zoom: 1;
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 /* Steps keep the 1920×1080 proportions on 1440p and 4K screens at 100 %. */
 @media (min-width: 2400px) and (min-height: 1350px) {

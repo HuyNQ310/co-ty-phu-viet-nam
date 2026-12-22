@@ -2,6 +2,7 @@ import {
   ECONOMY,
   getBoard,
   getTileLandPrice,
+  originalTile,
 } from "../../shared/board/index.js";
 import {
   boardRule,
@@ -52,13 +53,37 @@ const vietnamBoards = {
   legacy: vietnamNames("legacy"),
   country: vietnamNames("country"),
 };
-export const PLAYER_COLORS = [
+export const PALETTE = [
   "#d52935",
   "#1264ce",
   "#8e35cf",
   "#00844d",
+  "#c15a08",
+  "#b31e72",
+  "#087783",
+  "#585046",
+  "#aa8000",
+  "#39439e",
+  "#709512",
+  "#933c28",
 ] as const;
-export const PLAYER_LABELS = ["Corail", "Océan", "Lavande", "Forêt"] as const;
+// One active room per client. Both Three.js and React read the same seat colors.
+export let PLAYER_COLORS: readonly string[] = PALETTE.slice(0, 8);
+export function syncColors(seats: readonly { seat: number; color?: number }[]) {
+  const colors: string[] = PALETTE.slice(0, 8);
+  for (const s of seats) colors[s.seat] = PALETTE[s.color ?? s.seat];
+  PLAYER_COLORS = colors;
+}
+export const PLAYER_LABELS = [
+  "Corail",
+  "Océan",
+  "Lavande",
+  "Forêt",
+  "Ambre",
+  "Rose",
+  "Lagon",
+  "Café",
+] as const;
 // Six vivid hues spread around the wheel and two muted concrete tones, so
 // groups stay apart even as the light tints printed on the board. Look-alike
 // pairs (orange and yellow, blue and teal) sit on different sides, yellow
@@ -227,13 +252,66 @@ const LEGACY_ENGLISH_TILE_NAMES = [
   "Osaka",
   "Tokyo",
 ] as const;
-type BoardConfig = Pick<GameConfig, "boardRule">;
+type BoardConfig = Pick<GameConfig, "boardRule" | "taiXiuTile">;
 export function tileName(
   index: number,
   config?: BoardConfig,
   map = getSettings().boardMap,
 ): string {
+  const rule = config?.boardRule;
+  if (rule === "six" || rule === "eight") {
+    const source = originalTile(index, rule);
+    const first = getBoard(rule).findIndex(
+      (tile) => originalTile(tile.index, rule) === source,
+    );
+    if (first !== index) {
+      const place = [3, 7, 11, 15, 19, 23, 27, 31].indexOf(source);
+      const extra =
+        map !== "vietnam"
+          ? [
+              "Nice",
+              "Lille",
+              "Pisa",
+              "Turin",
+              "Braga",
+              "Sintra",
+              "Bonn",
+              "Kiel",
+              "Bern",
+              "Basel",
+              "Austin",
+              "Denver",
+              "Incheon",
+              "Daegu",
+              "Kyoto",
+              "Kobe",
+            ]
+          : [
+              "Lào Cai",
+              "Bắc Kạn",
+              "Uông Bí",
+              "Hải Dương",
+              "Hà Tĩnh",
+              "Quảng Trị",
+              "Tam Kỳ",
+              "Quảng Ngãi",
+              "Tuy Hòa",
+              "Cam Ranh",
+              "Pleiku",
+              "Kon Tum",
+              "Sóc Trăng",
+              "Bạc Liêu",
+              "Bến Tre",
+              "Mỹ Tho",
+            ];
+      return extra[place * 2 + index - first - 1];
+    }
+    return tileName(source, { boardRule: "country" }, map);
+  }
   const legacy = config !== undefined && boardRule(config) === "legacy";
+  const tile = getBoard(config)[index];
+  if (tile?.kind === "tai-xiu")
+    return translate("Tai Xiu", "Over / Under", "Tài Xỉu");
   if (map === "vietnam") {
     if (index === 8) return "Nhà tù Hỏa Lò";
     if (index === 16) return "Concert";
@@ -255,6 +333,7 @@ export const TILE_ICONS: Record<string, string> = {
   championship: "★",
   "world-tour": "✈",
   chance: "?",
+  "tai-xiu": "🎲",
   tax: "¤",
   resort: "☂",
   city: "⌂",
@@ -275,7 +354,9 @@ export function tileColor(index: number, config?: BoardConfig) {
       ? "#52aab8"
       : tile.kind === "chance"
         ? "#e7b24c"
-        : "#78bda7";
+        : tile.kind === "tai-xiu"
+          ? "#dc2626"
+          : "#78bda7";
 }
 /** Land price under the match's frozen rules; new rooms use the reference grid. */
 export function tilePrice(

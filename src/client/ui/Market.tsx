@@ -9,6 +9,8 @@ import {
   worldEventTurnsRemaining,
 } from "../../shared/engine/index.js";
 import { translate as t } from "../i18n.js";
+import { nightAt, useSettings } from "../settings/store.js";
+import { seasonFor, skyFor } from "../weather.js";
 import { money, tileName } from "./board-display.js";
 import CardArt from "./CardArt.js";
 import "./Market.css";
@@ -87,13 +89,205 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
           "Giảm 30% giá mua đất trống",
         ),
       ];
+    case "traffic":
+      return [
+        "🚦",
+        t("Embouteillage", "Rush hour gridlock", "Kẹt xe giờ cao điểm"),
+        `${t("Loyers +50 %", "Rent +50%", "Tiền thuê tăng 50%")} · ${places}`,
+      ];
+    case "blackout":
+      return [
+        "🔌",
+        t("Coupure tournante", "Rolling blackout", "Cắt điện luân phiên"),
+        `${t("Aucun loyer", "0 rent", "Miễn tiền thuê")} · ${places}`,
+      ];
+    case "inflation":
+      return [
+        "💸",
+        t("Inflation galopante", "Runaway inflation", "Lạm phát phi mã"),
+        t(
+          "Terrains libres à +25 %",
+          "Unowned land costs 25% more",
+          "Giá mua đất trống tăng 25%",
+        ),
+      ];
+    case "subsidy":
+      return [
+        "🎁",
+        t("Aide sociale", "Relief grant", "Trợ cấp bất ngờ"),
+        `${t("Le moins riche reçoit 100k", "Poorest player gets 100k", "Người nghèo nhất nhận 100k")} · ${payouts}`,
+      ];
+    case "golden_hour":
+      return [
+        "⚡",
+        t("Heure dorée", "Golden hour", "Giờ vàng săn sale"),
+        `${places} · ${t("Loyer ×3", "Triple rent", "Tiền thuê gấp 3")}`,
+      ];
+    case "flood":
+      return [
+        "🌊",
+        t("Inondation urbaine", "Urban flooding", "Ngập lụt đô thị"),
+        `${t("Loyers à 25 %", "Rent drops to 25%", "Tiền thuê còn 25%")} · ${places}`,
+      ];
+    case "food_fest":
+      return [
+        "🍜",
+        t("Festival culinaire", "Street food festival", "Lễ hội ẩm thực"),
+        `${t("Chacun paie jusqu'à 20k", "Everyone pays up to 20k", "Mỗi người góp ăn uống tối đa 20k")} · ${payouts}`,
+      ];
+    case "shark_tank":
+      return [
+        "🦈",
+        t("Vague d'investissement", "Investor wave", "Sóng đầu tư"),
+        `${t("+30k par propriété (max 150k)", "+30k per property (max 150k)", "+30k mỗi đất (tối đa 150k)")} · ${payouts}`,
+      ];
+    case "land_grab":
+      return [
+        "🔥",
+        t("Fièvre foncière", "Land fever", "Sốt đất ảo"),
+        `${t("Loyer ×2,5", "Rent ×2.5", "Tiền thuê ×2,5")} · ${places}`,
+      ];
+    case "tax_refund":
+      return [
+        "💵",
+        t("Remboursement d'impôt", "Tax refund", "Hoàn thuế cuối năm"),
+        `${t("Chacun reçoit 40k", "Everyone gets 40k", "Mỗi người nhận 40k")} · ${payouts}`,
+      ];
+    case "charity_day":
+      return [
+        "🤝",
+        t("Journée solidarité", "Charity day", "Ngày thiện nguyện"),
+        `${t("Le plus riche verse 50k au plus pauvre", "Richest gives 50k to poorest", "Giàu nhất chia 50k cho nghèo nhất")} · ${payouts}`,
+      ];
+    case "free_parking":
+      return [
+        "🏝️",
+        t("Plages gratuites", "Free resorts", "Biển đảo miễn phí"),
+        `${t("Aucun loyer sur les plages", "0 rent on resorts", "Miễn tiền thuê toàn bộ biển đảo")}`,
+      ];
+    case "night_owl":
+      return [
+        "🦉",
+        t("Marché nocturne", "Midnight market", "Cú đêm đi chợ"),
+        `${t("Loyers +75 %", "Rent +75%", "Tiền thuê tăng 75%")} · ${places}`,
+      ];
   }
+}
+export function Weather({ state }: { state: PublicState }) {
+  const { lighting } = useSettings();
+  const night = nightAt(lighting, state.round);
+  const sky = skyFor(state);
+  const season = seasonFor(state.round);
+  const label = {
+    spring: t("Printemps", "Spring", "Xuân"),
+    summer: t("Été", "Summer", "Hạ"),
+    autumn: t("Automne", "Autumn", "Thu"),
+    winter: t("Hiver", "Winter", "Đông"),
+  }[season];
+  const snow = season === "winter";
+  const title = {
+    clear: night
+      ? t("Nuit claire", "Clear night", "Trời quang")
+      : t("Soleil", "Sunny", "Trời nắng"),
+    cloudy: t("Nuageux", "Cloudy", "Nhiều mây"),
+    rain: t("Pluie", "Rain", "Mưa"),
+    storm: t("Orage", "Storm", "Mưa bão"),
+  }[sky];
+  return (
+    <>
+      <div
+        className="weather"
+        data-season={season}
+        data-sky={sky}
+        data-night={night}
+        aria-hidden="true"
+      >
+        <div className="sky-orb" />
+        <div className="season-air" />
+        <div className="sky-bank">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        {!snow && (sky === "rain" || sky === "storm") && (
+          <div className="sky-rain" />
+        )}
+        {sky === "storm" && !snow && (
+          <svg className="sky-bolt" viewBox="0 0 90 180" aria-hidden="true">
+            <path
+              d="M64 0 26 72 52 65 16 130 41 123 18 179 56 114 30 120 70 54 41 61Z"
+              fill="#fffde9"
+            />
+          </svg>
+        )}
+      </div>
+      <div className="weather-label" data-sky={sky}>
+        <svg width="23" height="22" viewBox="0 0 28 26" aria-hidden="true">
+          {snow ? (
+            <path
+              stroke="#d6f6ff"
+              strokeWidth="2"
+              strokeLinecap="round"
+              d="M14 2v22M4 7l20 12M4 19 24 7M10 5l4 4 4-4m-8 16 4-4 4 4"
+            />
+          ) : sky === "clear" && night ? (
+            <path
+              fill="#ffeebe"
+              d="M20 21A11 11 0 0 1 10 2a10 10 0 0 0 10 19"
+            />
+          ) : (
+            <>
+              {(sky === "clear" || sky === "cloudy") && (
+                <g
+                  fill="#ffd053"
+                  stroke="#ffb128"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <circle cx="13" cy="12" r="6" />
+                  <path d="M13 1v2m0 18v2M2 12h2m18 0h2M5 4l2 2m12 12 2 2M5 20l2-2M19 6l2-2" />
+                </g>
+              )}
+              {sky !== "clear" && (
+                <path
+                  fill="#ecf9ff"
+                  stroke="#86b4d1"
+                  strokeWidth="1.3"
+                  d="M6 18a5 5 0 0 1 0-10 8 8 0 0 1 15 1 4.5 4.5 0 0 1 0 9Z"
+                />
+              )}
+              {sky === "rain" && (
+                <path
+                  d="M8 20l-2 4m9-4-2 4m9-4-2 4"
+                  stroke="#48caff"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              )}
+              {sky === "storm" && !snow && (
+                <path d="M14 12h5l-4 6h4l-9 8 3-6H9Z" fill="#ffbc28" />
+              )}
+            </>
+          )}
+        </svg>
+        {label} ·{" "}
+        {snow
+          ? sky === "storm"
+            ? t("Blizzard", "Blizzard", "Bão tuyết")
+            : t("Neige", "Snow", "Tuyết rơi")
+          : title}
+      </div>
+    </>
+  );
 }
 export function WorldNotice({ state }: { state: PublicState }) {
   const event = state.worldEvent;
   if (!event || state.status !== "active") return null;
   const [icon, title, description] = eventCopy(event, state);
-  const turnsLeft = worldEventTurnsRemaining(state);
+  const turnsLeft = worldEventTurnsRemaining(state) ?? 1;
   return (
     <div className="world-notice" key={state.round} role="status">
       <span aria-hidden="true">{icon}</span>

@@ -8,6 +8,7 @@ import {
   LOT_GAP,
   LOT_WIDTH,
   screenTop,
+  setBoardLength,
   visibleFaces,
 } from "./board-layout.js";
 import { monumentFlagSpot } from "./town-layout.js";
@@ -64,28 +65,46 @@ it("places monumentFlagSpot inside every lot without overlapping BeachUmbrella o
   const halfWidth = (LOT_WIDTH - LOT_GAP) / 2;
   const halfDepth = (LOT_DEPTH - LOT_GAP) / 2;
   const flagHalfFoot = 0.06;
-  for (let tile = 0; tile < 32; tile++) {
-    for (const isResort of [false, true]) {
-      for (const hosting of [false, true]) {
-        const { localX, localZ } = monumentFlagSpot(tile, isResort, hosting);
-        expect(Math.abs(localX) + flagHalfFoot).toBeLessThanOrEqual(halfWidth);
-        expect(Math.abs(localZ) + flagHalfFoot).toBeLessThanOrEqual(halfDepth);
+  for (const length of [32, 40, 48]) {
+    setBoardLength(length);
+    try {
+      for (let tile = 0; tile < length; tile++) {
+        for (const isResort of [false, true]) {
+          for (const hosting of [false, true]) {
+            const { localX, localZ } = monumentFlagSpot(
+              tile,
+              isResort,
+              hosting,
+            );
+            expect(Math.abs(localX) + flagHalfFoot).toBeLessThanOrEqual(
+              halfWidth,
+            );
+            expect(Math.abs(localZ) + flagHalfFoot).toBeLessThanOrEqual(
+              halfDepth,
+            );
 
-        if (isResort) {
-          const umbrellaX = -0.28;
-          const umbrellaZ = buildingBandZ(tile) + screenTop(tile) * 0.04;
-          const distance = Math.hypot(localX - umbrellaX, localZ - umbrellaZ);
-          expect(distance).toBeGreaterThan(0.22);
-        }
+            if (isResort) {
+              const umbrellaX = -0.28;
+              const umbrellaZ = buildingBandZ(tile) + screenTop(tile) * 0.04;
+              const distance = Math.hypot(
+                localX - umbrellaX,
+                localZ - umbrellaZ,
+              );
+              expect(distance).toBeGreaterThan(0.22);
+            }
 
-        if (hosting) {
-          const [, faceZ] = visibleFaces(tile);
-          const marqueeZ = buildingBandZ(tile) + faceZ * 0.092;
-          const clearX = Math.abs(localX) > 0.165 + flagHalfFoot;
-          const clearZ = Math.abs(localZ - marqueeZ) > 0.08;
-          expect(clearX && clearZ).toBe(true);
+            if (hosting) {
+              const [, faceZ] = visibleFaces(tile);
+              const marqueeZ = buildingBandZ(tile) + faceZ * 0.092;
+              const clearX = Math.abs(localX) > 0.165 + flagHalfFoot;
+              const clearZ = Math.abs(localZ - marqueeZ) > 0.08;
+              expect(clearX && clearZ).toBe(true);
+            }
+          }
         }
       }
+    } finally {
+      setBoardLength(32);
     }
   }
 });

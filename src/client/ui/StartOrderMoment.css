@@ -206,26 +206,3 @@
     gap: 6px;
   }
 }
-
-@media (max-width: 400px) and (orientation: portrait) {
-  .start-order-moment {
-    padding: 16px 12px;
-  }
-  .start-order-moment h2 {
-    font-size: 24px;
-  }
-  .start-order-stage {
-    height: 204px;
-  }
-  .start-order-wheel {
-    width: 150px;
-    height: 150px;
-  }
-  .start-order-player {
-    width: 86px;
-    font-size: 12px;
-  }
-  .start-order-continue {
-    min-height: 44px;
-  }
-}

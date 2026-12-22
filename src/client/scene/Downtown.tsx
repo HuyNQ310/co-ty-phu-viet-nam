@@ -11,9 +11,11 @@ import {
 } from "../../shared/engine/index.js";
 import { nightAt, useSettings } from "../settings/store.js";
 import { buildingColor, tileColor } from "../ui/board-display.js";
+import { foliage, seasonFor } from "../weather.js";
 import { LAWN_TOP, visibleFaces } from "./board-layout.js";
 import { mix } from "./board-textures.js";
-import { litFacades } from "./night.js";
+import { Surface } from "./Surface.js";
+
 import {
   CAROUSEL,
   FERRIS_WHEEL,
@@ -22,12 +24,13 @@ import {
   HELIPAD,
   PLOT_DEPTH,
   POND,
-  TOWN_TREES,
   type TownPlot,
   type TownTree,
   townCircuit,
   townPlots,
+  townTrees,
 } from "./town-layout.js";
+import { VietnamTown } from "./VietnamTown.js";
 import { tiledRoof } from "./vietnam-houses.js";
 
 // The living town in the middle of the board. Its plots mirror the board:
@@ -63,7 +66,13 @@ const CABIN_COLORS = [
   "#9fe08a",
   "#f59fc1",
 ] as const;
-const TREE_GREENS = ["#5fa84b", "#73b84f", "#4f9a4d", "#86c45a"] as const;
+
+const VIETNAM_TREES = [
+  { sx: 0.6, sy: 1.8, colors: ["#9cc34a", "#7fae3c"] },
+  { sx: 1.55, sy: 0.6, colors: ["#2f7d3a", "#3d8f3f"] },
+  { sx: 1.3, sy: 1.0, colors: ["#e2392b", "#f0592a", "#d92d20"] },
+  { sx: 0.65, sy: 1.5, colors: ["#3f9a4a", "#58ad4d"] },
+] as const;
 const WINDOW_COLOR = "#35546a";
 const WATER_COLOR = "#68cbe2";
 const GOLD = "#f4c24f";
@@ -136,20 +145,47 @@ const CITY_LEVELS: readonly (readonly Part[])[] = [
 ];
 const VIETNAM_LEVELS = CITY_LEVELS.map((parts, level) => {
   if (!level) return parts;
+  // Level 1: Compact single-story village cottage with small roof and yard post.
+  if (level === 1) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.21, 0.13, 0.21]),
+      part("gable", "owner", [0, 0.16, 0], [0.25, 0.095, 0.25]),
+      part("pole", "pole", [0.12, 0.03, 0.12], [0.012, 0.15, 0.012]),
+    ];
+  }
+  // Level 2: Stepped L-shape shophouse with side balcony awning and offset upper roof.
+  if (level === 2) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.3, 0.14, 0.3]),
+      part("crown", "owner", [0.03, 0.17, 0.02], [0.33, 0.026, 0.32]),
+      part("wall", "facade", [-0.04, 0.196, -0.02], [0.19, 0.12, 0.22]),
+      part("gable", "owner", [-0.04, 0.316, -0.02], [0.23, 0.1, 0.26]),
+    ];
+  }
+  // Level 3: Three-story villa with flat terrace roof and golden rooftop finial.
+  if (level === 3) {
+    return [
+      PLINTH,
+      part("wall", "facade", [0, 0.03, 0], [0.31, 0.36, 0.32]),
+      part("crown", "owner", [0, 0.21, 0], [0.34, 0.026, 0.35]),
+      part("crown", "owner", [0, 0.39, 0], [0.34, 0.042, 0.35]),
+      part("spire", "gold", [0, 0.432, 0], [0.1, 0.11, 0.1]),
+    ];
+  }
+  // Level 4+ (final hotel/landmark): keep existing double-tiered pagoda roof untouched.
   const facade = parts.filter(
     (p) => p.shape === "wall" || p.shape === "plinth",
   );
   const top = facade[facade.length - 1];
   const y = top.y + top.height;
-  const result = [
+  return [
     ...facade,
     part("gable", "owner", [0, y, 0], [0.365, 0.135, 0.385]),
+    part("crown", "owner", [0, y * 0.55, 0], [0.345, 0.028, 0.36]),
+    part("gable", "owner", [0, y + 0.095, 0], [0.26, 0.112, 0.27]),
   ];
-  if (level > 1)
-    result.push(part("crown", "owner", [0, y * 0.55, 0], [0.345, 0.028, 0.36]));
-  if (level >= 4)
-    result.push(part("gable", "owner", [0, y + 0.095, 0], [0.26, 0.112, 0.27]));
-  return result;
 });
 const RESORT: readonly Part[] = [
   PLINTH,
@@ -160,15 +196,15 @@ const RESORT: readonly Part[] = [
 
 const SHAPES = ["plinth", "wall", "gable", "crown", "spire", "pole"] as const;
 const CAPACITY = {
-  plinth: 32,
-  wall: 64,
-  gable: 64,
-  crown: 32,
-  spire: 32,
-  pole: 32,
+  plinth: 48,
+  wall: 96,
+  gable: 96,
+  crown: 96,
+  spire: 48,
+  pole: 48,
 };
-const WINDOWS = 640;
-const TREES = 96;
+const WINDOWS = 1024;
+const TREES = 160;
 
 function owned(
   view: PublicState | null,
@@ -208,6 +244,8 @@ function TownBuildings({
   const maxLevel =
     boardConfig && economyRule(boardConfig) === "prototype" ? 5 : 4;
   const plots = townPlots(rule);
+  const palette = foliage[seasonFor(state?.round)];
+  const trees = useMemo(() => townTrees(), []);
   const board = getBoard(rule);
   const meshes = useRef<Record<string, THREE.InstancedMesh | null>>({});
   const windows = useRef<THREE.InstancedMesh>(null);
@@ -263,27 +301,110 @@ function TownBuildings({
       const plantTree = (tree: TownTree, index: number) => {
         const radius = Math.min(0.11, tree.height * 0.36);
         const [x, z] = tree.position;
+        // Vietnam: bamboo, coconut, flame tree and areca palm in turn.
+        const kind = vietnam
+          ? VIETNAM_TREES[index % VIETNAM_TREES.length]
+          : null;
+        const sx = radius * (kind?.sx ?? 1);
+        const sy = radius * (kind?.sy ?? 1.15);
+        const trunkHeight = Math.max(
+          0.04,
+          tree.height - sy * (kind ? 1.5 : 1.3),
+        );
         dummy.rotation.set(0, index, 0);
-        dummy.position.set(x, LAWN_TOP + (tree.height - radius * 1.5) / 2, z);
-        dummy.scale.set(0.028, tree.height - radius * 1.5, 0.028);
+        dummy.position.set(x, LAWN_TOP + trunkHeight / 2, z);
+        dummy.scale.set(0.028, trunkHeight, 0.028);
         dummy.updateMatrix();
         trunk.setMatrixAt(treeCount, dummy.matrix);
-        dummy.position.set(x, LAWN_TOP + tree.height - radius * 1.15, z);
-        dummy.scale.set(radius, radius * 1.15, radius);
+        dummy.position.set(x, LAWN_TOP + tree.height - sy, z);
+        dummy.scale.set(sx, sy, sx);
         dummy.updateMatrix();
         crown.setMatrixAt(treeCount, dummy.matrix);
         crown.setColorAt(
           treeCount,
-          color.set(TREE_GREENS[index % TREE_GREENS.length]),
+          color.set(
+            kind
+              ? kind.colors[
+                  Math.floor(index / VIETNAM_TREES.length) % kind.colors.length
+                ]
+              : palette[index % palette.length],
+          ),
         );
         treeCount += 1;
       };
-      for (const [index, tree] of TOWN_TREES.entries()) plantTree(tree, index);
+      for (const [index, tree] of trees.entries()) plantTree(tree, index);
       let craneAt: TownPlot | null = null;
       for (const plot of plots) {
-        // An unsold plot stays an empty outline; only purchases build here.
         const building = owned(view, plot, preview, rule, maxLevel);
-        if (!building) continue;
+        if (!building) {
+          // Fill unowned town plots with cozy Vietnamese sidewalk props (cafe, stall, mini lotus pond).
+          const [px, pz] = plot.position;
+          const cos = Math.cos(plot.rotation);
+          const sin = Math.sin(plot.rotation);
+          const placeProp = (
+            shape: "plinth" | "wall" | "gable" | "pole" | "water" | "crown",
+            lx: number,
+            ly: number,
+            lz: number,
+            w: number,
+            h: number,
+            d: number,
+            hex: string,
+          ) => {
+            const mesh = instanced[shape];
+            if (!mesh) return;
+            const x = px + lx * cos + lz * sin;
+            const z = pz - lx * sin + lz * cos;
+            dummy.rotation.set(0, plot.rotation, 0);
+            const centered =
+              shape === "plinth" ||
+              shape === "wall" ||
+              shape === "pole" ||
+              shape === "crown";
+            dummy.position.set(x, LAWN_TOP + ly + (centered ? h / 2 : 0), z);
+            dummy.scale.set(w, h, d);
+            dummy.updateMatrix();
+            const slot = counts[shape]++;
+            mesh.setMatrixAt(slot, dummy.matrix);
+            mesh.setColorAt(slot, color.set(hex));
+          };
+          const kind = plot.tile % 3;
+          if (kind === 0) {
+            // Sidewalk cafe: umbrella + pole + low table
+            placeProp("pole", 0, 0, 0, 0.012, 0.11, 0.012, "#7a5330");
+            placeProp("gable", 0, 0.1, 0, 0.11, 0.035, 0.11, "#e25a42");
+            placeProp("wall", 0, 0, 0.04, 0.05, 0.025, 0.04, "#c98b4e");
+          } else if (kind === 1) {
+            // Street vendor stall / baskets
+            placeProp("wall", 0, 0, 0, 0.09, 0.045, 0.055, "#d8a45c");
+            placeProp("gable", 0, 0.055, 0, 0.11, 0.032, 0.075, "#2f8f7b");
+            placeProp("crown", -0.045, 0, 0.045, 0.028, 0.02, 0.028, "#f4c24f");
+          } else {
+            // Mini lotus pond
+            placeProp("water", 0, 0.002, 0, 0.12, 0.012, 0.095, WATER_COLOR);
+            placeProp(
+              "plinth",
+              -0.025,
+              0.012,
+              0.01,
+              0.03,
+              0.008,
+              0.03,
+              "#4ba65d",
+            );
+            placeProp(
+              "crown",
+              0.022,
+              0.014,
+              -0.01,
+              0.024,
+              0.02,
+              0.024,
+              "#ff99b8",
+            );
+          }
+          continue;
+        }
         const growing = growth?.tile === plot.tile ? growth.progress : null;
         let rise = 1;
         let spread = 1;
@@ -415,7 +536,19 @@ function TownBuildings({
         }
       }
     },
-    [preview, dummy, color, facades, plots, board, rule, maxLevel, vietnam],
+    [
+      preview,
+      dummy,
+      color,
+      facades,
+      plots,
+      trees,
+      palette,
+      board,
+      rule,
+      maxLevel,
+      vietnam,
+    ],
   );
   useEffect(() => {
     handle.current = { draw };
@@ -453,9 +586,8 @@ function TownBuildings({
           receiveShadow
         >
           {shape === "gable" || shape === "spire" ? null : <boxGeometry />}
-          <meshStandardMaterial
-            key={String(night)}
-            {...(night ? { onBeforeCompile: litFacades } : {})}
+          <Surface
+            illuminated
             roughness={shape === "spire" ? 0.35 : 0.85}
             metalness={shape === "spire" ? 0.25 : 0}
           />
@@ -525,6 +657,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
   const rotor = useRef<THREE.Group>(null);
   const jets = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const vietnam = useSettings().boardMap === "vietnam";
   const hub = FERRIS_WHEEL.height - FERRIS_WHEEL_RADIUS - 0.06;
 
   useEffect(() => {
@@ -727,6 +860,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       </instancedMesh>
       {/* The big wheel turns square to the camera. */}
       <group
+        visible={!vietnam}
         position={[
           FERRIS_WHEEL.position[0],
           LAWN_TOP,
@@ -778,6 +912,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       {/* A carousel with bobbing horses under a striped canopy. */}
       <group
         ref={carousel}
+        visible={!vietnam}
         position={[CAROUSEL.position[0], LAWN_TOP, CAROUSEL.position[1]]}
       >
         <mesh position={[0, 0.02, 0]} receiveShadow castShadow>
@@ -807,7 +942,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
         </instancedMesh>
       </group>
       {/* A little sailing boat on the pond. */}
-      <group ref={boat}>
+      <group ref={boat} visible={!vietnam}>
         <mesh position={[0, 0.015, 0]} scale={[0.05, 0.03, 0.11]} castShadow>
           <boxGeometry />
           <meshStandardMaterial color="#fffaf0" />
@@ -820,6 +955,7 @@ function AmbientLife({ animated }: { animated: boolean }) {
       {/* A helicopter on its pad near the world tour. */}
       <group
         ref={helicopter}
+        visible={!vietnam}
         position={[HELIPAD.position[0], LAWN_TOP, HELIPAD.position[1]]}
       >
         <mesh position={[0, 0.07, 0]} scale={[0.1, 0.065, 0.065]} castShadow>
@@ -897,6 +1033,20 @@ export function Downtown({
         handle={handle}
       />
       <AmbientLife animated={animated} />
+      <VietnamBoardTown animated={animated} state={state} />
     </group>
   );
+}
+
+function VietnamBoardTown({
+  animated,
+  state,
+}: {
+  animated: boolean;
+  state: PublicState | null;
+}) {
+  const { boardMap } = useSettings();
+  return boardMap === "vietnam" ? (
+    <VietnamTown animated={animated} state={state} />
+  ) : null;
 }

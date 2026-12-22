@@ -1,5 +1,4 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
-import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   PROTOCOL_VERSION,
   RoomConfigSchema,
@@ -28,8 +27,6 @@ const welcome = (seq = 0, protocolVersion = PROTOCOL_VERSION) =>
         name: ["Network fixture", "Milo", "", ""][seat],
         control: seat === 0 ? "human" : seat === 1 ? "bot" : null,
         online: seat === 0,
-        controller: null,
-        appearance: defaultSeatAppearance(seat),
       })),
     },
   });

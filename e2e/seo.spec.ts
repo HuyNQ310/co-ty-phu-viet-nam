@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { chooseLanguage } from "./language.js";
 
-const CANONICAL_URL = "https://polytour.fun/";
+const CANONICAL_URL = "https://cotyphu.tetetete.workers.dev/";
 const SOCIAL_IMAGE_URL = `${CANONICAL_URL}social-card.png`;
-const FR_TITLE = "Polytour - Jeu de plateau multijoueur en ligne";
-const EN_TITLE = "Polytour - Online Multiplayer Board Game";
+const VI_TITLE = "Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến";
+const FR_TITLE = "Cờ Tỷ Phú - Jeu de plateau 3D en ligne";
+const EN_TITLE = "Cờ Tỷ Phú - Online 3D Board Game";
+const VI_DESCRIPTION =
+  "Chơi Cờ Tỷ Phú cho 2 đến 8 người chơi. Mua đất, xây nhà, nâng cấp công trình, thu tiền thuê và chơi cùng bạn bè hoặc máy ngay trên trình duyệt.";
 const FR_DESCRIPTION =
-  "Jouez à Polytour, un jeu de plateau immobilier pour 2 à 4 joueurs. Achetez des villes, construisez et jouez entre amis ou contre des bots dans votre navigateur.";
+  "Jouez à Cờ Tỷ Phú, un jeu de plateau 3D en ligne pour 2 à 8 joueurs. Achetez des terrains, construisez et jouez entre amis ou contre des bots dans votre navigateur.";
 const EN_DESCRIPTION =
-  "Play Polytour, a property-trading board game for 2-4 players. Buy cities, build and play with friends or bots in your browser.";
+  "Play Cờ Tỷ Phú, an online 3D board game for 2 to 8 players. Buy land, build houses, collect rent and play with friends or bots in your browser.";
 
 function expectPng(bytes: Buffer, width: number, height: number) {
   expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
@@ -22,7 +25,7 @@ test("keeps production crawl URLs separate from previews and private rooms", asy
 }) => {
   const homepage = await request.get("/");
   const isProduction =
-    new URL(homepage.url()).origin === "https://polytour.fun";
+    new URL(homepage.url()).origin === "https://cotyphu.tetetete.workers.dev";
   expect(homepage.headers().link).toBe(`<${CANONICAL_URL}>; rel="canonical"`);
   expect(homepage.headers()["x-robots-tag"]).toBe(
     isProduction ? undefined : "noindex, nofollow",
@@ -79,15 +82,15 @@ test.describe("crawlable production HTML", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("text/html");
     const html = await response.text();
-    expect(html).toContain(FR_TITLE);
-    expect(html).toContain(FR_DESCRIPTION);
+    expect(html).toContain(VI_TITLE);
+    expect(html).toContain(VI_DESCRIPTION);
     expect(html).toContain('type="application/ld+json"');
     await page.goto("/");
-    await expect(page).toHaveTitle(FR_TITLE);
-    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+    await expect(page).toHaveTitle(VI_TITLE);
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      FR_DESCRIPTION,
+      VI_DESCRIPTION,
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
@@ -96,14 +99,14 @@ test.describe("crawlable production HTML", () => {
     await expect(page.locator("link[hreflang]")).toHaveCount(0);
     for (const [property, content] of [
       ["og:type", "website"],
-      ["og:site_name", "Polytour"],
-      ["og:title", FR_TITLE],
-      ["og:description", FR_DESCRIPTION],
+      ["og:site_name", "Cờ Tỷ Phú"],
+      ["og:title", VI_TITLE],
+      ["og:description", VI_DESCRIPTION],
       ["og:url", CANONICAL_URL],
       ["og:image", SOCIAL_IMAGE_URL],
       ["og:image:width", "1200"],
       ["og:image:height", "630"],
-      ["og:locale", "fr_FR"],
+      ["og:locale", "vi_VN"],
       ["og:locale:alternate", "en_GB"],
     ]) {
       await expect(
@@ -112,8 +115,8 @@ test.describe("crawlable production HTML", () => {
     }
     for (const [name, content] of [
       ["twitter:card", "summary_large_image"],
-      ["twitter:title", FR_TITLE],
-      ["twitter:description", FR_DESCRIPTION],
+      ["twitter:title", VI_TITLE],
+      ["twitter:description", VI_DESCRIPTION],
       ["twitter:image", SOCIAL_IMAGE_URL],
     ]) {
       await expect(page.locator(`meta[name="${name}"]`)).toHaveAttribute(
@@ -137,26 +140,26 @@ test.describe("crawlable production HTML", () => {
     };
     expect(structuredData).toMatchObject({
       "@context": "https://schema.org",
-      name: "Polytour",
+      name: "Cờ Tỷ Phú",
       url: CANONICAL_URL,
       image: SOCIAL_IMAGE_URL,
-      numberOfPlayers: { minValue: 2, maxValue: 4 },
+      numberOfPlayers: { minValue: 2, maxValue: 8 },
     });
-    expect(structuredData.description).toContain("2 à 4 joueurs");
+    expect(structuredData.description).toContain("2 đến 8 người chơi");
     expect(structuredData["@type"]).toEqual(
       expect.arrayContaining(["VideoGame", "WebApplication"]),
     );
     expect(structuredData.inLanguage).toEqual(
-      expect.arrayContaining(["fr", "en"]),
+      expect.arrayContaining(["vi", "en", "fr"]),
     );
     await expect(
-      page.getByRole("heading", { name: "Polytour", exact: true }),
+      page.getByRole("heading", { name: "Cờ Tỷ Phú", exact: true }),
     ).toBeVisible();
-    await expect(page.locator("#root")).toContainText("2 à 4 joueurs");
+    await expect(page.locator("#root")).toContainText("2 đến 8 người chơi");
     const notice = page.locator("noscript p");
     await expect(notice).toBeVisible();
     await expect(notice).toHaveText(
-      "Activez JavaScript pour ouvrir le jeu et rejoindre une partie.",
+      "Vui lòng bật JavaScript để mở trò chơi và tham gia phòng chơi.",
     );
     await page.screenshot({ path: ".local/verification/seo-no-js.png" });
   });
@@ -210,11 +213,13 @@ test("serves real favicons, touch icons and share images", async ({
   const manifest = (await manifestResponse.json()) as {
     name: string;
     short_name: string;
+    lang: string;
     start_url: string;
     icons: { src: string; sizes: string; type: string }[];
   };
-  expect(manifest.name).toBe("Polytour");
-  expect(manifest.short_name).toBe("Polytour");
+  expect(manifest.name).toBe("Cờ Tỷ Phú");
+  expect(manifest.short_name).toBe("Cờ Tỷ Phú");
+  expect(manifest.lang).toBe("vi");
   expect(manifest.start_url).toBe("/");
   for (const [path, size] of [
     ["/apple-touch-icon.png", 180],
@@ -264,9 +269,14 @@ test("keeps locale metadata and saved language aligned on the same canonical URL
   page,
 }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(FR_TITLE);
+  const initialLang = await page.locator("html").getAttribute("lang");
+  expect(["vi", "fr"]).toContain(initialLang);
+  await expect(page).toHaveTitle(initialLang === "vi" ? VI_TITLE : FR_TITLE);
   await expect(
-    page.getByRole("button", { name: "Jouer", exact: true }),
+    page.getByRole("button", {
+      name: initialLang === "vi" ? "Chơi" : "Jouer",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.locator('link[rel="icon"][type="image/svg+xml"]'),
@@ -308,14 +318,14 @@ test("keeps locale metadata and saved language aligned on the same canonical URL
   );
   await expect(
     page.locator('meta[property="og:locale:alternate"]'),
-  ).toHaveAttribute("content", "fr_FR");
+  ).toHaveAttribute("content", "vi_VN");
   for (const selector of [
     'meta[property="og:image:alt"]',
     'meta[name="twitter:image:alt"]',
   ]) {
     await expect(page.locator(selector)).toHaveAttribute(
       "content",
-      "Polytour game board with cities and player tokens",
+      "Cờ Tỷ Phú 3D game board with cities and player tokens",
     );
   }
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
@@ -333,10 +343,30 @@ test("keeps locale metadata and saved language aligned on the same canonical URL
   await expect(
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
+  await chooseLanguage(page, "vi");
+  await expect(page).toHaveTitle(VI_TITLE);
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    VI_DESCRIPTION,
+  );
+  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute(
+    "content",
+    "vi_VN",
+  );
+  await expect(
+    page.locator('meta[property="og:locale:alternate"]'),
+  ).toHaveAttribute("content", "en_GB");
+  await expect(
+    page.getByRole("button", { name: "Chơi", exact: true }),
+  ).toBeVisible();
   await chooseLanguage(page, "fr");
   await expect(page).toHaveTitle(FR_TITLE);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
     FR_DESCRIPTION,
   );
+  await expect(
+    page.getByRole("button", { name: "Jouer", exact: true }),
+  ).toBeVisible();
 });

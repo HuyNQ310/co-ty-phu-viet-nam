@@ -1,6 +1,5 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { ruleEconomy } from "../src/shared/board/index.js";
-import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -154,7 +153,6 @@ async function decisionRoom(
                       ?.control ?? null,
                   controller: null,
                   online: true,
-                  appearance: defaultSeatAppearance(seat),
                 })),
               },
             } satisfies ServerMessage),

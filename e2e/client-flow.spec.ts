@@ -1923,6 +1923,7 @@ test("travel, rent protections and exchanges show the complete legal choice", as
         ...snapshot.config,
         boardRule: "legacy" as const,
         economyRule: "prototype" as const,
+        trollSkills: false,
       },
     };
     director.reset({
@@ -1970,9 +1971,10 @@ test("travel, rent protections and exchanges show the complete legal choice", as
   });
   // A flight to a space behind World Tour goes on round and collects salary.
   await page.getByLabel("Destination", { exact: true }).selectOption("1");
-  await expect(pick.locator(".ledger-balance")).toContainText("2,35 M");
+  await expect(pick.locator(".ledger-balance")).toContainText("2,39 M");
+  // The default skill card adds its 40 k to the 400 k salary.
   await expect(pick.locator(".ledger-balance")).toContainText(
-    "+400 k au départ",
+    "+440 k au départ",
   );
   // A reference room charges to move the championship and lets a player pass.
   await page.evaluate(async (state) => {
@@ -2447,7 +2449,7 @@ for (const locale of ["fr", "en"] as const) {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(37);
     const detail = page.locator(".luck-card-dialog");
     const closeCard = detail.locator(".luck-card-close");
     const backToCards = detail.locator(".luck-card-back");
@@ -2501,17 +2503,40 @@ for (const locale of ["fr", "en"] as const) {
     await helpTrigger.click();
     await expect(help).toBeVisible();
     await expect(detail).not.toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(37);
     const lastCard = catalogue.locator(".luck-card-button").last();
     await lastCard.click();
     await expect(
       detail.getByRole("heading", {
-        name: LUCK_CARD_TITLES[locale].at(-1),
+        name: locale === "fr" ? "Fête des lanternes" : "Lantern Festival",
         exact: true,
       }),
     ).toBeVisible();
     await backToCards.click();
     await expect(lastCard).toBeFocused();
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Cartes de talent & 12 cartes Troll"
+        : "Skill cards & 12 Troll skills",
+    );
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Personnages 3D, garde-robe, photo & modèles .glb"
+        : "3D characters, wardrobe, face photo & .glb portal",
+    );
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Spectateurs & encouragements (CheerBurst)"
+        : "Spectators & cheers (CheerBurst)",
+    );
+    await help
+      .getByRole("button", {
+        name: locale === "fr" ? "C’est parti" : "Got it",
+        exact: true,
+      })
+      .click();
+    await expect(help).not.toBeVisible();
+    await expect(helpTrigger).toBeFocused();
     expect(errors).toEqual([]);
   });
 }
@@ -2561,7 +2586,7 @@ for (const startLandingBonus of [undefined, true]) {
       .click();
     const help = page.locator(".help-dialog");
     const catalogue = help.locator(".help-cards");
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
     const detail = page.locator(".luck-card-dialog");
     await catalogue
       .locator(".luck-card-button")
@@ -2596,3 +2621,73 @@ for (const startLandingBonus of [undefined, true]) {
     await expect(help).toBeVisible();
   });
 }
+
+test("welcome character dialog lazy-loads, selects Gojo GLB, and preserves it across lobby, match start, and reload", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+
+  const charBtn = page.locator(".welcome-character-btn");
+  await expect(charBtn).toBeVisible();
+  await expect(charBtn).toContainText("Dragon");
+
+  await charBtn.click();
+  const dialog = page.locator("dialog.welcome-character-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".seat-looks button")).toHaveCount(4);
+  const glbGroup = dialog.locator(".wardrobe-group").first();
+  const gojoChip = glbGroup.getByRole("button", { name: "Gojo", exact: true });
+  await expect(gojoChip).toBeVisible();
+  await expect(
+    glbGroup.getByRole("button", { name: "Yasuo", exact: true }),
+  ).toBeVisible();
+
+  await gojoChip.click();
+  await dialog.getByRole("button", { name: "Terminé", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(charBtn).toBeFocused();
+
+  await expect(charBtn).toContainText("Gojo");
+  await expect(charBtn.locator(".player-avatar svg")).toContainText("GJ");
+
+  const createBodies: { glbIds?: (string | null)[] }[] = [];
+  await page.route("**/api/rooms", async (route) => {
+    if (route.request().method() === "POST") {
+      createBodies.push(
+        route.request().postDataJSON() as {
+          glbIds?: (string | null)[];
+        },
+      );
+    }
+    await route.continue();
+  });
+
+  await page.getByLabel("Votre nom de joueur").fill("Gojo Host");
+  await openLobby(page);
+  await page.unroute("**/api/rooms");
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]?.glbIds?.[0]).toBe("gojo");
+
+  const seatZero = page.locator(".lobby-seats .lobby-seat").first();
+  await expect(seatZero.locator(".seat-choice")).toContainText("Gojo");
+  await expect(seatZero.locator(".player-avatar svg")).toContainText("GJ");
+
+  await page.getByRole("button", { name: "Démarrer la partie" }).click();
+  await expect(page.locator('.player-card[data-seat="0"]')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(
+    page.locator('.player-card[data-seat="0"] .player-avatar svg'),
+  ).toContainText("GJ");
+
+  await page.reload();
+  await expect(page.locator('.player-card[data-seat="0"]')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(
+    page.locator('.player-card[data-seat="0"] .player-avatar svg'),
+  ).toContainText("GJ");
+  expect(errors).toEqual([]);
+});

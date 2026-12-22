@@ -5,10 +5,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { AppearanceInput } from "../../shared/character.js";
 import type { Action, BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type {
   ChatLine,
+  Cheer,
+  CheerEvent,
   ClientMessage,
   LobbyOp,
   LobbyState,
@@ -19,21 +20,28 @@ import type {
   RoomCredentials,
   ServerMessage,
 } from "../../shared/protocol/index.js";
-import { PROTOCOL_VERSION } from "../../shared/protocol/index.js";
+import {
+  PROTOCOL_VERSION,
+  SPECTATOR_PROTOCOL,
+} from "../../shared/protocol/index.js";
 import { DEBUG_PING_RESPONSE } from "../../shared/protocol/room-diagnostics.js";
 import { director } from "../director/director.js";
 import { translate } from "../i18n.js";
-import { dataUrlToBlob, getLocalAppearance } from "../ui/character-store.js";
+import { syncColors } from "../ui/board-display.js";
 import { RoomDebugController } from "./room-debug.js";
 import { parseRoomResponse, RoomCredentialsSchema } from "./room-response.js";
 import { parseServerMessage } from "./server-message.js";
 
-const STORAGE_KEY = "polytour-room-v1";
+function storageKey() {
+  return new URLSearchParams(location.search).has("watch")
+    ? "polytour-viewer-v1"
+    : "polytour-room-v1";
+}
 export type Connection = "connecting" | "online" | "reconnecting" | "offline";
 
 export function readCredentials(): RoomCredentials | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey());
     if (!raw) return null;
     const value = RoomCredentialsSchema.safeParse(JSON.parse(raw) as unknown);
     return value.success ? value.data : null;
@@ -42,15 +50,16 @@ export function readCredentials(): RoomCredentials | null {
   }
 }
 export function forgetCredentials() {
-  sessionStorage.removeItem(STORAGE_KEY);
+  sessionStorage.removeItem(storageKey());
 }
 export async function enterRoom(
   name: string,
   config?: RoomConfig,
   code?: string,
   bots = 0,
-  spectate = false,
-  appearance?: AppearanceInput,
+  watch = false,
+  looks?: number[],
+  glbIds?: (string | null)[],
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
@@ -59,10 +68,18 @@ export async function enterRoom(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         code
-          ? spectate
-            ? { name, spectate: true }
-            : { name, ...(appearance ? { appearance } : {}) }
-          : { name, config, bots, ...(appearance ? { appearance } : {}) },
+          ? {
+              name,
+              ...(watch
+                ? { watch }
+                : {
+                    ...(looks?.[0] !== undefined ? { look: looks[0] } : {}),
+                    ...(glbIds !== undefined
+                      ? { glbId: glbIds[0] ?? null }
+                      : {}),
+                  }),
+            }
+          : { name, config, bots, looks, ...(glbIds ? { glbIds } : {}) },
       ),
     });
   } catch {
@@ -75,7 +92,7 @@ export async function enterRoom(
     );
   }
   const body = await parseRoomResponse(response);
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(body));
+  sessionStorage.setItem(storageKey(), JSON.stringify(body));
   return body;
 }
 
@@ -83,8 +100,13 @@ export async function enterRoom(
 export type RoomIdentity = {
   seat: Seat | null;
   member: string | null;
-  spectator?: boolean;
+  /** Set for a read-only viewer, who holds neither a seat nor a waiting place. */
+  spectator?: { id: string; name: string };
 };
+/** Credentials with no token join the room as a read-only spectator. */
+export function spectatorCredentials(roomCode: string): RoomCredentials {
+  return { roomCode, seat: null, token: "" };
+}
 
 export function handleRoomSocketClose(
   event: { code: number; reason: string },
@@ -98,6 +120,7 @@ export function handleRoomSocketClose(
   if (
     event.code !== 1008 &&
     event.code !== 4003 &&
+    event.reason !== "Watching closed" &&
     event.reason !== "Room expired"
   )
     return false;
@@ -117,29 +140,35 @@ export function handleRoomSocketClose(
   // The leave response may arrive after the server closes our socket.
   if (event.reason === "Left room" && options.leavingRequest) return true;
   options.setError(
-    event.reason === "Left room"
+    event.reason === "Watching closed"
       ? translate(
-          "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
-          "You left this room from another tab. Return to the home screen to join a room.",
-          "Bạn đã rời phòng từ thẻ trình duyệt khác.",
+          "Le chef de salle a fermé l’accès spectateur.",
+          "The room leader closed spectating.",
+          "Chủ phòng đã tắt chế độ xem trận.",
         )
-      : event.reason === "Room expired"
+      : event.reason === "Left room"
         ? translate(
-            "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
-            "This room has expired. Return to the home screen to create a game.",
-            "Phòng đã hết hạn. Hãy về trang chủ.",
+            "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
+            "You left this room from another tab. Return to the home screen to join a room.",
+            "Bạn đã rời phòng từ thẻ trình duyệt khác.",
           )
-        : event.code === 4003
+        : event.reason === "Room expired"
           ? translate(
-              "Le chef de salle n’a pas accepté votre demande. Revenez à l’accueil pour rejoindre une autre salle.",
-              "The room leader did not let you in. Return to the home screen to join another room.",
-              "Chủ phòng đã từ chối yêu cầu vào phòng.",
+              "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
+              "This room has expired. Return to the home screen to create a game.",
+              "Phòng đã hết hạn. Hãy về trang chủ.",
             )
-          : translate(
-              "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
-              "The room refused the connection. Refresh the page or return to the home screen.",
-              "Phòng từ chối kết nối. Hãy tải lại trang.",
-            ),
+          : event.code === 4003
+            ? translate(
+                "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
+                "The room leader did not let you in. Return to the home screen to join another game.",
+                "Chủ phòng đã từ chối yêu cầu tham gia.",
+              )
+            : translate(
+                "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
+                "The room refused the connection. Refresh the page or return to the home screen.",
+                "Phòng từ chối kết nối. Hãy tải lại trang.",
+              ),
   );
   return true;
 }
@@ -155,14 +184,17 @@ export function useRoom(
     (id: string) => setReactions((events) => events.filter((e) => e.id !== id)),
     [],
   );
+  const [cheers, setCheers] = useState<(CheerEvent & { received: number })[]>(
+    [],
+  );
   const [chat, setChat] = useState<(ChatLine & { received: number })[]>([]);
   const [chatLimited, setChatLimited] = useState(false);
   useEffect(() => {
     if (!credentials) {
       setReactions([]);
+      setCheers([]);
       setChat([]);
       setChatLimited(false);
-      autoUploadedKey.current = null;
     }
   }, [credentials]);
   useEffect(() => {
@@ -182,7 +214,6 @@ export function useRoom(
   const [leaving, setLeaving] = useState(false);
   const [retry, setRetry] = useState(0);
   const leavingRequest = useRef(false);
-  const autoUploadedKey = useRef<string | null>(null);
   const disconnect = useRef<(() => void) | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const sequence = useRef(0);
@@ -229,6 +260,7 @@ export function useRoom(
       debugController.setConnection(value);
     }
     if (!credentials) {
+      syncColors([]);
       setLobby(null);
       setYou(null);
       debugController.setSocket(null);
@@ -249,7 +281,9 @@ export function useRoom(
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(
         `${scheme}://${window.location.host}/ws/room/${credentials.roomCode}`,
-        ["polytour", `seat.${credentials.token}`],
+        credentials.token === ""
+          ? ["polytour", SPECTATOR_PROTOCOL]
+          : ["polytour", `seat.${credentials.token}`],
       );
       socket.current = ws;
       debugController.setSocket(ws);
@@ -324,6 +358,7 @@ export function useRoom(
             updateConnection("online");
             setError(null);
             sequence.current = message.seq;
+            syncColors(message.lobby.seats);
             setLobby(message.lobby);
             // A waiting member can be welcomed again into a seat, and the
             // leader's return to the lobby welcomes everyone without a game.
@@ -359,6 +394,7 @@ export function useRoom(
               setRandomness(null);
             break;
           case "lobby":
+            syncColors(message.lobby.seats);
             setLobby(message.lobby);
             break;
           case "randomness":
@@ -500,6 +536,12 @@ export function useRoom(
               { ...message, received: Date.now() },
             ]);
             break;
+          case "cheer":
+            setCheers((list) => [
+              ...list.slice(-39),
+              { ...message, received: Date.now() },
+            ]);
+            break;
           case "chat-limited":
             setChatLimited(true);
             break;
@@ -589,6 +631,13 @@ export function useRoom(
   async function leave(): Promise<boolean> {
     if (leavingRequest.current) return false;
     if (!credentials) return true;
+    if (credentials.token === "") {
+      // A viewer holds no place to give back.
+      disconnect.current?.();
+      setConnection("offline");
+      debugController.setConnection("offline");
+      return true;
+    }
     leavingRequest.current = true;
     setLeaving(true);
     setError(null);
@@ -673,146 +722,6 @@ export function useRoom(
     }
     socket.current.send(JSON.stringify(message));
   }
-  const uploadAvatar = useCallback(
-    async (
-      blob: Blob,
-      seat?: Seat,
-    ): Promise<{ ok: true; seat: Seat; faceVersion: number } | null> => {
-      if (!credentials) return null;
-      const query = seat === undefined ? "" : `?seat=${seat}`;
-      let response: Response;
-      let data: { ok: true; seat: Seat; faceVersion: number };
-      try {
-        response = await fetch(
-          `/api/rooms/${credentials.roomCode}/avatar${query}`,
-          {
-            method: "PUT",
-            headers: {
-              Authorization: `Bearer ${credentials.token}`,
-              "Content-Type": blob.type || "image/webp",
-            },
-            body: blob,
-          },
-        );
-        if (response.status === 429) {
-          setError(
-            translate(
-              "Vous changez de photo trop vite. Patientez un instant.",
-              "You are changing your photo too quickly. Wait a moment.",
-              "Bạn đổi ảnh quá nhanh, vui lòng đợi một lát.",
-            ),
-          );
-          return null;
-        }
-        if (!response.ok) {
-          setError(
-            translate(
-              "Impossible d’envoyer la photo du personnage.",
-              "Could not upload the character photo.",
-              "Không tải được ảnh khuôn mặt lên phòng.",
-            ),
-          );
-          return null;
-        }
-        data = (await response.json()) as {
-          ok: true;
-          seat: Seat;
-          faceVersion: number;
-        };
-      } catch {
-        setError(
-          translate(
-            "Impossible d’envoyer la photo du personnage.",
-            "Could not upload the character photo.",
-            "Không tải được ảnh khuôn mặt lên phòng.",
-          ),
-        );
-        return null;
-      }
-      setLobby((current) =>
-        current
-          ? {
-              ...current,
-              seats: current.seats.map((entry) =>
-                entry.seat === data.seat
-                  ? {
-                      ...entry,
-                      appearance: {
-                        ...entry.appearance,
-                        faceVersion: data.faceVersion,
-                      },
-                    }
-                  : entry,
-              ),
-            }
-          : current,
-      );
-      return data;
-    },
-    [credentials],
-  );
-
-  const deleteAvatar = useCallback(
-    async (seat?: Seat): Promise<boolean> => {
-      if (!credentials) return false;
-      const query = seat === undefined ? "" : `?seat=${seat}`;
-      let response: Response;
-      try {
-        response = await fetch(
-          `/api/rooms/${credentials.roomCode}/avatar${query}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${credentials.token}`,
-            },
-          },
-        );
-      } catch {
-        return false;
-      }
-      if (!response.ok) return false;
-      const targetSeat = seat ?? you?.seat;
-      if (targetSeat !== null && targetSeat !== undefined) {
-        setLobby((current) =>
-          current
-            ? {
-                ...current,
-                seats: current.seats.map((entry) =>
-                  entry.seat === targetSeat
-                    ? {
-                        ...entry,
-                        appearance: {
-                          ...entry.appearance,
-                          faceVersion: null,
-                        },
-                      }
-                    : entry,
-                ),
-              }
-            : current,
-        );
-      }
-      return true;
-    },
-    [credentials, you?.seat],
-  );
-
-  useEffect(() => {
-    if (!credentials || connection !== "online" || you?.seat == null) return;
-    const mySeat = you.seat;
-    const sessionKey = `${credentials.roomCode}:${mySeat}`;
-    if (autoUploadedKey.current === sessionKey) return;
-    const serverSeat = lobby?.seats[mySeat];
-    if (serverSeat?.control !== "human") return;
-    autoUploadedKey.current = sessionKey;
-    if (serverSeat.appearance.faceVersion !== null) return;
-    const localFace = getLocalAppearance(0).faceDataUrl;
-    if (!localFace) return;
-    const blob = dataUrlToBlob(localFace);
-    if (!blob) return;
-    void uploadAvatar(blob, mySeat);
-  }, [credentials, connection, you?.seat, lobby, uploadAvatar]);
-
   const lobbyOp = (op: LobbyOp) =>
     send({ type: "lobby", id: crypto.randomUUID(), op });
   return {
@@ -833,6 +742,8 @@ export function useRoom(
     chat,
     chatLimited,
     sendChat: (text: string) => send({ type: "chat", text }),
+    cheers,
+    cheer: (kind: Cheer) => send({ type: "cheer", kind }),
     setDebugActive,
     clearError: () => setError(null),
     reconnect: () => {
@@ -847,6 +758,21 @@ export function useRoom(
         ...(action.type === "Roll" && power !== undefined ? { power } : {}),
         action,
         ...(seat === undefined ? {} : { seat }),
+      }),
+    character: (
+      seat: Seat,
+      value: number,
+      color: number,
+      skill: number,
+      glbId?: string | null,
+    ) =>
+      lobbyOp({
+        type: "character",
+        seat,
+        value,
+        color,
+        skill,
+        ...(glbId !== undefined ? { glbId } : {}),
       }),
     start: (fillBots = true) => lobbyOp({ type: "start", fillBots }),
     settings: (config: RoomConfig) => lobbyOp({ type: "settings", config }),
@@ -865,14 +791,7 @@ export function useRoom(
     replaceBot: (member: string, seat: Seat) =>
       lobbyOp({ type: "replace-bot", member, seat }),
     returnToLobby: () => lobbyOp({ type: "return-to-lobby" }),
-    setAppearance: (appearance: AppearanceInput, seat?: Seat) =>
-      send({
-        type: "appearance",
-        id: crypto.randomUUID(),
-        ...(seat === undefined ? {} : { seat }),
-        appearance,
-      }),
-    uploadAvatar,
-    deleteAvatar,
+    allowSpectators: (enabled: boolean) =>
+      lobbyOp({ type: "spectators", enabled }),
   };
 }

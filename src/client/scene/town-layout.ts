@@ -1,8 +1,9 @@
 import { type BoardRule, getBoard } from "../../shared/board/index.js";
 import {
   buildingBandZ,
-  LAWN_HALF,
+  SIDE_STEPS,
   sideFrame,
+  TOWN_HALF,
   tileCenter,
   tileRotation,
   tileSide,
@@ -37,7 +38,9 @@ export const TURNING_CIRCLE_PAVED = 0.25;
 export const PLOT_WIDTH = 0.36;
 export const PLOT_DEPTH = 0.4;
 /** Distance from the lawn edge to the middle of each street of plots. */
-export const PLOT_INSET = 0.94;
+export function plotInset() {
+  return SIDE_STEPS === 8 ? 0.94 : 0.68;
+}
 /** The tallest building of the town: a landmark with its spire. */
 export const TOWN_MAX_HEIGHT = 0.68;
 /** Clearance kept between a shadowed strip of ground and the board road. */
@@ -46,7 +49,7 @@ const ROAD_CLEARANCE = 0.03;
 /** Ground point `inset` in from a side's lawn edge, `along` its play axis. */
 export function lawnPoint(side: number, along: number, inset: number): Vec2 {
   const frame = sideFrame(side);
-  const out = LAWN_HALF - inset;
+  const out = TOWN_HALF - inset;
   return [
     frame.along[0] * along - frame.inward[0] * out,
     frame.along[1] * along - frame.inward[1] * out,
@@ -55,7 +58,7 @@ export function lawnPoint(side: number, along: number, inset: number): Vec2 {
 
 /** Unit direction from the board center toward corner `corner` (0-3). */
 export function cornerDirection(corner: number): Vec2 {
-  const [x, z] = tileCenter(corner * 8);
+  const [x, z] = tileCenter(corner * SIDE_STEPS);
   const length = Math.hypot(x, z);
   return [x / length, z / length];
 }
@@ -103,7 +106,7 @@ export function townPlots(rule: BoardRule = "country"): readonly TownPlot[] {
     return properties.map((tile, order) => ({
       tile: tile.index,
       side: side as TownPlot["side"],
-      position: lawnPoint(side, along[order], PLOT_INSET),
+      position: lawnPoint(side, along[order], plotInset()),
       rotation: tileRotation(tile.index),
     }));
   });
@@ -124,7 +127,7 @@ export function townPlot(tile: number, rule: BoardRule = "country") {
  * measured along both back axes.
  */
 export function visibilityCap(x: number, z: number, radius: number) {
-  return Math.min(x, z) - radius + LAWN_HALF - ROAD_CLEARANCE;
+  return Math.min(x, z) - radius + TOWN_HALF - ROAD_CLEARANCE;
 }
 
 export type TownFeature = {
@@ -143,22 +146,46 @@ export type TownFeature = {
 // diagonal and its square envelope is narrower than the wheel.
 export const FERRIS_WHEEL_RADIUS = 0.36;
 export const FERRIS_WHEEL: TownFeature = {
-  position: avenuePoint(0, 2.86, 0.62),
+  get position() {
+    return avenuePoint(
+      0,
+      SIDE_STEPS === 10 ? 3.7 : 2.86,
+      SIDE_STEPS === 10 ? 0.56 : 0.62,
+    );
+  },
   radius: FERRIS_WHEEL_RADIUS * Math.SQRT1_2 + 0.04,
   height: 0.88,
 };
 export const CAROUSEL: TownFeature = {
-  position: avenuePoint(0, 2.84, -0.62),
+  get position() {
+    return avenuePoint(
+      0,
+      SIDE_STEPS === 10 ? 3.7 : 2.84,
+      SIDE_STEPS === 10 ? -0.56 : -0.62,
+    );
+  },
   radius: 0.22,
   height: 0.42,
 };
 export const POND: TownFeature = {
-  position: avenuePoint(1, 2.86, 0.66),
+  get position() {
+    return avenuePoint(
+      1,
+      SIDE_STEPS === 10 ? 3.7 : 2.86,
+      SIDE_STEPS === 10 ? 0.56 : 0.66,
+    );
+  },
   radius: 0.3,
   height: 0.2,
 };
 export const HELIPAD: TownFeature = {
-  position: avenuePoint(3, 2.86, -0.66),
+  get position() {
+    return avenuePoint(
+      3,
+      SIDE_STEPS === 10 ? 3.7 : 2.86,
+      SIDE_STEPS === 10 ? -0.56 : -0.66,
+    );
+  },
   radius: 0.24,
   height: 0.2,
 };
@@ -181,32 +208,44 @@ function tree(position: Vec2): TownTree {
   };
 }
 
-export const TOWN_TREES: readonly TownTree[] = [
-  // Avenue rows: one pair before the plots, one pair beyond them.
-  ...[0, 1, 2, 3].flatMap((corner) =>
-    [1.86, 2.72].flatMap((distance) =>
-      [-1, 1].map((left) => tree(avenuePoint(corner, distance, left * 0.32))),
+export function townTrees(): readonly TownTree[] {
+  return [
+    // Avenue rows: one pair before the plots, one pair beyond them.
+    ...[0, 1, 2, 3].flatMap((corner) =>
+      [1.86, 2.72].flatMap((distance) =>
+        [-1, 1].map((left) => tree(avenuePoint(corner, distance, left * 0.32))),
+      ),
     ),
-  ),
-  // Park strips between each street of plots and the board road.
-  ...[0, 1, 2, 3].flatMap((side) =>
-    [-0.92, -0.48, 0.48, 0.92].map((along) =>
-      tree(lawnPoint(side, along, 0.4)),
+    ...(SIDE_STEPS === 8
+      ? [0, 1, 2, 3].flatMap((side) =>
+          [-0.78, 0.78].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.6))),
+        )
+      : [0, 1, 2, 3].flatMap((side) =>
+          [-0.75, 0.75].map((x) => tree(lawnPoint(side, x, TOWN_HALF - 1.94))),
+        )),
+    // Park strips between each street of plots and the board road.
+    ...[0, 1, 2, 3].flatMap((side) =>
+      (SIDE_STEPS === 8
+        ? [-1.42, -1.06, -0.7, -0.35, 0, 0.35, 0.7, 1.06, 1.42]
+        : [-2.1, -1.6, -1.1, -0.6, 0.6, 1.1, 1.6, 2.1]
+      ).map((along) =>
+        tree(lawnPoint(side, along, SIDE_STEPS === 8 ? 0.34 : 0.32)),
+      ),
     ),
-  ),
-].filter(
-  (candidate) =>
-    candidate.height >= 0.16 &&
-    [FERRIS_WHEEL, CAROUSEL, POND, HELIPAD].every(
-      (feature) =>
-        Math.max(
-          Math.abs(feature.position[0] - candidate.position[0]),
-          Math.abs(feature.position[1] - candidate.position[1]),
-        ) >
-        feature.radius + TREE_RADIUS + 0.02,
-    ),
-);
-
+  ].filter(
+    (candidate) =>
+      candidate.height >= 0.16 &&
+      [FERRIS_WHEEL, CAROUSEL, POND, HELIPAD].every(
+        (feature) =>
+          Math.max(
+            Math.abs(feature.position[0] - candidate.position[0]),
+            Math.abs(feature.position[1] - candidate.position[1]),
+          ) >
+          feature.radius + TREE_RADIUS + 0.02,
+      ),
+  );
+}
+export const TOWN_TREES = townTrees();
 /**
  * The cars' closed circuit, sampled every `spacing` units: in along an
  * avenue, a quarter of the roundabout, out along the next avenue, around its

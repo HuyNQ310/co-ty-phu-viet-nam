@@ -36,7 +36,7 @@
   padding: 12px 35px;
   color: #fffaf0;
   background: #c74024;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-size: 22px;
   line-height: 1.1;
   font-weight: 900;
@@ -94,7 +94,7 @@
 }
 .decision-popup h2 {
   margin: 8px 0 5px;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-size: 32px;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -128,6 +128,13 @@
   min-width: 0;
   text-align: center;
 }
+.decision-illustration .notice-art {
+  display: block;
+  width: min(100%, 270px);
+  height: auto;
+  margin: 0 auto 10px;
+  filter: drop-shadow(0 6px 14px rgba(15, 44, 58, 0.16));
+}
 /* The Island uses the Stranded card's flat drawing, like every card. */
 .decision-island-art {
   display: block;
@@ -141,6 +148,7 @@
   display: block;
   width: 100%;
   height: auto;
+  filter: drop-shadow(0 6px 14px rgba(15, 44, 58, 0.14));
 }
 .decision-popup .decision-property {
   display: block;
@@ -157,7 +165,7 @@
 }
 .decision-preview-name {
   display: block;
-  font-family: "Trebuchet MS", sans-serif;
+  font-family: var(--font-ui);
   font-weight: 800;
   font-size: 22px;
   line-height: 1.2;
@@ -550,7 +558,7 @@
   box-shadow: none;
 }
 .game-shell .flat-board button[data-sale="true"] {
-  outline: 3px solid #ffd043;
+  outline: 3px solid #26764c;
   outline-offset: -3px;
 }
 .game-shell .flat-board button[aria-pressed="true"] {
@@ -659,222 +667,290 @@
     padding: 12px;
   }
 }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
+  .decision-popup.decision-panel {
+    width: min(560px, calc(100vw - 24px));
+    overflow: visible;
+  }
+  .decision-popup-inner {
+    padding: 22px 16px 14px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+  .decision-popup-story {
+    margin: 4px 0;
+    gap: 10px;
+  }
+}
+.buyout-transfer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: -6px auto 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.92);
+  border: 1px solid #d9cbb3;
+  font-size: 13px;
+  font-weight: 800;
+}
+.buyout-arrow {
+  color: #6b5d47;
+  font-weight: 700;
+}
+.chosen-roll-picker {
+  display: grid;
+  gap: 6px;
+  max-width: min(320px, 88vw);
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.94);
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 3px 0 #4fa6bb,
+    0 8px 18px rgba(15, 44, 58, 0.22);
+  animation: popup-in 240ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+.decision-popup.decision-panel {
+  animation: popup-in 240ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.chosen-roll-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #245566;
+  text-align: center;
+}
+.chosen-roll-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.chosen-roll-chip {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid #d9cbb3;
+  border-radius: 8px;
+  background: #fffdf6;
+  color: #163744;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #c9baa0;
+}
+.chosen-roll-chip:hover:not(:disabled) {
+  background: #ffe89e;
+  border-color: #d99b26;
+}
+.chosen-roll-chip:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #c9baa0;
+}
 :root[data-reduced-motion="true"] {
   .decision-popup .construction-choice {
     transition: none;
   }
-}
-
-@media (max-width: 520px) and (orientation: portrait) {
-  .decision-popup-ribbon {
-    min-width: 0;
-    max-width: calc(100% - 104px);
-    padding: 6px 14px;
-    font-size: 14px;
-  }
-  .decision-popup-inner {
-    display: block;
-    max-height: calc(100svh - 64px);
-    padding: 34px 16px 16px;
-  }
-  .decision-story-art,
-  .decision-illustration .city-art,
-  .decision-island-art {
-    max-height: 110px;
-    width: auto;
-    max-width: 160px;
-  }
-  .decision-popup h2 {
-    font-size: 22px;
-  }
-  .decision-popup .construction-cost {
-    font-size: 16px;
-  }
-  .decision-popup .construction-rent {
-    font-size: 12px;
-  }
-  .decision-confirmation {
-    flex-wrap: wrap;
-    gap: 8px;
-    position: sticky;
-    bottom: -16px;
-    background: #fffaf0;
-    padding: 8px 0 2px;
-    margin-top: 12px;
-    z-index: 2;
-  }
-  .decision-popup .decision-confirm {
-    min-width: 0;
-  }
-  .decision-popup .decision-confirmation .button {
-    min-height: 44px;
-    flex: 1 1 120px;
-    padding: 10px 14px;
-  }
-  .game-shell .decision-pick .pick-head {
-    flex-wrap: wrap;
-  }
-  .game-shell .decision-pick .pick-list {
-    max-width: 100%;
-    width: 100%;
-    min-height: 40px;
-    font-size: 16px;
-  }
-  .game-shell .decision-pick .pick-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .game-shell .decision-pick .pick-summary {
-    min-width: 0;
-  }
-  .game-shell .decision-pick .pick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sale-topline {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sale-controls {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .sale-confirmation {
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sale-confirmation .sale-confirm {
-    min-width: 0;
-    flex: 1 1 140px;
-    min-height: 44px;
-    white-space: normal;
-  }
-  .game-shell .decision-pick h2 {
-    font-size: 17px;
-  }
-  .game-shell .decision-sale .sale-topline h2 {
-    white-space: normal;
-    font-size: 16px;
-  }
-  .game-shell .sale-confirmation .button {
-    min-height: 44px;
-    white-space: normal;
-    flex: 1 1 120px;
-  }
-  .game-shell .decision-pick .pick-actions .button {
-    min-height: 44px;
-    flex: 1 1 110px;
-    white-space: normal;
-    text-align: center;
-  }
-  .game-shell .decision-pick .pick-actions .decision-confirm {
-    min-width: 0;
-    flex: 1 1 160px;
-    white-space: normal;
-    min-height: 44px;
+  .decision-popup.decision-panel,
+  .chosen-roll-picker {
+    animation: none;
   }
 }
 
-@media (orientation: landscape) and (max-height: 500px) {
-  .decision-popup.decision-panel {
-    width: min(
-      640px,
-      calc(100vw - 24px - var(--safe-left) - var(--safe-right))
-    );
-  }
-  .decision-popup-inner {
-    max-height: calc(100svh - 24px);
-    padding: 20px 16px 12px;
-  }
-  .decision-popup-ribbon {
-    top: -14px;
-    min-width: 180px;
-    padding: 7px 20px;
-    font-size: 16px;
-  }
-  .decision-popup h2 {
-    font-size: 20px;
-  }
-  .decision-popup-story {
-    grid-template-columns: 148px minmax(0, 1fr);
-    gap: 12px;
-    margin: 4px 0;
-  }
-  .decision-popup .construction-choice {
-    padding: 5px 4px 6px;
-  }
-  .decision-popup .construction-choice .city-art {
-    width: 54px;
-    height: 36px;
-  }
-  .decision-popup .construction-cost {
-    font-size: 14px;
-  }
-  .decision-confirmation {
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .decision-popup .decision-confirmation .button {
-    min-height: 36px;
-    padding: 7px 14px;
-    font-size: 13px;
-  }
-  .game-shell .decision-panel.decision-sale {
-    padding: 7px 10px 8px;
-  }
-  .game-shell .decision-sale .sale-topline {
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-  .game-shell .decision-sale .sale-topline h2 {
-    font-size: 14px;
-  }
-  .sale-ledger {
-    gap: 8px;
-  }
-  .sale-ledger dt {
-    font-size: 11px;
-  }
-  .game-shell .decision-sale .sale-ledger dd {
-    font-size: 13px;
-  }
-  .sale-selection strong {
-    font-size: 13px;
-  }
-  .sale-selection > b {
-    font-size: 14px;
-  }
-  .sale-note {
-    margin-top: 4px;
-    font-size: 11px;
-  }
-  .sale-controls {
-    gap: 8px;
-    margin-top: 6px;
-    flex-wrap: wrap;
-  }
-  .sale-warning {
-    font-size: 11px;
-  }
-  .game-shell .sale-confirmation .button {
-    min-height: 32px;
-    padding: 6px 10px;
-    font-size: 12px;
-  }
-  .sale-confirmation .sale-confirm {
-    min-width: 110px;
-  }
-  .game-shell .decision-compact:has(.decision-resume) {
-    min-width: 0;
-  }
-  .contextual-action:has(.decision-resume) {
-    width: min(300px, calc(100vw - 2 * clamp(148px, 21vw, 192px)));
-  }
-  .game-shell .decision-compact .decision-resume {
-    padding: 7px 10px;
-    font-size: 12px;
-  }
+.decision-popup[data-kind="tai-xiu"] .decision-popup-inner {
+  padding: 20px 26px 16px;
+}
+
+.decision-popup[data-kind="tai-xiu"] .decision-popup-copy {
+  margin-bottom: 8px;
+}
+
+.taixiu-wheel-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.1rem 0;
+}
+
+.taixiu-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.taixiu-round-badge {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(199, 64, 36, 0.12);
+  color: #c74024;
+  border: 1px solid rgba(199, 64, 36, 0.35);
+}
+
+.taixiu-wheel-stage {
+  position: relative;
+  width: 8.4rem;
+  height: 8.4rem;
+  margin-top: 0.45rem;
+  display: grid;
+  place-items: center;
+}
+
+.taixiu-pointer {
+  position: absolute;
+  top: -0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 0;
+  height: 0;
+  border-left: 0.55rem solid transparent;
+  border-right: 0.55rem solid transparent;
+  border-top: 0.95rem solid #facc15;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+.taixiu-wheel-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#dc2626 0deg 30deg, #1e293b 30deg 60deg);
+  border: 7px solid #eab308;
+  box-shadow:
+    inset 0 0 0 2px #92400e,
+    0 0 0 2px #78350f,
+    0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.taixiu-wheel-core {
+  position: relative;
+  z-index: 2;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #1e293b, #0f172a);
+  border: 3px solid #eab308;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  text-align: center;
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.55),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.taixiu-dice-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+}
+
+.taixiu-die-svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+}
+
+.taixiu-result-text {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.taixiu-result-text[data-won="true"] {
+  color: #4ade80;
+}
+
+.taixiu-result-text[data-won="false"] {
+  color: #f87171;
+}
+
+.taixiu-bets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.taixiu-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.taixiu-side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.55rem 0.6rem;
+  font-weight: 800;
+  border: 3px solid transparent;
+  opacity: 0.85;
+}
+
+.taixiu-side-btn[data-selected="true"] {
+  opacity: 1;
+  border-color: #facc15;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35);
+}
+
+.taixiu-actions-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.taixiu-side-btn[data-side="tai"] {
+  background: #c74024;
+  color: #fffaf0;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #98291a;
+}
+
+.taixiu-side-btn[data-side="xiu"] {
+  background: #173b45;
+  color: #fffaf0;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 #0d242b;
+}
+
+.skill-cooldown-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.skill-cooldown-badge {
+  background: #172736;
+  color: #ffd043;
+  border: 1px solid #ffd04388;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
 }

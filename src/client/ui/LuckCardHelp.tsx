@@ -41,6 +41,8 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
   }, [selected]);
 
   const deckSummary = chanceDeckSummary(config);
+  const barWidth = (count: number) =>
+    deckSummary.total > 0 ? `${(count / deckSummary.total) * 100}%` : "0%";
   const card = selected && describeChanceCard(selected.card, config);
   return (
     <>
@@ -58,20 +60,38 @@ export default function LuckCardHelp({ config }: { config: GameConfig }) {
         <div className="luck-deck-summary">
           <p className="luck-deck-summary-line">
             {t(
-              `Paquet actif : ${deckSummary.total} cartes (${deckSummary.unique} types) - ${deckSummary.beneficial} favorables (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} pénalisantes (${deckSummary.adversePercent}%)`,
-              `Active deck: ${deckSummary.total} cards (${deckSummary.unique} types) - ${deckSummary.beneficial} beneficial (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} adverse (${deckSummary.adversePercent}%)`,
-              `Bộ thẻ hiện tại: ${deckSummary.total} lá (${deckSummary.unique} loại) - ${deckSummary.beneficial} có lợi (${deckSummary.beneficialPercent}%) / ${deckSummary.adverse} bất lợi (${deckSummary.adversePercent}%)`,
+              `Paquet actif : ${deckSummary.total} cartes (${deckSummary.unique} types) - ${deckSummary.beneficial} favorables (${deckSummary.beneficialPct}%) / ${deckSummary.chaotic} chaotiques (${deckSummary.chaoticPct}%) / ${deckSummary.adverse} pénalisantes (${deckSummary.adversePct}%)`,
+              `Active deck: ${deckSummary.total} cards (${deckSummary.unique} types) - ${deckSummary.beneficial} beneficial (${deckSummary.beneficialPct}%) / ${deckSummary.chaotic} chaotic (${deckSummary.chaoticPct}%) / ${deckSummary.adverse} adverse (${deckSummary.adversePct}%)`,
+              `Bộ thẻ hiện tại: ${deckSummary.total} lá (${deckSummary.unique} loại) - ${deckSummary.beneficial} có lợi (${deckSummary.beneficialPct}%) / ${deckSummary.chaotic} hỗn loạn (${deckSummary.chaoticPct}%) / ${deckSummary.adverse} bất lợi (${deckSummary.adversePct}%)`,
             )}
           </p>
           <div className="luck-deck-summary-bar" aria-hidden="true">
             <span
               className="luck-deck-summary-beneficial"
-              style={{ width: `${deckSummary.beneficialPercent}%` }}
+              style={{ width: barWidth(deckSummary.beneficial) }}
+            />
+            <span
+              className="luck-deck-summary-chaotic"
+              style={{ width: barWidth(deckSummary.chaotic) }}
             />
             <span
               className="luck-deck-summary-adverse"
-              style={{ width: `${deckSummary.adversePercent}%` }}
+              style={{ width: barWidth(deckSummary.adverse) }}
             />
+          </div>
+          <div className="luck-deck-summary-legend" aria-hidden="true">
+            <span className="luck-deck-summary-item">
+              <span className="luck-deck-summary-swatch luck-deck-summary-beneficial" />
+              {t("Favorables", "Beneficial", "Có lợi")}
+            </span>
+            <span className="luck-deck-summary-item">
+              <span className="luck-deck-summary-swatch luck-deck-summary-chaotic" />
+              {t("Chaotiques", "Chaotic", "Hỗn loạn")}
+            </span>
+            <span className="luck-deck-summary-item">
+              <span className="luck-deck-summary-swatch luck-deck-summary-adverse" />
+              {t("Pénalisantes", "Adverse", "Bất lợi")}
+            </span>
           </div>
         </div>
         <ul className="luck-card-list">

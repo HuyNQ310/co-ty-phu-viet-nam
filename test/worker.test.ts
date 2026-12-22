@@ -1218,7 +1218,21 @@ describe("Authoritative private rooms", () => {
       ),
     );
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    const moved = await hostInbox.next("events");
+    let moved = await hostInbox.next("events");
+    if (
+      moved.events.some(
+        (event) => event.type === "SkillUsed" && event.seat === guest.seat,
+      )
+    ) {
+      await runInDurableObject(stub, (_instance, durableState) =>
+        durableState.storage.sql.exec(
+          "UPDATE timers SET fire_at=? WHERE kind='bot'",
+          Date.now() - 1,
+        ),
+      );
+      await runDurableObjectAlarm(stub);
+      moved = await hostInbox.next("events");
+    }
     expect(
       moved.events.some(
         (event) => event.type === "DiceRolled" && event.seat === guest.seat,
@@ -1599,7 +1613,7 @@ describe("Authoritative private rooms", () => {
     const op = { type: "bot-difficulty", seat: 2, difficulty: "easy" };
     for (const invalid of [
       { ...op, difficulty: "expert" },
-      { ...op, seat: 4 },
+      { ...op, seat: 8 },
       { ...op, extra: true },
     ])
       expect(
@@ -2304,7 +2318,22 @@ describe("Authoritative private rooms", () => {
       );
     });
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    const rolled = await hostSocket.next("events");
+    let rolled = await hostSocket.next("events");
+    if (
+      seat === 1 &&
+      rolled.events.some(
+        (event) => event.type === "SkillUsed" && event.seat === seat,
+      )
+    ) {
+      await runInDurableObject(stub, (_instance, durableState) =>
+        durableState.storage.sql.exec(
+          "UPDATE timers SET fire_at=? WHERE kind='bot'",
+          Date.now() - 1,
+        ),
+      );
+      await runDurableObjectAlarm(stub);
+      rolled = await hostSocket.next("events");
+    }
     expect(
       rolled.events.some(
         (event) => event.type === "DiceRolled" && event.seat === seat,
@@ -2523,6 +2552,7 @@ describe("Authoritative private rooms", () => {
       seat: host.seat,
       tile: 13,
       untilLap: 3,
+      untilRound: 4,
     });
     await evictDurableObject(stub);
     const persisted = await runInDurableObject(
@@ -2719,11 +2749,17 @@ describe("Authoritative private rooms", () => {
           .toArray()[0];
         const state = JSON.parse(row.json) as GameState;
         if (!state.pending) throw new Error("Pending decision expected");
+        const targetSeat = kind === "bot" ? 1 : 0;
         durableState.storage.sql.exec(
           "UPDATE state SET json=? WHERE id=1",
           JSON.stringify({
             ...state,
-            pending: { ...state.pending, deadline: Date.now() - 1 },
+            activeSeat: targetSeat,
+            pending: {
+              ...state.pending,
+              seat: targetSeat,
+              deadline: Date.now() - 1,
+            },
           }),
         );
         durableState.storage.sql.exec(
@@ -2736,7 +2772,20 @@ describe("Authoritative private rooms", () => {
         );
       });
       expect(await runDurableObjectAlarm(stub)).toBe(true);
-      const events = await inbox.next("events");
+      let events = await inbox.next("events");
+      if (
+        kind === "bot" &&
+        events.events.some((event) => event.type === "SkillUsed")
+      ) {
+        await runInDurableObject(stub, (_instance, durableState) =>
+          durableState.storage.sql.exec(
+            "UPDATE timers SET fire_at=? WHERE kind='bot'",
+            Date.now() - 1,
+          ),
+        );
+        await runDurableObjectAlarm(stub);
+        events = await inbox.next("events");
+      }
       expect(events.events.some((event) => event.type === "DiceRolled")).toBe(
         true,
       );
@@ -2987,6 +3036,12 @@ describe("Authoritative private rooms", () => {
           .toArray()[0].json,
       ) as GameState;
       const {
+        trollChance: _trollChance,
+        trollScaleRule: _trollScaleRule,
+        trollSkills: _trollSkills,
+        activeSkills: _activeSkills,
+        skillCards: _skillCards,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3138,7 +3193,16 @@ describe("Authoritative private rooms", () => {
             .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
             .toArray()[0].json,
         ) as GameState;
-        const { marketEvents: _market, ...v14 } = saved.config;
+        const {
+          trollChance: _trollChance,
+          trollScaleRule: _trollScaleRule,
+          trollSkills: _trollSkills,
+          activeSkills: _active,
+          skillCards: _cards,
+          auctionRule: _auction,
+          marketEvents: _market,
+          ...v14
+        } = saved.config;
         const { sellBeyondDebt: _extraSales, ...oldConfig } = v14;
         sql.exec("UPDATE meta SET v=? WHERE k='rulesVersion'", String(version));
         sql.exec(
@@ -3205,7 +3269,71 @@ describe("Authoritative private rooms", () => {
     },
   );
 
-  it("freezes new rooms on rules version 15 with open-ended sales, the Start landing bonus and the current economy", async () => {
+  it.each([6, 8])(
+    "keeps spectators read-only on the %i-seat board",
+    async (capacity) => {
+      const response = await createRoom({
+        name: "Host",
+        config: { capacity },
+        bots: capacity - 1,
+      });
+      const host = await response.json<RoomCredentials>();
+      const a = await connect(host);
+      expect((await a.next("welcome")).lobby.seats).toHaveLength(capacity);
+      const stub = env.GAME_ROOM.getByName(host.roomCode);
+      expect(
+        await roomOp(a, "pickColor", {
+          type: "character",
+          seat: 0,
+          value: 2,
+          color: 10,
+        }),
+      ).toBe("ack");
+      expect(
+        await roomOp(a, "duplicate", {
+          type: "character",
+          seat: 1,
+          value: 2,
+          color: 10,
+        }),
+      ).toBe("seat-taken");
+      const viewer = await stub.join("Guest", true);
+      if ("error" in viewer) throw new Error(viewer.error);
+      const b = await connect(viewer);
+      const welcome = await b.next("welcome");
+      expect(welcome.you.seat).toBeNull();
+      expect(welcome.lobby.seats[0].color).toBe(10);
+      expect(new Set(welcome.lobby.seats.map((s) => s.color)).size).toBe(
+        capacity,
+      );
+      expect(await roomOp(b, "try", { type: "start", fillBots: false })).toBe(
+        "not-seated",
+      );
+      for (const seat of [0, capacity - 1])
+        expect(
+          await roomOp(a, `look${seat}`, {
+            type: "character",
+            seat,
+            value: 13,
+            skill: 6,
+          }),
+        ).toBe("ack");
+      expect(await roomOp(a, "play", { type: "start", fillBots: false })).toBe(
+        "ack",
+      );
+      const batch = await b.next("events");
+      const created = batch.events.find((ev) => ev.type === "GameCreated");
+      if (created?.type !== "GameCreated") throw new Error("No start");
+      expect(created.state.players[capacity - 1].character).toBe(13);
+      expect(created.state.players[0].character).toBe(13);
+      expect(created.state.players[0].skill).toBe(6);
+      expect(created.state.players[capacity - 1].skill).toBe(6);
+      expect(getBoard(created.state.config)).toHaveLength(16 + 4 * capacity);
+      const reconnect = await connect(viewer, batch.toSeq);
+      expect((await reconnect.next("welcome")).you.seat).toBeNull();
+    },
+  );
+  it("freezes new rooms on rules version 20 with open-ended sales, the Start landing bonus and the current economy", async () => {
     const game = await startFour();
     const stub = env.GAME_ROOM.getByName(game.credentials[0].roomCode);
     expect(game.state.config.hotelPurchaseRule).toBe("staged-hotels");
@@ -3240,7 +3368,7 @@ describe("Authoritative private rooms", () => {
           .exec<{ v: string }>("SELECT v FROM meta WHERE k='rulesVersion'")
           .toArray()[0]?.v,
     );
-    expect(rules).toBe("15");
+    expect(rules).toBe("23");
     expect(game.state.config.marketEvents).toBe(true);
     expect(game.state.nextEventRound).toBeGreaterThanOrEqual(4);
     await evictDurableObject(stub);
@@ -3288,7 +3416,16 @@ describe("Authoritative private rooms", () => {
           .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
           .toArray()[0];
         const saved = JSON.parse(row.json) as GameState;
-        const { marketEvents: _market, ...v14 } = saved.config;
+        const {
+          trollChance: _trollChance,
+          trollScaleRule: _trollScaleRule,
+          trollSkills: _trollSkills,
+          activeSkills: _active,
+          skillCards: _cards,
+          auctionRule: _auction,
+          marketEvents: _market,
+          ...v14
+        } = saved.config;
         const { sellBeyondDebt: _extraSales, ...v13 } = v14;
         const { startLandingBonus: _bonus, ...v12 } = v13;
         const { festivalDistribution: _distribution, ...v11 } = v12;
@@ -3427,6 +3564,12 @@ describe("Authoritative private rooms", () => {
       const saved = JSON.parse(row.json) as GameState;
       const {
         escapeCard: _escape,
+        trollChance: _trollChance,
+        trollScaleRule: _trollScaleRule,
+        trollSkills: _trollSkills,
+        activeSkills: _activeSkills,
+        skillCards: _skillCards,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3595,6 +3738,12 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        trollChance: _trollChance,
+        trollScaleRule: _trollScaleRule,
+        trollSkills: _trollSkills,
+        activeSkills: _activeSkills,
+        skillCards: _skillCards,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3717,6 +3866,12 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        trollChance: _trollChance,
+        trollScaleRule: _trollScaleRule,
+        trollSkills: _trollSkills,
+        activeSkills: _activeSkills,
+        skillCards: _skillCards,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -3897,6 +4052,12 @@ describe("Authoritative private rooms", () => {
         fourResortRent: _four,
         buildAfterBuyout: _build,
         escapeCard: _escape,
+        trollChance: _trollChance,
+        trollScaleRule: _trollScaleRule,
+        trollSkills: _trollSkills,
+        activeSkills: _activeSkills,
+        skillCards: _skillCards,
+        auctionRule: _auctionRule,
         marketEvents: _marketEvents,
         sellBeyondDebt: _extraSales,
         festivalDistribution: _distribution,
@@ -4947,8 +5108,11 @@ describe("Room leader, waiting room and shared screens", () => {
         name: "Sam",
       }),
     ).toBe("ack");
-    expect((await lobbyOf(host.roomCode)).seats[1]).toMatchObject({
+    expect((await lobbyOf(host.roomCode)).seats[1]).toEqual({
       seat: 1,
+      character: 1,
+      skill: 0,
+      color: 1,
       name: "Sam",
       control: "human",
       online: true,
@@ -5047,500 +5211,11 @@ describe("Room leader, waiting room and shared screens", () => {
   });
 });
 
-async function joinSpectator(
-  code: string,
-  name: string,
-): Promise<RoomCredentials> {
-  const response = await exports.default.fetch(
-    new Request(`${origin}/api/rooms/${code}/join`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin },
-      body: JSON.stringify({ name, spectate: true }),
-    }),
-  );
-  expect(response.status).toBe(200);
-  return response.json<RoomCredentials>();
-}
-
-describe("Spectator mode", () => {
-  it("lets spectators join full rooms in lobby, playing and finished states with separate capacity from waiting seats", async () => {
+describe("Lobby kick and GLB character selection", () => {
+  it("allows only the host to kick a human player in lobby, closes socket with 4003, and rejects invalid targets", async () => {
     const host = await create();
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
-    for (const n of ["Bo", "Cam", "Dee"]) await joinSeated(host.roomCode, n);
-
-    // 4 seats are full: normal join fails with room-full in lobby,
-    // while spectators can join without taking a seat.
-    const fullPlay = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "LatePlayer" }),
-      }),
-    );
-    expect(fullPlay.status).toBe(409);
-
-    const spec1 = await joinSpectator(host.roomCode, "Spec 1");
-    expect(spec1.seat).toBeNull();
-    const specSocket1 = await connect(spec1);
-    const w1 = await specSocket1.next("welcome");
-    expect(w1.you).toEqual({
-      seat: null,
-      member: expect.any(String),
-      spectator: true,
-    });
-    expect(w1.lobby.waiting).toEqual([
-      {
-        id: w1.you.member,
-        name: "Spec 1",
-        approved: true,
-        online: true,
-        spectator: true,
-      },
-    ]);
-
-    // Start match and fill MAX_WAITING (6) + remaining 5 spectators (total 6)
-    expect(
-      await roomOp(hostSocket, "start-4p", { type: "start", fillBots: false }),
-    ).toBe("ack");
-    await eventsWith(specSocket1, "GameCreated");
-
-    // Lock room, add 6 non-spectator waiters (MAX_WAITING=6), 7th fails,
-    // yet 5 more spectators still fit (MAX_SPECTATORS=6).
-    expect(
-      await roomOp(hostSocket, "lock-cap", { type: "lock", locked: true }),
-    ).toBe("ack");
-    // Wait: 4 humans already hold seats, so non-spectator join returns room-full.
-    // Unlock and verify capacity on a 2-player room with 2 empty seats.
-    await closeInbox(hostSocket);
-    await closeInbox(specSocket1);
-
-    const room2 = await create();
-    const s2 = await connect(room2);
-    await s2.next("welcome");
-    await joinSeated(room2.roomCode, "P2");
-    expect(
-      await roomOp(s2, "start-2p", { type: "start", fillBots: false }),
-    ).toBe("ack");
-    for (let i = 1; i <= 6; i++) await join(room2.roomCode, `Waiter ${i}`);
-    const extraWaiter = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${room2.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Waiter 7" }),
-      }),
-    );
-    expect(extraWaiter.status).toBe(409);
-    for (let i = 1; i <= 6; i++) {
-      const sp = await joinSpectator(room2.roomCode, `Spec ${i}`);
-      expect(sp.seat).toBeNull();
-    }
-    const extraSpec = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${room2.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Spec 7", spectate: true }),
-      }),
-    );
-    expect(extraSpec.status).toBe(409);
-
-    // Finished state also allows spectator join
-    const finishedRoom = await create(undefined, 1);
-    const fSocket = await connect(finishedRoom);
-    await fSocket.next("welcome");
-    expect(
-      await roomOp(fSocket, "start-fin", { type: "start", fillBots: false }),
-    ).toBe("ack");
-    await eventsWith(fSocket, "GameCreated");
-    await runInDurableObject(
-      env.GAME_ROOM.getByName(finishedRoom.roomCode),
-      (_instance, durableState) => {
-        const row = durableState.storage.sql
-          .exec<{ json: string }>("SELECT json FROM state WHERE id=1")
-          .toArray()[0];
-        const st = JSON.parse(row.json);
-        st.status = "finished";
-        st.result = {
-          winner: 0,
-          kind: "last-standing",
-          standings: [
-            { seat: 0, netWorth: 2_000_000 },
-            { seat: 1, netWorth: 0 },
-          ],
-        };
-        durableState.storage.sql.exec(
-          "UPDATE state SET json=? WHERE id=1",
-          JSON.stringify(st),
-        );
-      },
-    );
-    const finSpec = await joinSpectator(finishedRoom.roomCode, "FinSpec");
-    expect(finSpec.seat).toBeNull();
-    const finSocket = await connect(finSpec);
-    const finWelcome = await finSocket.next("welcome");
-    expect(finWelcome.you.spectator).toBe(true);
-    expect(finWelcome.snapshot?.status).toBe("finished");
-  });
-
-  it("never promotes spectators to seats on lobby leave or return-to-lobby, and rejects replace-bot", async () => {
-    const host = await create();
-    const hostSocket = await connect(host);
-    await hostSocket.next("welcome");
-    const guest = await joinSeated(host.roomCode, "Guest");
-    const guestSocket = await connect(guest);
-    await guestSocket.next("welcome");
-
-    // Join as spectator in lobby even though seats 2 and 3 are open
-    const spec = await joinSpectator(host.roomCode, "Watcher");
-    const specSocket = await connect(spec);
-    const sw = await specSocket.next("welcome");
-    expect(sw.you).toEqual({
-      seat: null,
-      member: expect.any(String),
-      spectator: true,
-    });
-    expect(sw.lobby.seats.map((s) => [s.seat, s.control])).toEqual([
-      [0, "human"],
-      [1, "human"],
-      [2, null],
-      [3, null],
-    ]);
-
-    // When a seated player leaves in lobby, spectator stays unseated
-    const guestClose = waitForClose(guestSocket);
-    expect((await leave(guest)).status).toBe(200);
-    await guestClose;
-    const afterLeaveLobby = await lobbyOf(host.roomCode);
-    expect(afterLeaveLobby.seats[1].control).toBeNull();
-    expect(afterLeaveLobby.waiting).toHaveLength(1);
-    expect(afterLeaveLobby.waiting[0].spectator).toBe(true);
-
-    // Add a bot, start game, add a non-spectator waiter, then replace-bot & return-to-lobby
-    expect(
-      await roomOp(hostSocket, "add-b", { type: "add-bot", seat: 1 }),
-    ).toBe("ack");
-    expect(
-      await roomOp(hostSocket, "start-m", { type: "start", fillBots: false }),
-    ).toBe("ack");
-    await eventsWith(hostSocket, "GameCreated");
-
-    expect(
-      await roomOp(hostSocket, "bad-replace", {
-        type: "replace-bot",
-        member: sw.you.member,
-        seat: 1,
-      }),
-    ).toBe("member-not-found");
-
-    // Seat 2 and 3 are empty, but wait: during match a non-spectator joins waiting list
-    const waiter = await join(host.roomCode, "NextPlayer");
-    const waiterSocket = await connect(waiter);
-    await waiterSocket.next("welcome");
-
-    expect(await roomOp(hostSocket, "rtl", { type: "return-to-lobby" })).toBe(
-      "ack",
-    );
-
-    // Waiter takes a seat; spectator stays in waiting
-    const waiterMoved = await waiterSocket.next("welcome");
-    expect(waiterMoved.you.seat).toBe(2);
-    const specStill = await specSocket.next("welcome");
-    expect(specStill.you).toEqual({
-      seat: null,
-      member: sw.you.member,
-      spectator: true,
-    });
-    expect(specStill.lobby.waiting).toHaveLength(1);
-    expect(specStill.lobby.waiting[0].spectator).toBe(true);
-  });
-
-  it("blocks spectator intents and reactions and does not keep unattended matches awake", async () => {
-    const host = await create(undefined, 1);
-    const hostSocket = await connect(host);
-    await hostSocket.next("welcome");
-    const spec = await joinSpectator(host.roomCode, "Watcher");
-    const specSocket = await connect(spec);
-    await specSocket.next("welcome");
-
-    expect(
-      await roomOp(hostSocket, "start-sleep", {
-        type: "start",
-        fillBots: false,
-      }),
-    ).toBe("ack");
-    const created = await eventsWith(specSocket, "GameCreated");
-
-    specSocket.send({
-      type: "intent",
-      id: "spec-roll",
-      atSeq: created.toSeq,
-      action: { type: "Roll" },
-    });
-    expect(await answer(specSocket, "spec-roll")).toBe("not-seated");
-
-    specSocket.send({
-      type: "intent",
-      id: "spec-pause",
-      atSeq: created.toSeq,
-      action: { type: "RequestPause" },
-    });
-    expect(await answer(specSocket, "spec-pause")).toBe("not-seated");
-
-    specSocket.send({ type: "reaction", target: 0, kind: "tomato" });
-    await new Promise((r) => setTimeout(r, 30));
-    expect(hostSocket.messages.some((m) => m.type === "reaction")).toBe(false);
-
-    // Host disconnects while spectator stays connected: bot/decision timers must clear
-    await closeInbox(hostSocket);
-    const timers = await runInDurableObject(
-      env.GAME_ROOM.getByName(host.roomCode),
-      (_instance, durableState) =>
-        durableState.storage.sql
-          .exec<{ kind: string }>(
-            "SELECT kind FROM timers WHERE kind IN ('bot','decision')",
-          )
-          .toArray(),
-    );
-    expect(timers).toEqual([]);
-  });
-
-  it("migrates legacy members table lazily on write without altering on read", async () => {
-    const host = await create();
-    const hostSocket = await connect(host);
-    await hostSocket.next("welcome");
-    expect(
-      await roomOp(hostSocket, "lock-legacy", { type: "lock", locked: true }),
-    ).toBe("ack");
-    const oldWaiter = await join(host.roomCode, "OldWaiter");
-    const stub = env.GAME_ROOM.getByName(host.roomCode);
-    await runInDurableObject(stub, (_instance, durableState) => {
-      durableState.storage.sql.exec(
-        "ALTER TABLE members DROP COLUMN spectator",
-      );
-    });
-    await evictDurableObject(stub);
-
-    const readLobby = await lobbyOf(host.roomCode);
-    expect(readLobby.waiting).toHaveLength(1);
-    expect("spectator" in readLobby.waiting[0]).toBe(false);
-
-    // Read path must not have added the column
-    const colsBeforeWrite = await runInDurableObject(
-      stub,
-      (_instance, durableState) =>
-        durableState.storage.sql
-          .exec<{ name: string }>("PRAGMA table_info(members)")
-          .toArray()
-          .map((c) => c.name),
-    );
-    expect(colsBeforeWrite).not.toContain("spectator");
-
-    // Old waiter can still connect on read path without ALTER TABLE
-    const oldSocket = await connect(oldWaiter);
-    const oldWelcome = await oldSocket.next("welcome");
-    expect(oldWelcome.you.spectator).toBeUndefined();
-
-    // Now write path (spectator join) adds the column
-    const spec = await joinSpectator(host.roomCode, "NewSpec");
-    expect(spec.seat).toBeNull();
-    const colsAfterWrite = await runInDurableObject(
-      stub,
-      (_instance, durableState) =>
-        durableState.storage.sql
-          .exec<{ name: string }>("PRAGMA table_info(members)")
-          .toArray()
-          .map((c) => c.name),
-    );
-    expect(colsAfterWrite).toContain("spectator");
-    const lobbyAfter = await lobbyOf(host.roomCode);
-    expect(lobbyAfter.waiting.map((m) => [m.name, m.spectator])).toEqual([
-      ["OldWaiter", undefined],
-      ["NewSpec", true],
-    ]);
-  });
-
-  it("enforces locked room privacy for unapproved spectators, updates on admit/unlock/deny, and supports two-way chat with rate limit", async () => {
-    const host = await create(undefined, 1);
-    const hostSocket = await connect(host);
-    await hostSocket.next("welcome");
-    expect(
-      await roomOp(hostSocket, "lock-privacy", { type: "lock", locked: true }),
-    ).toBe("ack");
-    expect(
-      await roomOp(hostSocket, "start-privacy", {
-        type: "start",
-        fillBots: false,
-      }),
-    ).toBe("ack");
-    const started = await eventsWith(hostSocket, "GameCreated");
-
-    const specA = await joinSpectator(host.roomCode, "Spec A");
-    const specB = await joinSpectator(host.roomCode, "Spec B");
-    const sockA = await connect(specA);
-    const sockB = await connect(specB);
-
-    const wA = await sockA.next("welcome");
-    const wB = await sockB.next("welcome");
-    expect(wA).toMatchObject({
-      seq: 0,
-      snapshot: null,
-      randomness: null,
-      you: { seat: null, spectator: true },
-    });
-    expect(wA.you.member).toBeTruthy();
-    expect(wB.you.member).toBeTruthy();
-
-    // Unapproved spectators cannot send chat and do not receive game events, reactions or chat
-    sockA.send({ type: "chat", text: "Hello?" });
-    hostSocket.send({ type: "chat", text: "Secret move" });
-    hostSocket.send({ type: "reaction", target: 1, kind: "egg" });
-    expect(await hostSocket.next("chat")).toMatchObject({
-      text: "Secret move",
-      mine: true,
-    });
-    await new Promise((r) => setTimeout(r, 40));
-    expect(sockA.messages.some((m) => m.type === "chat")).toBe(false);
-    expect(sockA.messages.some((m) => m.type === "reaction")).toBe(false);
-    expect(sockA.messages.some((m) => m.type === "events")).toBe(false);
-    expect(
-      hostSocket.messages.some((m) => m.type === "chat" && m.seat === null),
-    ).toBe(false);
-
-    // Admit Spec A: receives fresh welcome with snapshot without taking a seat
-    expect(
-      await roomOp(hostSocket, "admit-a", {
-        type: "admit",
-        member: wA.you.member,
-      }),
-    ).toBe("ack");
-    const admittedWelcome = await sockA.next("welcome");
-    expect(admittedWelcome.you).toEqual({
-      seat: null,
-      member: wA.you.member,
-      spectator: true,
-    });
-    expect(admittedWelcome.seq).toBe(started.toSeq);
-    expect(admittedWelcome.snapshot).not.toBeNull();
-    // Spec B still unapproved: got lobby update, not snapshot welcome
-    expect(sockB.messages.some((m) => m.type === "welcome")).toBe(false);
-
-    // Two-way chat between host and approved Spec A (while Spec B stays excluded)
-    hostSocket.send({ type: "chat", text: "Welcome A" });
-    const hostHeardSelf = await hostSocket.next("chat");
-    const specHeardHost = await sockA.next("chat");
-    expect(hostHeardSelf).toMatchObject({
-      type: "chat",
-      seat: 0,
-      name: "Alex",
-      text: "Welcome A",
-      mine: true,
-    });
-    expect("spectator" in hostHeardSelf).toBe(false);
-    expect(specHeardHost).toMatchObject({
-      type: "chat",
-      seat: 0,
-      name: "Alex",
-      text: "Welcome A",
-      mine: false,
-    });
-    expect("spectator" in specHeardHost).toBe(false);
-
-    sockA.send({ type: "chat", text: "Hi Alex!" });
-    const specHeardSelf = await sockA.next("chat");
-    const hostHeardSpec = await hostSocket.next("chat");
-    expect(specHeardSelf).toMatchObject({
-      type: "chat",
-      seat: null,
-      spectator: true,
-      name: "Spec A",
-      text: "Hi Alex!",
-      mine: true,
-    });
-    expect(hostHeardSpec).toMatchObject({
-      type: "chat",
-      seat: null,
-      spectator: true,
-      name: "Spec A",
-      text: "Hi Alex!",
-      mine: false,
-    });
-
-    // Approved Spec A receives reactions too, Spec B does not
-    hostSocket.send({ type: "reaction", target: 1, kind: "flowers" });
-    expect(await sockA.next("reaction")).toMatchObject({
-      seat: 0,
-      target: 1,
-      kind: "flowers",
-    });
-    expect(sockB.messages.some((m) => m.type === "chat")).toBe(false);
-    expect(sockB.messages.some((m) => m.type === "reaction")).toBe(false);
-
-    // Spectator rate limit: 5 messages per 5s, 6th returns chat-limited without blocking host
-    for (let i = 0; i < 4; i++) {
-      sockA.send({ type: "chat", text: `Burst ${i}` });
-      await sockA.next("chat");
-      await hostSocket.next("chat");
-    }
-    sockA.send({ type: "chat", text: "Burst 5" });
-    expect(await sockA.next("chat-limited")).toEqual({ type: "chat-limited" });
-    hostSocket.send({ type: "chat", text: "Host still fine" });
-    expect(await hostSocket.next("chat")).toMatchObject({
-      seat: 0,
-      text: "Host still fine",
-    });
-
-    // Reload / DO eviction preserves spectator identity and snapshot
-    await closeInbox(sockA);
-    const stub = env.GAME_ROOM.getByName(host.roomCode);
-    await evictDurableObject(stub);
-    const sockAReloaded = await connect(specA);
-    const reloadedWelcome = await sockAReloaded.next("welcome");
-    expect(reloadedWelcome.you).toEqual({
-      seat: null,
-      member: wA.you.member,
-      spectator: true,
-    });
-    expect(reloadedWelcome.snapshot).not.toBeNull();
-
-    // Deny Spec B closes with 4003
-    const bClosed = waitForClose(sockB);
-    expect(
-      await roomOp(hostSocket, "deny-b", {
-        type: "deny",
-        member: wB.you.member,
-      }),
-    ).toBe("ack");
-    expect(await bClosed).toEqual({ code: 4003, reason: "Not admitted" });
-
-    // Lock room again, join Spec C, then unlock -> Spec C gets welcome with snapshot
-    expect(
-      await roomOp(hostSocket, "relock", { type: "lock", locked: true }),
-    ).toBe("ack");
-    const specC = await joinSpectator(host.roomCode, "Spec C");
-    const sockC = await connect(specC);
-    const wC = await sockC.next("welcome");
-    expect(wC.snapshot).toBeNull();
-    expect(
-      await roomOp(hostSocket, "unlock", { type: "lock", locked: false }),
-    ).toBe("ack");
-    const unlockedWelcome = await sockC.next("welcome");
-    expect(unlockedWelcome.you.spectator).toBe(true);
-    expect(unlockedWelcome.snapshot).not.toBeNull();
-
-    // Leave revokes spectator token and closes socket
-    const aClosed = waitForClose(sockAReloaded);
-    expect((await leave(specA)).status).toBe(200);
-    expect(await aClosed).toEqual({ code: 1008, reason: "Left room" });
-    await expectRevoked(specA);
-  });
-});
-
-describe("Lobby kick", () => {
-  it("kicks a real player with WS 4003 Removed from room, clears seat, and rejects self/bot/non-host", async () => {
-    const host = await create();
-    const hostSocket = await connect(host);
-    await hostSocket.next("welcome");
-
     expect(
       await roomOp(hostSocket, "add-bot", { type: "add-bot", seat: 1 }),
     ).toBe("ack");
@@ -5550,12 +5225,9 @@ describe("Lobby kick", () => {
     await guestSocket.next("welcome");
     await hostSocket.next("lobby");
 
-    // Reject non-leader
     expect(
       await roomOp(guestSocket, "guest-kick", { type: "kick", seat: 0 }),
     ).toBe("host-only");
-
-    // Reject self-kick and bot-kick
     expect(
       await roomOp(hostSocket, "self-kick", { type: "kick", seat: 0 }),
     ).toBe("not-kickable");
@@ -5566,7 +5238,6 @@ describe("Lobby kick", () => {
       await roomOp(hostSocket, "empty-kick", { type: "kick", seat: 3 }),
     ).toBe("not-kickable");
 
-    // Host kicks real player at seat 2
     const closed = waitForClose(guestSocket);
     expect(
       await roomOp(hostSocket, "kick-guest", { type: "kick", seat: 2 }),
@@ -5583,12 +5254,54 @@ describe("Lobby kick", () => {
     ]);
   });
 
+  it.each([6, 8] as const)(
+    "supports kicking seats on a %i-seat lobby and compacts remaining seats",
+    async (capacity) => {
+      const response = await createRoom({
+        name: "Alex",
+        config: { capacity },
+      });
+      expect(response.status).toBe(201);
+      const host = await response.json<RoomCredentials>();
+      const hostSocket = await connect(host);
+      await hostSocket.next("welcome");
+
+      const players: { creds: RoomCredentials; socket: Inbox }[] = [];
+      for (let i = 1; i < capacity; i += 1) {
+        const creds = await joinSeated(host.roomCode, `P${i}`);
+        const socket = await connect(creds);
+        await socket.next("welcome");
+        players.push({ creds, socket });
+      }
+
+      const targetIndex = capacity - 2;
+      const kicked = players[targetIndex - 1];
+      const trailing = players[players.length - 1];
+      const closed = waitForClose(kicked.socket);
+
+      expect(
+        await roomOp(hostSocket, `kick-${capacity}`, {
+          type: "kick",
+          seat: targetIndex as Seat,
+        }),
+      ).toBe("ack");
+      expect(await closed).toEqual({ code: 4003, reason: "Removed from room" });
+      await expectRevoked(kicked.creds);
+
+      const shiftedWelcome = await trailing.socket.next("welcome");
+      expect(shiftedWelcome.you.seat).toBe(targetIndex);
+      const after = await lobbyOf(host.roomCode);
+      expect(after.seats).toHaveLength(capacity);
+      expect(after.seats[targetIndex].name).toBe(`P${capacity - 1}`);
+      expect(after.seats[capacity - 1].control).toBeNull();
+    },
+  );
+
   it("kicks a player together with their local seats, or kicks only another player's local seat without closing controller", async () => {
     const host = await create();
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
 
-    // Host adds own local seat at seat 1 -> not kickable
     expect(
       await roomOp(hostSocket, "host-local", {
         type: "add-local",
@@ -5600,7 +5313,6 @@ describe("Lobby kick", () => {
       await roomOp(hostSocket, "kick-own-local", { type: "kick", seat: 1 }),
     ).toBe("not-kickable");
 
-    // Guest at seat 2 adds local seat at seat 3
     const guest = await joinSeated(host.roomCode, "Bo");
     const guestSocket = await connect(guest);
     await guestSocket.next("welcome");
@@ -5612,7 +5324,6 @@ describe("Lobby kick", () => {
       }),
     ).toBe("ack");
 
-    // Host kicks ONLY guest's local seat 3 -> guest stays connected
     expect(
       await roomOp(hostSocket, "kick-guest-local", { type: "kick", seat: 3 }),
     ).toBe("ack");
@@ -5624,7 +5335,6 @@ describe("Lobby kick", () => {
       [3, "Place libre", null],
     ]);
 
-    // Guest adds local seat 3 again, then host kicks guest seat 2 -> both 2 & 3 removed and WS closed 4003
     expect(
       await roomOp(guestSocket, "guest-local-2", {
         type: "add-local",
@@ -5661,7 +5371,6 @@ describe("Lobby kick", () => {
     const thirdSocket = await connect(third);
     await thirdSocket.next("welcome");
 
-    // Transfer host from seat 0 to seat 1 (Bo)
     expect(
       await roomOp(hostSocket, "promote-bo", {
         type: "transfer-host",
@@ -5669,7 +5378,6 @@ describe("Lobby kick", () => {
       }),
     ).toBe("ack");
 
-    // Bo (seat 1) kicks Alex (seat 0) -> Bo shifts to seat 0 and gets welcome with you.seat = 0
     const hostKicked = waitForClose(hostSocket);
     expect(
       await roomOp(guestSocket, "kick-alex", { type: "kick", seat: 0 }),
@@ -5695,7 +5403,7 @@ describe("Lobby kick", () => {
     expect(camWelcome.lobby.hostSeat).toBe(0);
   });
 
-  it("seats an approved waiting player when kicking in lobby, never a spectator, and rejects after match start", async () => {
+  it("seats an approved waiting player when kicking in lobby, keeps spectators watching, and rejects after match start", async () => {
     const host = await create();
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
@@ -5704,12 +5412,22 @@ describe("Lobby kick", () => {
     await p1Socket.next("welcome");
     await joinSeated(host.roomCode, "P2");
 
-    // Spectator joins while room is unlocked (seat 3 still open)
-    const spec = await joinSpectator(host.roomCode, "Watcher");
-    const specSocket = await connect(spec);
+    const specResponse = await exports.default.fetch(
+      new Request(`${origin}/ws/room/${host.roomCode}`, {
+        headers: {
+          Upgrade: "websocket",
+          Origin: origin,
+          "Sec-WebSocket-Protocol": "polytour, spectator",
+        },
+      }),
+    );
+    expect(specResponse.status).toBe(101);
+    if (!specResponse.webSocket)
+      throw new Error("Spectator WebSocket expected");
+    const specSocket = new Inbox(specResponse.webSocket);
+    specSocket.send({ type: "sync", lastSeq: null });
     await specSocket.next("welcome");
 
-    // Lock room while seat 3 is open, Waiter enters waiting list
     expect(
       await roomOp(hostSocket, "lock-room", { type: "lock", locked: true }),
     ).toBe("ack");
@@ -5719,7 +5437,6 @@ describe("Lobby kick", () => {
     const waiterFirstWelcome = await waiterSocket.next("welcome");
     expect(waiterFirstWelcome.you.member).toBeTruthy();
 
-    // Host fills seat 3 with a local player, then admits Waiter (stays waiting since no seat is free)
     expect(
       await roomOp(hostSocket, "fill-seat3", {
         type: "add-local",
@@ -5733,9 +5450,7 @@ describe("Lobby kick", () => {
         member: waiterFirstWelcome.you.member,
       }),
     ).toBe("ack");
-    await waiterSocket.next("welcome");
 
-    // Kick P1 (seat 1) -> seats compact, Waiter enters seat 3, Watcher stays spectator
     const p1Closed = waitForClose(p1Socket);
     expect(await roomOp(hostSocket, "kick-p1", { type: "kick", seat: 1 })).toBe(
       "ack",
@@ -5752,11 +5467,9 @@ describe("Lobby kick", () => {
       [2, "Local", "human"],
       [3, "Waiter", "human"],
     ]);
-    expect(lobby.waiting.map((w) => [w.name, w.spectator])).toEqual([
-      ["Watcher", true],
-    ]);
+    expect(lobby.waiting).toEqual([]);
+    expect(lobby.spectators).toEqual({ enabled: true, count: 1 });
 
-    // Start match -> kick is rejected with game-already-started
     expect(
       await roomOp(hostSocket, "start-after-kick", {
         type: "start",
@@ -5766,5 +5479,232 @@ describe("Lobby kick", () => {
     expect(
       await roomOp(hostSocket, "kick-in-match", { type: "kick", seat: 1 }),
     ).toBe("game-already-started");
+  });
+
+  it("clears kicked seat chat rate-limit and remaps remaining seats on compactLobbySeats", async () => {
+    const host = await create();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    const p1 = await joinSeated(host.roomCode, "P1");
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+    const p2 = await joinSeated(host.roomCode, "P2");
+    const p2Socket = await connect(p2);
+    await p2Socket.next("welcome");
+
+    for (let i = 0; i < 5; i += 1)
+      p1Socket.send({ type: "chat", text: `p1-${i}` });
+    p1Socket.send({ type: "chat", text: "p1-limit" });
+    expect(await p1Socket.next("chat-limited")).toEqual({
+      type: "chat-limited",
+    });
+
+    for (let i = 0; i < 4; i += 1)
+      p2Socket.send({ type: "chat", text: `p2-${i}` });
+    let p2Seen = 0;
+    while (p2Seen < 4) {
+      const msg = await hostSocket.next("chat");
+      if (msg.text.startsWith("p2-")) p2Seen += 1;
+    }
+
+    const p1Closed = waitForClose(p1Socket);
+    expect(
+      await roomOp(hostSocket, "kick-p1-chat", { type: "kick", seat: 1 }),
+    ).toBe("ack");
+    expect(await p1Closed).toEqual({ code: 4003, reason: "Removed from room" });
+    await p2Socket.next("welcome");
+
+    // P2 shifted from seat 2 to seat 1 and kept their 4 timestamps: 5th passes, 6th limits.
+    p2Socket.send({ type: "chat", text: "p2-5th" });
+    for (;;) {
+      const msg = await p2Socket.next("chat");
+      if (msg.text === "p2-5th") {
+        expect(msg).toMatchObject({ seat: 1, text: "p2-5th" });
+        break;
+      }
+    }
+    p2Socket.send({ type: "chat", text: "p2-6th" });
+    expect(await p2Socket.next("chat-limited")).toEqual({
+      type: "chat-limited",
+    });
+
+    // A newly joined player at seat 2 starts with an empty chat rate limit.
+    const p3 = await joinSeated(host.roomCode, "P3");
+    const p3Socket = await connect(p3);
+    await p3Socket.next("welcome");
+    p3Socket.send({ type: "chat", text: "p3-hello" });
+    expect(await p3Socket.next("chat")).toMatchObject({
+      seat: 2,
+      text: "p3-hello",
+    });
+  });
+
+  it("synchronizes optional glbId via init, character op, and compactLobbySeats", async () => {
+    const stub = env.GAME_ROOM.getByName("GLB234");
+    const host = await stub.init(
+      "GLB234",
+      "Alex",
+      {
+        startingCash: 2_000_000,
+        startSalary: 400_000,
+        roundLimit: 10_000,
+        timeLimitMinutes: 120,
+        festivalCount: 3,
+        lineMonopoly: true,
+        tripleMonopoly: true,
+        resortMonopoly: false,
+        hotelsDirectly: false,
+        extraRollOnDouble: true,
+        tripleDoubleToIsland: true,
+        botCanBuild: true,
+        botDifficulty: "medium",
+        giftCanBankrupt: true,
+        auctions: true,
+        decisionSeconds: 30,
+        randomnessMode: "secure",
+      },
+      0,
+      [4, 1, 10, 15],
+      ["yasuo", null, null, null],
+    );
+    if (!host) throw new Error("Expected room initialization");
+    const hostSocket = await connect(host);
+    const welcome = await hostSocket.next("welcome");
+    expect(welcome.lobby.seats[0].glbId).toBe("yasuo");
+    expect(welcome.lobby.seats[1].glbId).toBeUndefined();
+
+    const p1 = await stub.join("Bo");
+    if ("error" in p1) throw new Error(p1.error);
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+
+    const p2 = await stub.join("Cam");
+    if ("error" in p2) throw new Error(p2.error);
+    const p2Socket = await connect(p2);
+    await p2Socket.next("welcome");
+
+    expect(
+      await roomOp(p2Socket, "cam-glb", {
+        type: "character",
+        seat: 2,
+        value: 10,
+        glbId: "ahri-chibi",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf("GLB234")).seats[2].glbId).toBe("ahri-chibi");
+
+    // Kicking seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
+    const p1Closed = waitForClose(p1Socket);
+    expect(
+      await roomOp(hostSocket, "kick-bo-glb", { type: "kick", seat: 1 }),
+    ).toBe("ack");
+    await p1Closed;
+    const camWelcome = await p2Socket.next("welcome");
+    expect(camWelcome.you.seat).toBe(1);
+    expect(camWelcome.lobby.seats[1].glbId).toBe("ahri-chibi");
+    expect(camWelcome.lobby.seats[2].glbId).toBeUndefined();
+
+    // Clearing glbId with null returns seat 0 to procedural selection.
+    expect(
+      await roomOp(hostSocket, "clear-host-glb", {
+        type: "character",
+        seat: 0,
+        value: 4,
+        glbId: null,
+      }),
+    ).toBe("ack");
+    const afterClear = await lobbyOf("GLB234");
+    expect(afterClear.seats[0].glbId).toBeUndefined();
+    expect(afterClear.seats[1].glbId).toBe("ahri-chibi");
+  });
+
+  it("preserves updated glbId across match start and WebSocket reconnect", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    const firstWelcome = await hostSocket.next("welcome");
+    expect(firstWelcome.lobby.seats[0].glbId).toBe("gojo");
+
+    expect(
+      await roomOp(hostSocket, "change-glb", {
+        type: "character",
+        seat: 0,
+        value: 4,
+        glbId: "yasuo",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[0].glbId).toBe("yasuo");
+
+    expect(
+      await roomOp(hostSocket, "start-with-glb", {
+        type: "start",
+        fillBots: true,
+      }),
+    ).toBe("ack");
+    const created = await eventsWith(hostSocket, "GameCreated");
+    expect((await lobbyOf(host.roomCode)).seats[0].glbId).toBe("yasuo");
+
+    await closeInbox(hostSocket);
+    const reconnected = await connect(host, created.toSeq);
+    const reconnectedWelcome = await reconnected.next("welcome");
+    expect(reconnectedWelcome.lobby.status).toBe("playing");
+    expect(reconnectedWelcome.lobby.seats[0].glbId).toBe("yasuo");
+  });
+
+  it("applies look and glbId on join without overwriting existing seats", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [12, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    const joinRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Bo", look: 77, glbId: "yasuo" }),
+      }),
+    );
+    expect(joinRes.status).toBe(200);
+    const guest = await joinRes.json<RoomCredentials>();
+    expect(guest.seat).toBe(1);
+
+    let lobbyBroadcast = await hostSocket.next("lobby");
+    for (
+      let attempt = 1;
+      attempt < 5 && lobbyBroadcast.lobby.seats[1].control !== "human";
+      attempt += 1
+    ) {
+      lobbyBroadcast = await hostSocket.next("lobby");
+    }
+    expect(lobbyBroadcast.lobby.seats[1].control).toBe("human");
+    expect(lobbyBroadcast.lobby.seats[0]).toMatchObject({
+      character: 12,
+      glbId: "gojo",
+    });
+    expect(lobbyBroadcast.lobby.seats[1]).toMatchObject({
+      character: 77,
+      glbId: "yasuo",
+    });
+
+    const guestSocket = await connect(guest);
+    const guestWelcome = await guestSocket.next("welcome");
+    expect(guestWelcome.lobby.seats[0]).toMatchObject({
+      character: 12,
+      glbId: "gojo",
+    });
+    expect(guestWelcome.lobby.seats[1]).toMatchObject({
+      character: 77,
+      glbId: "yasuo",
+    });
   });
 });

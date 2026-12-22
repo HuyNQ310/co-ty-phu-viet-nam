@@ -12,12 +12,12 @@ support is optional. It runs entirely on Cloudflare: a Worker serves the SPA and
 one Durable Object per match runs the authoritative game. The visual bar is high:
 a stylized 3D board with juicy, choreographed animations.
 
-> **Status: first playable prototype.** Shared rules, 2–4 player private rooms
+> **Status: first playable prototype.** Shared rules, 2-8 player private rooms
 > with a transferable leader, a waiting room and players sharing one screen,
 > server bots, persistence/reconnection, a Three.js board, and immediate server
 > Web Crypto dice exist. Drand remains for saved-room compatibility only in the UI.
 > The default is 2 M cash, 400 k salary, 3 festivals, line/triple wins (four-beach win optional, off) and
-> 120 minutes. New rooms (rules version 15) use the reference economy: its rent
+> 120 minutes. New rooms (rules version 20) use the reference economy: its rent
 > grid laid side by side on the board, additive rent modifiers up to ×10, a paid
 > championship, a retained island Escape card, a reworked 36-card Chance deck (half bad
 > cards), Hotels that cannot be bought out and no Landmark. Festivals are
@@ -34,7 +34,14 @@ a stylized 3D board with juicy, choreographed animations.
 > the fixed clockwise seat order; rooms through version 10 keep their shuffled
 > order. From version 13, landing exactly on Start pays 150% of the salary;
 > rooms through version 12 keep their flat salary.
-> Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
+> Version 16 adds 40/48-tile boards for 6/8 seats, shared character bonuses and a three-round limit on outages. Existing matches retain their board and rules.
+> Version 18 shortens auctions: the player who declined a purchase stays out of the sale, bids stop at 110% of the land price and each turn lasts at most ten seconds; a room can also turn auctions off. Earlier rooms keep the original auction.
+> Version 19 adds skill cards 4 to 7 (sticky-rice seller, loan shark, big spender, block warden); earlier rooms keep the four original cards.
+> Version 20 adds hand-used skill cards 8 to 11 (moto driver, drinking buddy, gossip, matchmaker) with a rest period; earlier rooms omit them.
+> Version 21 replaces skill cards with 12 active troll cards (`trollSkills`); earlier rooms keep the previous skill cards.
+> Version 22 scales troll card cash values from x0.5 to x4 by average table net worth / 2M (`trollScaleRule: "50-400"`), updates cooldowns for Fake Jackpot (5) and Dinner Call (10), changes Play Poor to 30% rent, and always targets the richest opponent on COD Prank. Earlier rooms retain their stored rules.
+> Version 23 adds 20 funny Vietnamese Chance cards (`trollChance`) to the reworked Chance deck. Earlier rooms keep their stored deck.
+Version 15 adds 12 Chance cards, pre-roll bank contracts, auctions and
 > a board event every 3 to 5 completed rounds. Earlier rooms omit these features.
 > From version 14 a forced sale stays open once the debt is settled, so the seller
 > may keep selling and ends the phase by declining; rooms through version 13
@@ -122,7 +129,7 @@ pnpm test:version  # focused changelog/release-tooling tests
 pnpm check:fragments # normal PRs: validate changelog.d/; --base <git-ref> checks committed PR notes
 pnpm release:prepare # release only: fold changelog.d/ fragments into CHANGELOG.md and bump the version
 pnpm version:bump patch # release only: low-level manual bump; normally use release:prepare
-pnpm sim -- --games 1000 # deterministic bot simulations (--players 2|3|4, default 4;
+pnpm sim -- --games 1000 # deterministic bot simulations (--players 2-8, default 4;
                     # --rules reference|prototype, default reference; --rounds N, default 20)
 pnpm check:drand    # live future-round verification; local proof evidence
 pnpm verify:dice path/to/proof.json # independent beacon/dice verification
@@ -272,7 +279,7 @@ every branch, PR head, commit message, PR body, and review or issue comment.
   `switch` with a `never` check.
 - Money is integer units (no floats). Economy coefficients are integer percentages
   evaluated with integer math (`1.4 * 90` is `125.99999999999999` in JS); fractions
-  of money round up for charges and down for payouts. Tile indices are `0..31`.
+  of money round up for charges and down for payouts. Tile indices run from zero to board length minus one.
 - Use ASCII hyphen-minus (`-`) for minus signs, ranges and dashes in UI text and
   formatting, including SVG text and code comments: write `- 100 k`, `1-6` and
   `2-4 players`. Never use Unicode minus (U+2212), en dash (U+2013) or em dash

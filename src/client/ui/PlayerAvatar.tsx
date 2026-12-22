@@ -1,13 +1,8 @@
 import type { CSSProperties } from "react";
 import { useState } from "react";
-import type {
-  AppearanceInput,
-  SeatAppearance,
-} from "../../shared/character.js";
 import type { Seat } from "../../shared/engine/index.js";
 import { PLAYER_COLORS } from "./board-display.js";
-import { Portrait } from "./Characters.js";
-import { useLocalAppearance } from "./character-store.js";
+import { Portrait, useCharacter } from "./Characters.js";
 import "./PlayerAvatar.css";
 
 /** Cosmetic appearance is independent of the player's seat and room role. */
@@ -15,47 +10,34 @@ export type AvatarAppearance =
   | { kind: "pawn" }
   | { kind: "portrait"; src: string };
 
-function isLegacyAppearance(
-  value: AvatarAppearance | SeatAppearance | AppearanceInput | undefined,
-): value is AvatarAppearance {
-  return Boolean(value && "kind" in value);
-}
-
 export default function PlayerAvatar({
   seat,
   appearance,
-  faceSrc,
+  look,
+  glbId,
+  previewColor,
 }: {
+  previewColor?: string;
   seat: Seat;
-  appearance?: AvatarAppearance | SeatAppearance | AppearanceInput;
-  faceSrc?: string | null;
+  look?: number;
+  glbId?: string | null;
+  /** Future avatar selections can supply a portrait to this shared renderer. */
+  appearance?: AvatarAppearance;
 }) {
   const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
-  const localAppearance = useLocalAppearance(seat);
-
-  const legacy = isLegacyAppearance(appearance) ? appearance : undefined;
-  const seatLook =
-    appearance && !isLegacyAppearance(appearance)
-      ? appearance
-      : localAppearance;
-  const resolvedFaceSrc =
-    faceSrc !== undefined
-      ? faceSrc
-      : appearance && !isLegacyAppearance(appearance)
-        ? null
-        : localAppearance.faceDataUrl;
-
-  const portrait = legacy?.kind === "portrait" ? legacy.src : null;
+  const character = useCharacter(seat, look);
+  const portrait = appearance?.kind === "portrait" ? appearance.src : null;
   const showPortrait = Boolean(portrait && portrait !== failedPortrait);
-
   return (
     <div
       className="player-avatar"
-      data-avatar-kind={
-        showPortrait ? "portrait" : resolvedFaceSrc ? "face" : "pawn"
-      }
+      data-avatar-kind={showPortrait ? "portrait" : "pawn"}
       aria-hidden="true"
-      style={{ "--player-color": PLAYER_COLORS[seat] } as CSSProperties}
+      style={
+        {
+          "--player-color": previewColor ?? PLAYER_COLORS[seat],
+        } as CSSProperties
+      }
     >
       {showPortrait && portrait ? (
         <img
@@ -65,7 +47,12 @@ export default function PlayerAvatar({
           onError={() => setFailedPortrait(portrait)}
         />
       ) : (
-        <Portrait seat={seat} appearance={seatLook} faceSrc={resolvedFaceSrc} />
+        <Portrait
+          previewColor={previewColor}
+          seat={seat}
+          glbId={glbId}
+          {...character}
+        />
       )}
     </div>
   );

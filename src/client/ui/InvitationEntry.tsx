@@ -1,29 +1,55 @@
 import { useEffect, useRef } from "react";
 import { translate as t } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
+import { useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
+import PlayerAvatar from "./PlayerAvatar.js";
 
 export default function InvitationEntry({
   name,
+  watch = false,
+  characterOpen = false,
   onName,
+  onOpenCharacter,
   onJoin,
-  onSpectate,
   loading,
   error,
   invalid,
 }: {
+  watch?: boolean;
+  characterOpen?: boolean;
   name: string;
   onName: (name: string) => void;
+  onOpenCharacter?: () => void;
   onJoin: () => void;
-  onSpectate: () => void;
   loading: boolean;
   error: string | null;
   invalid: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const characterLabel = useSeatCharacterLabel(0);
   useEffect(() => {
     if (!loading) input.current?.focus();
   }, [loading]);
+
+  const nameField = (
+    <>
+      <label htmlFor="player-name">
+        {t("Votre nom de joueur", "Player name", "Tên người chơi")}
+      </label>
+      <input
+        ref={input}
+        id="player-name"
+        value={name}
+        maxLength={24}
+        autoComplete="nickname"
+        placeholder={t("Votre pseudo", "Your nickname", "Biệt danh của bạn")}
+        disabled={loading}
+        aria-describedby={error ? "invitation-error" : undefined}
+        onChange={(event) => onName(event.target.value)}
+      />
+    </>
+  );
 
   return (
     <div className="welcome-copy">
@@ -31,7 +57,11 @@ export default function InvitationEntry({
         <Icon name="people" size={17} />
         {t("Invitation", "Invitation", "Lời mời")}
       </span>
-      <h1>{t("Rejoindre la salle", "Join room", "Vào phòng")}</h1>
+      <h1>
+        {watch
+          ? t("Regarder", "Watch match", "Xem trận")
+          : t("Rejoindre la salle", "Join room", "Vào phòng")}
+      </h1>
       {invalid ? (
         <p className="error-message" role="alert">
           {t(
@@ -43,11 +73,17 @@ export default function InvitationEntry({
       ) : (
         <>
           <p className="welcome-intro">
-            {t(
-              "Choisissez votre pseudo pour rejoindre vos amis.",
-              "Choose a nickname to join your friends.",
-              "Chọn biệt danh để vào phòng cùng bạn bè.",
-            )}
+            {watch
+              ? t(
+                  "Spectateur",
+                  "Spectator only",
+                  "Bạn chỉ xem, không chiếm ghế người chơi.",
+                )
+              : t(
+                  "Choisissez votre pseudo pour rejoindre vos amis.",
+                  "Choose a nickname to join your friends.",
+                  "Chọn biệt danh để vào phòng cùng bạn bè.",
+                )}
           </p>
           <form
             className="welcome-form invitation-form"
@@ -57,24 +93,27 @@ export default function InvitationEntry({
               onJoin();
             }}
           >
-            <label htmlFor="player-name">
-              {t("Votre nom de joueur", "Player name", "Tên người chơi")}
-            </label>
-            <input
-              ref={input}
-              id="player-name"
-              value={name}
-              maxLength={24}
-              autoComplete="nickname"
-              placeholder={t(
-                "Votre pseudo",
-                "Your nickname",
-                "Biệt danh của bạn",
-              )}
-              disabled={loading}
-              aria-describedby={error ? "invitation-error" : undefined}
-              onChange={(event) => onName(event.target.value)}
-            />
+            {!watch && onOpenCharacter ? (
+              <div className="welcome-player-row">
+                <div className="welcome-name-col">{nameField}</div>
+                <button
+                  type="button"
+                  className="welcome-character-btn"
+                  aria-haspopup="dialog"
+                  aria-expanded={characterOpen}
+                  disabled={loading}
+                  onClick={onOpenCharacter}
+                >
+                  <PlayerAvatar seat={0} />
+                  <span className="welcome-character-meta">
+                    <strong>{t("Personnage", "Character", "Nhân vật")}</strong>
+                    <small>{characterLabel}</small>
+                  </span>
+                </button>
+              </div>
+            ) : (
+              nameField
+            )}
             <ActionButton
               type="submit"
               className="button primary welcome-play"
@@ -83,17 +122,10 @@ export default function InvitationEntry({
               {loading ? <span className="spinner" /> : <Icon name="people" />}
               {loading
                 ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
-                : t("Rejoindre", "Join", "Tham gia")}
+                : watch
+                  ? t("Regarder", "Watch", "Xem trận")
+                  : t("Rejoindre", "Join", "Tham gia")}
               <Icon name="arrow" />
-            </ActionButton>
-            <ActionButton
-              type="button"
-              className="button secondary invitation-spectate"
-              disabled={loading}
-              onClick={onSpectate}
-            >
-              <Icon name="eye" />
-              {t("Observer", "Watch", "Vào xem")}
             </ActionButton>
             {error && (
               <p id="invitation-error" className="error-message" role="alert">

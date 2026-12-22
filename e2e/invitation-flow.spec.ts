@@ -1,5 +1,4 @@
 import { expect, type Page, test } from "@playwright/test";
-import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   type ClientMessage,
   PROTOCOL_VERSION,
@@ -44,8 +43,6 @@ async function mockRoom(page: Page, session = credentials) {
               name: ["Invitation host", "Invited player", "", ""][seat],
               control: seat < 2 ? "human" : null,
               online: seat < 2,
-              controller: null,
-              appearance: defaultSeatAppearance(seat),
             })),
           },
         }),
@@ -88,12 +85,7 @@ for (const locale of ["fr", "en"] as const) {
     await expect(page.locator("#room-code")).toHaveCount(0);
     await expect(page.locator(".welcome-quick-settings")).toHaveCount(0);
     await expect(invitation.getByRole("slider")).toHaveCount(0);
-    const watch = invitation.getByRole("button", {
-      name: locale === "fr" ? "Observer" : "Watch",
-      exact: true,
-    });
     await expect(invitation.getByRole("button")).toHaveCount(2);
-    await expect(watch).toBeVisible();
     await expect(invitation).not.toContainText(/ABCD23|bots|Créer|Create/);
     // Room codes stay in the link and the request, never in invitation text,
     // tooltips, accessibility labels, hidden fields, or data attributes.
@@ -101,9 +93,9 @@ for (const locale of ["fr", "en"] as const) {
       await invitation.evaluate((element) => element.outerHTML),
     ).not.toContain(invitedRoom);
     await page.keyboard.press("Tab");
-    await expect(join).toBeFocused();
+    await expect(invitation.getByRole("button").first()).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(watch).toBeFocused();
+    await expect(join).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(name).toBeFocused();
@@ -194,7 +186,7 @@ test("Enter joins the normalized invitation once, trims the nickname, and never 
   expect(requests).toEqual([
     {
       path: `/api/rooms/${invitedRoom}/join`,
-      body: expect.objectContaining({ name: "Invited player" }),
+      body: { name: "Invited player", look: 4, glbId: null },
     },
   ]);
   await expect.poll(() => room.connections.length).toBe(1);
@@ -261,7 +253,7 @@ test("failed invitation joins retain the nickname and target and allow retry", a
   expect(requests).toEqual(
     Array.from({ length: responses.length + 1 }, () => ({
       path: `/api/rooms/${invitedRoom}/join`,
-      body: expect.objectContaining({ name: "Retry guest" }),
+      body: { name: "Retry guest", look: 4, glbId: null },
     })),
   );
 });
@@ -307,9 +299,11 @@ test("a saved nickname and other-room credentials keep the invitation open until
     expect(new URL(route.request().url()).pathname).toBe(
       `/api/rooms/${invitedRoom}/join`,
     );
-    expect(route.request().postDataJSON()).toEqual(
-      expect.objectContaining({ name: "Saved guest" }),
-    );
+    expect(route.request().postDataJSON()).toEqual({
+      name: "Saved guest",
+      look: 4,
+      glbId: null,
+    });
     return route.fulfill({ status: 200, json: credentials });
   });
   await page.addInitScript((previous) => {

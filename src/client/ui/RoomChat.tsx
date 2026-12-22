@@ -9,14 +9,30 @@ export function RoomChat({
   limited,
   send,
   inGame,
+  audienceHidden = false,
+  onToggleAudience,
 }: {
   lines: ChatLine[];
   online: boolean;
   limited: boolean;
   send: (text: string) => void;
   inGame: boolean;
+  /** Viewers' lines can be hidden on this device only. */
+  audienceHidden?: boolean;
+  onToggleAudience?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(
+    () => window.matchMedia("(max-width: 1050px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1050px)");
+    function resize() {
+      setCompact(media.matches);
+    }
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
   const [draft, setDraft] = useState("");
   const [seen, setSeen] = useState<string>();
   const log = useRef<HTMLDivElement>(null);
@@ -27,10 +43,10 @@ export function RoomChat({
     .slice(lines.findIndex((l) => l.id === seen) + 1)
     .filter((l) => !l.mine).length;
   useEffect(() => {
-    if (open && !inGame) {
+    if (open) {
       input.current?.focus();
     }
-  }, [open, inGame]);
+  }, [open]);
   useEffect(() => {
     if (open && log.current) {
       log.current.scrollTop = log.current.scrollHeight;
@@ -52,128 +68,124 @@ export function RoomChat({
     send(text);
     if (focusInput) input.current?.focus();
   }
-  const panel = open && (
-    <section id="room-chat-panel">
-      <header>
-        <strong>{title}</strong>
-        <button
-          type="button"
-          aria-label={t("Fermer", "Close chat", "Đóng chat")}
-          onClick={close}
-        >
-          ×
-        </button>
-      </header>
-      <div role="log" aria-live="polite" ref={log} className="chat-log">
-        {!lines.length && (
-          <p>
-            {t(
-              "Dites bonjour aux joueurs !",
-              "Say hello to the other players!",
-              "Chào cả phòng một câu nhé!",
-            )}
-          </p>
-        )}
-        {lines.map((l) => (
-          <div key={l.id} data-mine={l.mine} className="chat-line">
-            <b>
-              <bdi>{l.name}</bdi>
-              {(l.seat === null || l.spectator) && (
-                <em className="chat-role-badge">
-                  {t("Spectateur", "Spectator", "Khán giả")}
-                </em>
-              )}
-            </b>
-            <span dir="auto">{l.text}</span>
-          </div>
+  const composer = (
+    <>
+      <div className="chat-quick">
+        {["👋", "😂", "👏", "😱", "❤️", "🍀"].map((emoji) => (
+          <button
+            key={emoji}
+            disabled={disabled}
+            type="button"
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => submit(emoji)}
+          >
+            {emoji}
+          </button>
         ))}
-      </div>
-      {!inGame && composer()}
-    </section>
-  );
-  function composer() {
-    return (
-      <>
-        <div className="chat-quick">
-          {["👋", "😂", "👏", "😱", "❤️", "🍀"].map((emoji) => (
-            <button
-              key={emoji}
-              disabled={disabled}
-              type="button"
-              onPointerDown={(e) => e.preventDefault()}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => submit(emoji)}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-        {disabled && (
-          <small role="status">
-            {!online
-              ? t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")
-              : t(
-                  "Un instant…",
-                  "Please wait a moment.",
-                  "Bạn gửi hơi nhanh, chờ vài giây nhé.",
-                )}
-          </small>
+        {onToggleAudience && (
+          <button
+            type="button"
+            aria-pressed={audienceHidden}
+            onClick={onToggleAudience}
+          >
+            {audienceHidden
+              ? t("Spectateurs : masqués", "Viewers: hidden", "Khán giả: ẩn")
+              : t("Spectateurs : visibles", "Viewers: shown", "Khán giả: hiện")}
+          </button>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (parsed.success && !disabled) {
-              submit(parsed.data, true);
-              setDraft("");
+      </div>
+      {disabled && (
+        <small role="status">
+          {!online
+            ? t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")
+            : t(
+                "Un instant…",
+                "Please wait a moment.",
+                "Bạn gửi hơi nhanh, chờ vài giây nhé.",
+              )}
+        </small>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (parsed.success && !disabled) {
+            submit(parsed.data, true);
+            setDraft("");
+          }
+        }}
+      >
+        <input
+          ref={input}
+          autoComplete="off"
+          maxLength={240}
+          placeholder={t("Votre message…", "Message…", "Nhập tin nhắn…")}
+          aria-label={t("Message", "Message", "Tin nhắn")}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              if (inGame && !compact) e.currentTarget.blur();
+              else close();
             }
           }}
-        >
-          <input
-            ref={input}
-            autoComplete="off"
-            maxLength={240}
-            placeholder={t("Votre message…", "Message…", "Nhập tin nhắn…")}
-            aria-label={t("Message", "Message", "Tin nhắn")}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") {
-                if (inGame && open) close();
-                else if (inGame) e.currentTarget.blur();
-                else close();
-              }
-            }}
-          />
-          <button disabled={disabled || !parsed.success} type="submit">
-            {t("Envoyer", "Send", "Gửi")}
-          </button>
-        </form>
-      </>
-    );
-  }
-  if (inGame)
+        />
+        <button disabled={disabled || !parsed.success} type="submit">
+          {t("Envoyer", "Send", "Gửi")}
+        </button>
+      </form>
+    </>
+  );
+  if (inGame && !compact)
     return (
       <aside className="room-chat" data-game="true" aria-label={title}>
-        {panel}
-        {composer()}
-        <button
-          type="button"
-          className="chat-trigger chat-game-toggle"
-          aria-expanded={open}
-          aria-controls={open ? "room-chat-panel" : undefined}
-          ref={trigger}
-          onClick={() => setOpen(!open)}
-          aria-label={title}
-        >
-          <span>{title}</span>
-          {!open && unread > 0 && <b>{unread}</b>}
-        </button>
+        {composer}
       </aside>
     );
   return (
-    <aside className="room-chat" data-game={inGame} aria-label={title}>
-      {panel}
+    <aside className="room-chat" data-compact-game={inGame} aria-label={title}>
+      {open && (
+        <section id="room-chat-panel">
+          <header>
+            <strong>{title}</strong>
+            <button
+              type="button"
+              aria-label={t("Fermer", "Close chat", "Đóng chat")}
+              onClick={close}
+            >
+              ×
+            </button>
+          </header>
+          <div role="log" aria-live="polite" ref={log} className="chat-log">
+            {!lines.length && (
+              <p>
+                {t(
+                  "Dites bonjour aux joueurs !",
+                  "Say hello to the other players!",
+                  "Chào cả phòng một câu nhé!",
+                )}
+              </p>
+            )}
+            {lines
+              .filter((l) => !(audienceHidden && l.spectator))
+              .map((l) => (
+                <div key={l.id} data-mine={l.mine} className="chat-line">
+                  <b>
+                    <bdi>{l.name}</bdi>
+                  </b>
+                  {l.spectator && (
+                    <em className="chat-badge">
+                      {t("Spectateur", "Viewer", "Khán giả")}
+                    </em>
+                  )}
+                  <span dir="auto">{l.text}</span>
+                </div>
+              ))}
+          </div>
+          {composer}
+        </section>
+      )}
       <button
         type="button"
         className="chat-trigger"
@@ -200,4 +212,41 @@ export function RoomChat({
       </button>
     </aside>
   );
+}
+
+export function PlayerSpeech({
+  line,
+}: {
+  line: ChatLine & { received: number };
+}) {
+  const [visible, setVisible] = useState(true);
+  const speech = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const left =
+      line.received + Math.max(8500, line.text.length * 95) - Date.now();
+    if (left <= 0) {
+      setVisible(false);
+      return;
+    }
+    const fade = speech.current?.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 250,
+      delay: Math.max(0, left - 250),
+      fill: "forwards",
+    });
+    const timer = setTimeout(() => setVisible(false), left);
+    return () => {
+      clearTimeout(timer);
+      fade?.cancel();
+    };
+  }, [line]);
+  return visible ? (
+    <div
+      ref={speech}
+      className="player-speech"
+      role="status"
+      aria-label={line.name}
+    >
+      <bdi>{line.text}</bdi>
+    </div>
+  ) : null;
 }

@@ -12,7 +12,6 @@ import {
   tilePoint,
 } from "../src/client/scene/board-layout.js";
 import { DECISION_TIMING } from "../src/shared/board/index.js";
-import { defaultSeatAppearance } from "../src/shared/character.js";
 import {
   createGame,
   DEFAULT_GAME_CONFIG,
@@ -221,7 +220,6 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
               control: player.control,
               online: player.seat === 0,
               controller: null,
-              appearance: defaultSeatAppearance(player.seat),
             })),
           },
         };
@@ -616,8 +614,9 @@ test("settings tabs stay local, keyboard navigation and desktop layouts remain u
   ).toHaveCount(0);
   await page.getByRole("tab", { name: "Audio", exact: true }).click();
   const panel = page.getByRole("tabpanel");
-  await expect(panel).toContainText("Bientôt disponible");
-  await expect(panel.getByRole("slider")).toHaveCount(0);
+  await expect(panel).toContainText("Effets sonores");
+  await expect(panel).toContainText("Musique d'ambiance");
+  await expect(panel.getByRole("slider")).toHaveCount(2);
   for (const viewport of DESKTOP_SIZES) {
     await page.setViewportSize(viewport);
     await page.getByRole("tab", { name: "Vidéo", exact: true }).click();
@@ -2129,12 +2128,9 @@ test("grabbing tiles, the center and edges rotates gently while clicks and float
   const beforeEmpty = await boardView(page);
   await dragBoard(page, empty, 70, 40);
   expect(await boardView(page)).toEqual(beforeEmpty);
-  const roll = page.getByRole("button", {
-    name: "Lancer les dés",
-    exact: true,
-  });
-  const rect = await roll.boundingBox();
-  if (!rect) throw new Error("Expected the floating roll control");
+  const floatingControl = page.locator(".player-card").first();
+  const rect = await floatingControl.boundingBox();
+  if (!rect) throw new Error("Expected a floating HUD card");
   const center = await boardScreenPoint(page, { x: 0, y: LOT_TOP, z: 0 });
   await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
   await page.mouse.down();

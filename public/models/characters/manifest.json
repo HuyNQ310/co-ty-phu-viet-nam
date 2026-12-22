@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "anya",
+      "name": {
+        "vi": "Anya",
+        "en": "Anya",
+        "fr": "Anya"
+      },
+      "file": "/models/characters/anya.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#f472b6",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "beemo",
+      "name": {
+        "vi": "Beemo",
+        "en": "Beemo",
+        "fr": "Beemo"
+      },
+      "file": "/models/characters/beemo.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "anchorBone": "Root",
+      "idleClip": "Idle_Base",
+      "accent": "#facc15",
+      "tags": ["chibi", "glb"]
+    },
+    {
+      "id": "frieren",
+      "name": {
+        "vi": "Frieren",
+        "en": "Frieren",
+        "fr": "Frieren"
+      },
+      "file": "/models/characters/frieren.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#a78bfa",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "gojo",
+      "name": {
+        "vi": "Gojo",
+        "en": "Gojo",
+        "fr": "Gojo"
+      },
+      "file": "/models/characters/gojo.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#60a5fa",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "goku",
+      "name": {
+        "vi": "Goku",
+        "en": "Goku",
+        "fr": "Goku"
+      },
+      "file": "/models/characters/goku.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#fb923c",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "luffy",
+      "name": {
+        "vi": "Luffy",
+        "en": "Luffy",
+        "fr": "Luffy"
+      },
+      "file": "/models/characters/luffy.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#ef4444",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "muichiro",
+      "name": {
+        "vi": "Muichiro",
+        "en": "Muichiro",
+        "fr": "Muichiro"
+      },
+      "file": "/models/characters/muichiro.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "accent": "#2dd4bf",
+      "tags": ["anime", "glb"]
+    },
+    {
+      "id": "yasuo",
+      "name": {
+        "vi": "Yasuo",
+        "en": "Yasuo",
+        "fr": "Yasuo"
+      },
+      "file": "/models/characters/yasuo.glb",
+      "targetHeight": 0.85,
+      "rotationY": 0,
+      "offsetY": 0.048,
+      "anchorBone": "C_Buffbone_Glb_GroundVFX_Loc",
+      "idleClip": "Idle_Base",
+      "accent": "#38bdf8",
+      "tags": ["chibi", "glb"]
+    }
+  ]
+}

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   ActionSchema,
   ClientMessageSchema,
+  CreateRoomSchema,
+  GlbIdSchema,
   JoinRoomSchema,
+  PROTOCOL_VERSION,
   RoomConfigSchema,
 } from "./index.js";
 
@@ -39,53 +42,147 @@ describe("Escape card intents", () => {
   });
 });
 
-describe("JoinRoomSchema", () => {
-  it("accepts default join and optional spectate flag, rejecting wrong types or extra fields", () => {
-    expect(JoinRoomSchema.parse({ name: "  Lan  " })).toEqual({ name: "Lan" });
-    expect(JoinRoomSchema.parse({ name: "Lan", spectate: true })).toEqual({
-      name: "Lan",
-      spectate: true,
-    });
-    expect(JoinRoomSchema.parse({ name: "Lan", spectate: false })).toEqual({
-      name: "Lan",
-      spectate: false,
-    });
-    expect(
-      JoinRoomSchema.safeParse({ name: "Lan", spectate: "true" }).success,
-    ).toBe(false);
-    expect(
-      JoinRoomSchema.safeParse({ name: "Lan", spectate: true, extra: 1 })
-        .success,
-    ).toBe(false);
+describe("Character looks and skill cards in the lobby", () => {
+  const lobby = (op: Record<string, unknown>) =>
+    ClientMessageSchema.safeParse({ type: "lobby", id: "a1", op }).success;
+  it("accepts every wardrobe look and nothing above it", () => {
+    for (const value of [0, 47, 74843])
+      expect(lobby({ type: "character", seat: 0, value })).toBe(true);
+    expect(lobby({ type: "character", seat: 0, value: 74844 })).toBe(false);
+  });
+  it("accepts skill cards 0 to 11 only", () => {
+    expect(lobby({ type: "character", seat: 0, value: 0, skill: 11 })).toBe(
+      true,
+    );
+    expect(lobby({ type: "character", seat: 0, value: 0, skill: 12 })).toBe(
+      false,
+    );
   });
 });
 
-describe("Lobby kick schema", () => {
-  it("accepts a valid lobby kick operation and rejects invalid seats or extra fields", () => {
-    expect(
-      ClientMessageSchema.parse({
+describe("Protocol v13: lobby kick and GLB character selection", () => {
+  it("bumps PROTOCOL_VERSION to 13", () => {
+    expect(PROTOCOL_VERSION).toBe(13);
+  });
+
+  it("accepts a valid lobby kick operation for seats 0..7 and rejects invalid seats or extra fields", () => {
+    for (const seat of [0, 1, 5, 7]) {
+      expect(
+        ClientMessageSchema.parse({
+          type: "lobby",
+          id: `kick-${seat}`,
+          op: { type: "kick", seat },
+        }),
+      ).toEqual({
         type: "lobby",
-        id: "kick-1",
-        op: { type: "kick", seat: 1 },
-      }),
-    ).toEqual({
-      type: "lobby",
-      id: "kick-1",
-      op: { type: "kick", seat: 1 },
-    });
+        id: `kick-${seat}`,
+        op: { type: "kick", seat },
+      });
+    }
     expect(
       ClientMessageSchema.safeParse({
         type: "lobby",
-        id: "kick-2",
-        op: { type: "kick", seat: 4 },
+        id: "kick-bad-seat",
+        op: { type: "kick", seat: 8 },
       }).success,
     ).toBe(false);
     expect(
       ClientMessageSchema.safeParse({
         type: "lobby",
-        id: "kick-3",
+        id: "kick-extra",
         op: { type: "kick", seat: 1, extra: true },
       }).success,
+    ).toBe(false);
+  });
+
+  it("validates GlbIdSchema and character op glbId values", () => {
+    expect(GlbIdSchema.safeParse("yasuo").success).toBe(true);
+    expect(GlbIdSchema.safeParse("a_b-1").success).toBe(true);
+    expect(GlbIdSchema.safeParse("../evil").success).toBe(false);
+    expect(GlbIdSchema.safeParse("-leading-dash").success).toBe(false);
+    expect(GlbIdSchema.safeParse("").success).toBe(false);
+
+    expect(
+      ClientMessageSchema.parse({
+        type: "lobby",
+        id: "char-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: "yasuo" },
+      }),
+    ).toEqual({
+      type: "lobby",
+      id: "char-glb",
+      op: { type: "character", seat: 0, value: 4, glbId: "yasuo" },
+    });
+
+    expect(
+      ClientMessageSchema.parse({
+        type: "lobby",
+        id: "char-clear-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: null },
+      }),
+    ).toEqual({
+      type: "lobby",
+      id: "char-clear-glb",
+      op: { type: "character", seat: 0, value: 4, glbId: null },
+    });
+
+    expect(
+      ClientMessageSchema.safeParse({
+        type: "lobby",
+        id: "char-bad-glb",
+        op: { type: "character", seat: 0, value: 4, glbId: "../evil" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts optional glbIds array in CreateRoomSchema and rejects invalid entries", () => {
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["yasuo", null, "ahri_01", null],
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["../evil", null, null, null],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateRoomSchema.safeParse({
+        name: "Host",
+        glbIds: ["yasuo"],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts optional look and glbId in JoinRoomSchema and rejects invalid values", () => {
+    expect(JoinRoomSchema.parse({ name: "Guest" })).toEqual({ name: "Guest" });
+    expect(
+      JoinRoomSchema.parse({ name: "Guest", look: 42, glbId: "yasuo" }),
+    ).toEqual({ name: "Guest", look: 42, glbId: "yasuo" });
+    expect(
+      JoinRoomSchema.parse({ name: "Guest", look: 0, glbId: null }),
+    ).toEqual({ name: "Guest", look: 0, glbId: null });
+    expect(JoinRoomSchema.parse({ name: "Guest", look: 74843 })).toEqual({
+      name: "Guest",
+      look: 74843,
+    });
+
+    expect(JoinRoomSchema.safeParse({ name: "Guest", look: -1 }).success).toBe(
+      false,
+    );
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", look: 74844 }).success,
+    ).toBe(false);
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", glbId: "../evil" }).success,
+    ).toBe(false);
+    expect(JoinRoomSchema.safeParse({ name: "Guest", glbId: "" }).success).toBe(
+      false,
+    );
+    expect(
+      JoinRoomSchema.safeParse({ name: "Guest", extra: true }).success,
     ).toBe(false);
   });
 });

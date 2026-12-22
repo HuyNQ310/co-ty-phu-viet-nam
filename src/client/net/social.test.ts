@@ -40,7 +40,7 @@ it("allows the eight targeted reactions without client-selectable senders", () =
     expect(parseServerMessage(JSON.stringify(echo))).toEqual(echo);
     expect(ClientMessageSchema.safeParse(echo).success).toBe(false);
   }
-  for (const target of [4, -1, 2.5, null])
+  for (const target of [8, -1, 2.5, null])
     expect(
       ClientMessageSchema.safeParse({ type: "reaction", target, kind: "egg" })
         .success,
@@ -76,31 +76,4 @@ it("bounds the cosmetic strength separately from the authoritative dice roll", (
     expect(ClientMessageSchema.safeParse({ ...intent, power }).success).toBe(
       false,
     );
-});
-
-it("parses spectator chat lines with seat null and spectator true while keeping seated chat backward-compatible", () => {
-  const spectatorEcho = {
-    type: "chat",
-    id: "spec-1",
-    seat: null,
-    spectator: true,
-    name: "Minh",
-    text: "Co len!",
-    mine: false,
-  };
-  expect(parseServerMessage(JSON.stringify(spectatorEcho))).toEqual(
-    spectatorEcho,
-  );
-  const playerEcho = {
-    type: "chat",
-    id: "seat-1",
-    seat: 0,
-    name: "Lan",
-    text: "Cam on!",
-    mine: true,
-  };
-  const parsedPlayer = parseServerMessage(JSON.stringify(playerEcho));
-  expect(parsedPlayer).toEqual(playerEcho);
-  if (parsedPlayer.type !== "chat") throw new Error("Expected chat");
-  expect("spectator" in parsedPlayer).toBe(false);
 });

@@ -12,7 +12,12 @@ test.describe("production app shell", () => {
     expect(response.headers()["cache-control"]).toBe("no-store");
     expect(await response.json()).toEqual({ version: packageMetadata.version });
     await page.goto("/");
-    const playButton = page.getByRole("button", { name: "Jouer", exact: true });
+    const initialLang = await page.locator("html").getAttribute("lang");
+    expect(["vi", "fr"]).toContain(initialLang);
+    const playButton = page.getByRole("button", {
+      name: initialLang === "vi" ? "Chơi" : "Jouer",
+      exact: true,
+    });
     for (const viewport of [
       { width: 1280, height: 720 },
       { width: 1440, height: 900 },
@@ -38,16 +43,21 @@ test.describe("production app shell", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
-    await expect(page).toHaveTitle(
-      "Polytour - Jeu de plateau multijoueur en ligne",
-    );
+    const initialLang = await page.locator("html").getAttribute("lang");
+    expect(["vi", "fr"]).toContain(initialLang);
+    const expectedTitle =
+      initialLang === "vi"
+        ? "Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến"
+        : "Cờ Tỷ Phú - Jeu de plateau 3D en ligne";
+    const playLabel = initialLang === "vi" ? "Chơi" : "Jouer";
+    await expect(page).toHaveTitle(expectedTitle);
     await expect(
-      page.getByRole("button", { name: "Jouer", exact: true }),
+      page.getByRole("button", { name: playLabel, exact: true }),
     ).toBeVisible();
     const response = await page.goto("/rooms/ABC123");
     expect(response?.status()).toBe(200);
     await expect(
-      page.getByRole("button", { name: "Jouer", exact: true }),
+      page.getByRole("button", { name: playLabel, exact: true }),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });

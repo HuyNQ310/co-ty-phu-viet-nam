@@ -62,6 +62,16 @@ export function Transit({
 }) {
   const jet = useMemo(planeGeometry, []),
     car = useMemo(patrolGeometry, []);
+  const redBeacon = useRef<THREE.MeshBasicMaterial>(null);
+  const blueBeacon = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => {
+    if (!patrol.current?.visible) return;
+    const flash = Math.sin(clock.elapsedTime * 18) >= 0;
+    if (redBeacon.current)
+      redBeacon.current.color.set(flash ? "#ff2a2a" : "#4a1111");
+    if (blueBeacon.current)
+      blueBeacon.current.color.set(flash ? "#11224a" : "#2a8cff");
+  });
   useEffect(
     () => () => {
       jet.dispose();
@@ -79,6 +89,23 @@ export function Transit({
       <group ref={patrol} visible={false}>
         <mesh geometry={car} scale={1.22} castShadow>
           <meshStandardMaterial vertexColors />
+        </mesh>
+        {/* Flashing red and blue police siren lights on the roof */}
+        <mesh position={[-0.03, 0.25, -0.055]}>
+          <sphereGeometry args={[0.045, 8, 6]} />
+          <meshBasicMaterial
+            ref={redBeacon}
+            color="#ff2a2a"
+            toneMapped={false}
+          />
+        </mesh>
+        <mesh position={[-0.03, 0.25, 0.055]}>
+          <sphereGeometry args={[0.045, 8, 6]} />
+          <meshBasicMaterial
+            ref={blueBeacon}
+            color="#2a8cff"
+            toneMapped={false}
+          />
         </mesh>
       </group>
     </>

@@ -56,6 +56,26 @@ export const CARD_NAMES: Record<ChanceCard, string> = {
   "Fan Trip": "Supporters",
   Gift: "Cadeau",
   "Roll Again": "Rejouez",
+  "Milk Tea Mistake": "100 thés au lait par erreur",
+  "Unread Terms": "CGU non lues",
+  "Wrong Restroom": "Mauvaises toilettes",
+  "Drunk Home": "Rentré ivre",
+  "Wrong Boss Text": "Message au patron",
+  "Dawn Karaoke": "Karaoké à 5h",
+  "Neighbor's Kid": "L'enfant du voisin",
+  "Water Balloon": "Bombe à eau",
+  "Cursed Photo": "Photo compromettante",
+  "Market Debt Call": "Dette au marché",
+  "Hood Lottery": "Loterie du quartier",
+  "Blackout Hood": "Panne de secteur",
+  "Mass Move": "Déménagement général",
+  "Village Wedding": "Mariage au village",
+  "Fake Robin Hood": "Faux Robin des Bois",
+  "Found Wallet": "Portefeuille trouvé",
+  "Crush Replied": "Votre crush répond",
+  "Wedding Crasher": "Incognito au mariage",
+  "Scrap Sale": "Vente de ferraille",
+  "Fortune Teller": "Bonne voyante",
 };
 const ENGLISH_CARD_NAMES: Record<ChanceCard, string> = {
   "City Auction": "City Auction",
@@ -95,6 +115,26 @@ const ENGLISH_CARD_NAMES: Record<ChanceCard, string> = {
   "Fan Trip": "Fan trip",
   Gift: "Gift",
   "Roll Again": "Roll again",
+  "Milk Tea Mistake": "100 Milk Teas by Mistake",
+  "Unread Terms": "Unread Terms",
+  "Wrong Restroom": "Wrong Restroom",
+  "Drunk Home": "Drunk Walk Home",
+  "Wrong Boss Text": "Wrong Text to Boss",
+  "Dawn Karaoke": "5 AM Karaoke",
+  "Neighbor's Kid": "Neighbor's Kid",
+  "Water Balloon": "Water Balloon",
+  "Cursed Photo": "Cursed Photo",
+  "Market Debt Call": "Market Debt Call",
+  "Hood Lottery": "Hood Lottery",
+  "Blackout Hood": "Neighborhood Blackout",
+  "Mass Move": "Mass Move",
+  "Village Wedding": "Village Wedding",
+  "Fake Robin Hood": "Fake Robin Hood",
+  "Found Wallet": "Found a Wallet",
+  "Crush Replied": "Crush Replied",
+  "Wedding Crasher": "Wedding Crasher",
+  "Scrap Sale": "Scrap Sale",
+  "Fortune Teller": "Accurate Fortune Teller",
 };
 const VI_CARD_NAMES: Record<ChanceCard, string> = {
   "City Auction": "Đấu giá đất phố",
@@ -134,6 +174,26 @@ const VI_CARD_NAMES: Record<ChanceCard, string> = {
   "Fan Trip": "Cổ động viên",
   Gift: "Quà tặng",
   "Roll Again": "Gieo lần nữa",
+  "Milk Tea Mistake": "Đặt nhầm 100 ly trà sữa",
+  "Unread Terms": "Bấm đồng ý không đọc điều khoản",
+  "Wrong Restroom": "Đi lộn nhà vệ sinh",
+  "Drunk Home": "Nhậu say về nhầm nhà",
+  "Wrong Boss Text": "Gửi tin nhắn nhầm cho sếp",
+  "Dawn Karaoke": "Mở loa kéo lúc 5 giờ sáng",
+  "Neighbor's Kid": "Mẹ so sánh con nhà người ta",
+  "Water Balloon": "Bom nước",
+  "Cursed Photo": "Đăng ảnh dìm bạn bè",
+  "Market Debt Call": "Réo nợ giữa chợ",
+  "Hood Lottery": "Xổ số xóm",
+  "Blackout Hood": "Cúp điện cả xóm",
+  "Mass Move": "Chuyển nhà tập thể",
+  "Village Wedding": "Đám cưới đầu làng",
+  "Fake Robin Hood": "Robin Hood rởm",
+  "Found Wallet": "Lượm được ví",
+  "Crush Replied": "Crush rep tin nhắn",
+  "Wedding Crasher": "Ăn ké tiệc cưới",
+  "Scrap Sale": "Bán ve chai",
+  "Fortune Teller": "Thầy bói phán đúng",
 };
 export function cardName(card: ChanceCard): string {
   if (isVietnamBoard()) {
@@ -437,6 +497,16 @@ export function describeChanceCardDetails(
         ),
       ];
     case "Power Cut":
+      if (config.roundPowerCut)
+        return [
+          t(
+            "Coupure de 3 manches au maximum. La vente rétablit le courant.",
+            "No rent for up to 3 rounds. Changing owners restores power.",
+            "Cúp điện một thành phố đối thủ tối đa 3 vòng bàn. Đổi chủ có điện lại ngay.",
+          ),
+          shielded,
+          noTarget,
+        ];
       return [
         t(
           `Choisissez une ville adverse, hôtels compris. Elle ne rapporte aucun loyer tant que son propriétaire n’a pas franchi le départ ${CHANCE_AMOUNTS.powerCutLaps} fois. Un nouveau propriétaire rétablit le courant ; les plages sont exclues.`,
@@ -495,6 +565,8 @@ export function describeChanceCardDetails(
         ),
         gifts,
       ];
+    default:
+      return [];
   }
 }
 export type CardDraw = Extract<GameEvent, { type: "CardDrawn" }>;
@@ -1115,6 +1187,14 @@ export function describeChanceCard(
         ),
       };
     case "Power Cut":
+      if (config.roundPowerCut)
+        return {
+          ...base,
+          tone: "cost",
+          badge: t("3 manches", "3 rounds", "3 vòng bàn"),
+          short: t("Coupure", "Power cut", "Cúp điện"),
+          text: describeChanceCardDetails(card, config)[0],
+        };
       return {
         ...base,
         tone: "cost",
@@ -1207,36 +1287,378 @@ export function describeChanceCard(
           "Tặng khoản này cho đối thủ còn chơi có ít tiền mặt nhất.",
         ),
       };
+    case "Milk Tea Mistake":
+      return {
+        ...base,
+        tone: "cost",
+        badge: `- ${money(60_000)}`,
+        short: t("Vous payez 60k.", "You pay 60k.", "Bạn trả 60k."),
+        text: t(
+          "Vous avez commandé 100 thés au lait par erreur et payez 60k à la banque.",
+          "You ordered 100 milk teas by mistake and pay 60k to the bank.",
+          "Đặt nhầm 100 ly trà sữa: bạn trả 60k cho ngân hàng.",
+        ),
+      };
+    case "Unread Terms":
+      return {
+        ...base,
+        tone: "cost",
+        badge: "- 5%",
+        short: t(
+          "Vous perdez 5% de cash.",
+          "Lose 5% cash.",
+          "Mất 5% tiền mặt.",
+        ),
+        text: t(
+          "Vous avez accepté sans lire : vous perdez 5% de votre cash.",
+          "You tapped agree without reading: lose 5% of your cash.",
+          "Bấm đồng ý không đọc điều khoản: bạn mất 5% tiền mặt.",
+        ),
+      };
+    case "Wrong Restroom":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("- 5 cases", "- 5 spaces", "Lùi 5 ô"),
+        short: t(
+          "Reculez de 5 cases.",
+          "Move back 5 spaces.",
+          "Lùi 5 ô, mọi người cười.",
+        ),
+        text: t(
+          "Vous reculez de 5 cases puis appliquez la case d’arrivée.",
+          "Move back 5 spaces and resolve the space you land on.",
+          "Đi lộn nhà vệ sinh: lùi 5 ô rồi xử lý ô đến.",
+        ),
+      };
+    case "Drunk Home":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("Ville adverse", "Opponent city", "Nhà đối thủ"),
+        short: t(
+          "Allez sur une ville adverse au hasard.",
+          "Fly to a random opponent city.",
+          "Bay đến thành phố ngẫu nhiên của đối thủ.",
+        ),
+        text: t(
+          "Vous atterrissez dans une ville adverse aléatoire et payez son loyer.",
+          "Fly to a random opponent's city and pay its rent.",
+          "Nhậu say về nhầm nhà: bay đến một thành phố ngẫu nhiên của đối thủ và trả thuê.",
+        ),
+      };
+    case "Wrong Boss Text":
+      return {
+        ...base,
+        tone: "cost",
+        badge: t("Tour sauté", "Skip turn", "Mất 1 lượt"),
+        short: t(
+          "Vous passez votre prochain tour.",
+          "You lose your next turn.",
+          "Mất lượt kế tiếp.",
+        ),
+        text: t(
+          "Message envoyé au patron par erreur : vous sautez votre prochain tour.",
+          "Texted the boss by mistake: skip your next turn.",
+          "Gửi tin nhắn nhầm cho sếp: bạn mất lượt kế tiếp.",
+        ),
+      };
+    case "Dawn Karaoke":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("Autres - 2 cases", "Others - 2 spaces", "Người khác lùi 2 ô"),
+        short: t(
+          "Chaque autre joueur recule de 2 cases.",
+          "Every other player moves back 2 spaces.",
+          "Mỗi người khác lùi 2 ô.",
+        ),
+        text: t(
+          "Karaoké à 5h du matin : tous les autres joueurs reculent de 2 cases.",
+          "5 AM karaoke: every other player moves back 2 spaces.",
+          "Mở loa kéo lúc 5 giờ sáng: mỗi người khác lùi 2 ô.",
+        ),
+      };
+    case "Neighbor's Kid":
+      return {
+        ...base,
+        tone: "cost",
+        badge: money(80_000),
+        short: t(
+          "Le plus riche donne 80k au plus pauvre.",
+          "Richest gives poorest 80k.",
+          "Người giàu nhất đưa người nghèo nhất 80k.",
+        ),
+        text: t(
+          "Le joueur avec le plus de cash verse 80k à celui qui en a le moins.",
+          "The player with the most cash gives 80k to the player with the least.",
+          "Mẹ so sánh con nhà người ta: người giàu nhất đưa người nghèo nhất 80k.",
+        ),
+      };
+    case "Water Balloon":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("Adversaire - 4", "Opponent - 4", "Đối thủ lùi 4 ô"),
+        short: t(
+          "Un adversaire aléatoire recule de 4 cases.",
+          "A random opponent moves back 4 spaces.",
+          "Một đối thủ ngẫu nhiên lùi 4 ô.",
+        ),
+        text: t(
+          "Bombe à eau sur un adversaire tiré au sort : il recule de 4 cases.",
+          "Hit a random opponent with a water balloon: they move back 4 spaces.",
+          "Bom nước: một đối thủ ngẫu nhiên bị lùi 4 ô.",
+        ),
+      };
+    case "Cursed Photo":
+      return {
+        ...base,
+        tone: "gain",
+        badge: `+ ${money(50_000)}`,
+        short: t(
+          "Un adversaire vous paie 50k.",
+          "An opponent pays you 50k.",
+          "Một đối thủ trả bạn 50k.",
+        ),
+        text: t(
+          "Un adversaire aléatoire vous paie 50k pour retirer la photo.",
+          "A random opponent pays you 50k to take down the photo.",
+          "Đăng ảnh dìm bạn bè: một đối thủ trả bạn 50k để gỡ ảnh.",
+        ),
+      };
+    case "Market Debt Call":
+      return {
+        ...base,
+        tone: "gain",
+        badge: `+ ${money(30_000)}`,
+        short: t(
+          "Le moins riche vous paie 30k.",
+          "Poorest opponent pays you 30k.",
+          "Người ít tiền nhất trả bạn 30k.",
+        ),
+        text: t(
+          "L'adversaire avec le moins de cash vous verse 30k.",
+          "The opponent with the least cash pays you 30k.",
+          "Réo nợ giữa chợ: người ít tiền nhất trả bạn 30k.",
+        ),
+      };
+    case "Hood Lottery":
+      return {
+        ...base,
+        tone: "gain",
+        badge: money(40_000),
+        short: t(
+          "Chacun mise 40k, un gagnant prend tout.",
+          "Each puts in 40k, one winner takes all.",
+          "Mỗi người góp 40k, một người hốt hết.",
+        ),
+        text: t(
+          "Chaque joueur verse jusqu'à 40k et un gagnant tiré au sort remporte la cagnotte.",
+          "Every player contributes up to 40k and one random player wins the pot.",
+          "Xổ số xóm: mỗi người góp tối đa 40k, một người ngẫu nhiên hốt hết.",
+        ),
+      };
+    case "Blackout Hood":
+      return {
+        ...base,
+        tone: "cost",
+        badge: t("1 tour sans loyer", "1 round no rent", "1 vòng miễn thuê"),
+        short: t(
+          "Aucun loyer pendant 1 manche.",
+          "No rent for 1 round.",
+          "Một vòng không ai phải trả thuê.",
+        ),
+        text: t(
+          "Panne de secteur : toutes les propriétés sont coupées pendant 1 manche.",
+          "Neighborhood blackout: all properties pay no rent for 1 round.",
+          "Cúp điện cả xóm: toàn bộ nhà đất không thu tiền thuê trong 1 vòng.",
+        ),
+      };
+    case "Mass Move":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("Échange de places", "Shuffle positions", "Đổi chỗ cả bàn"),
+        short: t(
+          "Tout le monde échange sa place.",
+          "Everyone swaps positions randomly.",
+          "Tất cả đổi vị trí cho nhau ngẫu nhiên.",
+        ),
+        text: t(
+          "Les joueurs encore en jeu échangent leurs positions aléatoirement.",
+          "All active players randomly swap positions on the board.",
+          "Chuyển nhà tập thể: tất cả đổi vị trí cho nhau ngẫu nhiên.",
+        ),
+      };
+    case "Village Wedding":
+      return {
+        ...base,
+        tone: "travel",
+        badge: t("Tous au Départ", "All to Start", "Tất cả về Xuất phát"),
+        short: t(
+          "Tout le monde va au Départ sans salaire.",
+          "Everyone moves to Start without salary.",
+          "Mọi người về Xuất phát, không nhận lương.",
+        ),
+        text: t(
+          "Tous les joueurs sont ramenés sur la case Départ sans toucher de salaire.",
+          "Every player moves to Start and nobody collects salary.",
+          "Đám cưới đầu làng: mọi người phải đến ô Xuất phát, không ai nhận lương.",
+        ),
+      };
+    case "Fake Robin Hood":
+      return {
+        ...base,
+        tone: "cost",
+        badge: money(30_000),
+        short: t(
+          "3 plus riches donnent 30k au plus pauvre.",
+          "Top 3 richer give 30k to poorest.",
+          "3 người giàu hơn chia 30k cho người nghèo nhất.",
+        ),
+        text: t(
+          "Les trois joueurs les plus riches versent chacun jusqu'à 30k au plus pauvre.",
+          "The three richest players each give up to 30k to the poorest player.",
+          "Robin Hood rởm: ba người giàu hơn mỗi người chia 30k cho người nghèo nhất.",
+        ),
+      };
+    case "Found Wallet":
+      return {
+        ...base,
+        tone: "gain",
+        badge: `+ ${money(100_000)}`,
+        short: t("Recevez 100k.", "Receive 100k.", "Nhận 100k."),
+        text: t(
+          "Vous trouvez un portefeuille et recevez 100k.",
+          "You found a wallet and receive 100k.",
+          "Lượm được ví: bạn nhận 100k.",
+        ),
+      };
+    case "Crush Replied":
+      return {
+        ...base,
+        tone: "gain",
+        badge: t("+ 1 lancer", "+ 1 roll", "Gieo thêm 1 lần"),
+        short: t(
+          "Vous relancez les dés.",
+          "You get an extra roll.",
+          "Được gieo thêm một lần.",
+        ),
+        text: t(
+          "Votre crush a répondu : vous gagnez un lancer supplémentaire.",
+          "Your crush replied: you get an extra dice roll.",
+          "Crush rep tin nhắn: bạn được gieo thêm một lần.",
+        ),
+      };
+    case "Wedding Crasher":
+      return {
+        ...base,
+        tone: "gain",
+        badge: t("Loyer gratuit", "Free next rent", "Miễn thuê kế tiếp"),
+        short: t(
+          "Votre prochain loyer est gratuit.",
+          "Your next rent is free.",
+          "Lần trả thuê kế tiếp được miễn.",
+        ),
+        text: t(
+          "Vous êtes invité surprise : votre prochain loyer est entièrement gratuit.",
+          "Wedding crasher: your next rent payment is completely free.",
+          "Ăn ké tiệc cưới: lần trả thuê kế tiếp của bạn được miễn phí.",
+        ),
+      };
+    case "Scrap Sale":
+      return {
+        ...base,
+        tone: "gain",
+        badge: `+ ${money(20_000)} / niv.`,
+        short: t(
+          "20k par niveau de maison possédé.",
+          "20k per building level you own.",
+          "Nhận 20k cho mỗi nhà bạn đang có.",
+        ),
+        text: t(
+          "Vous recevez 20k pour chaque niveau de bâtiment que vous possédez.",
+          "Receive 20k for every building level you currently own.",
+          "Bán ve chai: nhận 20k cho mỗi nhà bạn đang có.",
+        ),
+      };
+    case "Fortune Teller":
+      return {
+        ...base,
+        tone: "gain",
+        badge: t("Total 2-12", "Pick 2-12", "Chọn tổng 2-12"),
+        short: t(
+          "Choisissez votre prochain total (2-12).",
+          "Choose your next roll total (2-12).",
+          "Lần gieo tới tự chọn tổng từ 2 đến 12.",
+        ),
+        text: t(
+          "Au prochain lancer, choisissez librement le total des dés de 2 à 12.",
+          "On your next roll, pick any dice total from 2 to 12.",
+          "Thầy bói phán đúng: lần gieo tới bạn tự chọn tổng từ 2 đến 12.",
+        ),
+      };
   }
 }
+
+const ADVERSE_TROLL_CARDS: readonly ChanceCard[] = [
+  "Milk Tea Mistake",
+  "Unread Terms",
+  "Wrong Restroom",
+  "Drunk Home",
+  "Wrong Boss Text",
+  "Dawn Karaoke",
+  "Neighbor's Kid",
+  "Blackout Hood",
+  "Fake Robin Hood",
+];
+const CHAOTIC_TROLL_CARDS: readonly ChanceCard[] = [
+  "Mass Move",
+  "Village Wedding",
+  "Hood Lottery",
+];
 
 export type ChanceDeckSummary = {
   readonly unique: number;
   readonly total: number;
   readonly beneficial: number;
+  readonly chaotic: number;
   readonly adverse: number;
-  readonly beneficialPercent: number;
-  readonly adversePercent: number;
+  readonly beneficialPct: number;
+  readonly chaoticPct: number;
+  readonly adversePct: number;
 };
 
 export function chanceDeckSummary(
-  config: Pick<GameConfig, "chanceRule" | "escapeCard" | "marketEvents">,
+  config: Pick<
+    GameConfig,
+    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance"
+  >,
 ): ChanceDeckSummary {
   const deck = chanceDeck(config);
   const total = deck.length;
   const unique = new Set(deck).size;
-  const adverse = deck.filter((card) => BAD_CHANCE_CARDS.includes(card)).length;
-  const beneficial = total - adverse;
-  const beneficialPercent =
-    total > 0 ? Math.round((beneficial / total) * 1000) / 10 : 0;
-  const adversePercent =
-    total > 0 ? Math.round((adverse / total) * 1000) / 10 : 0;
+  let adverse = 0;
+  let chaotic = 0;
+  for (const card of deck) {
+    if (BAD_CHANCE_CARDS.includes(card) || ADVERSE_TROLL_CARDS.includes(card)) {
+      adverse += 1;
+    } else if (CHAOTIC_TROLL_CARDS.includes(card)) {
+      chaotic += 1;
+    }
+  }
+  const beneficial = total - adverse - chaotic;
+  const pct = (count: number) =>
+    total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
   return {
     unique,
     total,
     beneficial,
+    chaotic,
     adverse,
-    beneficialPercent,
-    adversePercent,
+    beneficialPct: pct(beneficial),
+    chaoticPct: pct(chaotic),
+    adversePct: pct(adverse),
   };
 }

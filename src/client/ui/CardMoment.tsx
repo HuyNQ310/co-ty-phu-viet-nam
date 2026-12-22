@@ -170,10 +170,12 @@ export default function CardMoment({
         }
         style={{ "--chance-player": PLAYER_COLORS[seat] } as CSSProperties}
         initial={
-          reducedMotion ? false : { opacity: 0, scale: 0.9, rotate: -3, y: 24 }
+          reducedMotion
+            ? false
+            : { opacity: 0, scale: 0.86, rotateY: 82, y: 18 }
         }
-        animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
-        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        animate={{ opacity: 1, scale: 1, rotateY: 0, y: 0 }}
+        transition={{ type: "spring", stiffness: 340, damping: 24 }}
       >
         <header>
           <span className="chance-seal" aria-hidden="true">

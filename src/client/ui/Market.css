@@ -29,29 +29,30 @@
 .market-dialog {
   margin: auto;
   padding: 0;
-  width: min(390px, 93vw);
+  width: min(410px, 93vw);
   max-height: 92dvh;
   overflow: auto;
-  border: 4px solid #fff;
-  background: #fffdf8;
-  color: #173856;
-  border-radius: 24px;
-  box-shadow: 0 14px 52px #041f406b;
+  border: 0;
+  background: #fffaf0;
+  color: #173b45;
+  border-radius: 16px;
+  box-shadow:
+    0 8px 0 #526f5f,
+    0 23px 70px #173b454d;
   font-size: 16px;
   line-height: 1.4;
   text-align: left;
 }
 .market-dialog::backdrop {
-  background: #10294770;
-  backdrop-filter: blur(3px);
+  background: #173b4561;
 }
 .market-dialog header {
   display: flex;
   gap: 15px;
   align-items: center;
   padding: 18px;
-  color: white;
-  background: linear-gradient(120deg, #105366, #138578);
+  color: #fffaf0;
+  background: #173b45;
 }
 .market-dialog header > div {
   flex: 1;
@@ -159,14 +160,19 @@
 .world-notice {
   display: flex;
   align-items: center;
-  border-radius: 17px;
+  border-radius: 14px;
   padding: 10px 15px;
   gap: 11px;
-  color: white;
-  background: #103651f5;
-  border: 2px solid #ffffffbe;
-  box-shadow: 0 4px 20px #10365133;
+  color: #173b45;
+  background: linear-gradient(#fffaf0, #f5ecd9);
+  border: 2px solid #526f5f;
+  box-shadow:
+    0 4px 0 #526f5f,
+    0 12px 24px rgba(23, 59, 69, 0.22);
+  font-family: var(--font-ui);
   font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: left;
   pointer-events: none;
@@ -187,7 +193,7 @@
 }
 .world-notice strong,
 .auction-watch strong {
-  color: #ffde79;
+  color: #c74024;
 }
 .world-notice > span {
   font-size: 28px;
@@ -198,7 +204,7 @@
 .world-notice-meta {
   font-size: 12px;
   font-weight: 750;
-  color: #cfe8f6;
+  color: #3c646d;
 }
 @media (prefers-reduced-motion: no-preference) {
   .world-notice,
@@ -215,6 +221,22 @@
     opacity: 1;
     translate: 0 0;
   }
+}
+.world-notice > span:first-child {
+  display: inline-block;
+  animation: event-bob 2.4s ease-in-out infinite;
+}
+@keyframes event-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+:root[data-reduced-motion="true"] .world-notice > span:first-child {
+  animation: none;
 }
 @media (max-width: 850px) {
   .world-notice {
@@ -245,51 +267,5 @@
   .world-notice {
     top: calc(164px * var(--ui-zoom, 1));
     max-width: min(88vw, 340px);
-  }
-}
-
-@media (max-width: 520px) and (orientation: portrait) {
-  .world-notice {
-    top: calc(max(8px, var(--safe-top)) + 150px);
-    max-width: min(90vw, 340px);
-    padding: 5px 10px;
-    font-size: 11px;
-  }
-  .game-shell .bank-trigger {
-    top: calc(100% + 42px);
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .world-notice {
-    top: calc(max(4px, var(--safe-top)) + 58px);
-    max-width: min(52vw, 330px);
-    padding: 4px 8px;
-    gap: 6px;
-    border-radius: 12px;
-    font-size: 11px;
-  }
-  .market-dialog {
-    max-height: calc(100svh - 24px);
-  }
-  .market-dialog header {
-    padding: 12px 14px;
-  }
-  .market-dialog header svg {
-    width: 46px;
-  }
-  .market-dialog header h2 {
-    font-size: 19px;
-  }
-  .market-body {
-    padding: 12px 14px;
-    gap: 8px;
-  }
-  .game-shell .bank-trigger {
-    top: calc(100% + 10px);
-    padding: 5px 10px;
-    font-size: 12px;
   }
 }

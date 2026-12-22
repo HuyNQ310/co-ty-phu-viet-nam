@@ -1,4 +1,10 @@
 import { BOT_POLICY } from "../board/bot-policy.js";
+import {
+  CARD_BONUS,
+  SKILL_BONUS,
+  SKILL_CARDS,
+  TROLL_CARDS,
+} from "../board/economy.js";
 import type {
   BoardRule,
   BuildLevel,
@@ -9,7 +15,6 @@ import type {
   WorldTourRule,
 } from "../board/index.js";
 import {
-  BOARD_SIZE,
   BOT_TIMING,
   CHANCE_AMOUNTS,
   CHANCE_DECK_COPIES,
@@ -60,6 +65,7 @@ import {
   LEGACY_CHANCE_CARDS,
   MARKET_CARDS,
   SHIELDED_CARDS,
+  TROLL_CHANCE_CARDS,
   WORLD_EVENTS,
   type WorldEvent,
 } from "./types.js";
@@ -130,13 +136,17 @@ export function arrivalSalary(
  * copies (version 10), or the original sixteen plus Escape from version 9.
  */
 export function chanceDeck(
-  config: Pick<GameConfig, "chanceRule" | "escapeCard" | "marketEvents">,
+  config: Pick<
+    GameConfig,
+    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance"
+  >,
 ): ChanceCard[] {
   const copies: Partial<Record<ChanceCard, number>> = CHANCE_DECK_COPIES;
   if (chanceRule(config) === "reworked")
     return [
       ...CHANCE_CARDS,
       ...(config.marketEvents ? MARKET_CARDS : []),
+      ...(config.trollChance ? TROLL_CHANCE_CARDS : []),
     ].flatMap((card) => Array<ChanceCard>(copies[card] ?? 1).fill(card));
   return config.escapeCard === true
     ? [...LEGACY_CHANCE_CARDS, "Escape"]
@@ -165,45 +175,312 @@ export function getProperty(
 ): PropertyState | undefined {
   return state.properties.find((property) => property.tile === tile);
 }
-/** A Power Cut lasts until the owner has passed Start enough times. */
+
+/**
+ * Rent actually paid once the payer's and the owner's skill cards apply.
+ * Charges round up, discounts round down, and every extra is computed on the
+ * base rent so the effects stack without compounding.
+ */
+export function skillRent(
+  state: PublicState,
+  from: Seat,
+  to: Seat,
+  amount: number,
+): number {
+  if (state.config.skillCards !== true || amount <= 0) return amount;
+  const percent = (value: number) => Math.ceil((amount * value) / 100);
+  const payer = getPlayer(state, from).skill;
+  const owner = getPlayer(state, to).skill;
+  let total = amount;
+  if (payer === 5) total += percent(SKILL_CARDS.creditorPercent);
+  if (payer === 6) total += percent(SKILL_CARDS.spenderPercent);
+  if (payer === 7)
+    total -= Math.min(
+      SKILL_CARDS.wardenCap,
+      Math.floor((amount * SKILL_CARDS.wardenPercent) / 100),
+    );
+  if (owner === 5) total += percent(SKILL_CARDS.creditorPercent);
+  return total;
+}
+
+/** Integer percentage multiplier from average table net worth / 2M. */
+export function trollScalePercent(state: PublicState): number {
+  const active = state.players.filter((p) => !p.bankrupt);
+  if (!active.length) return 100;
+  let total = 0;
+  for (const player of active) total += netWorth(state, player);
+  const avg = Math.floor(total / active.length);
+  const raw = Math.floor((avg * 100) / TROLL_CARDS.scaleBase);
+  if (state.config.trollScaleRule === "50-400")
+    return Math.min(
+      TROLL_CARDS.scaleMaxPercent,
+      Math.max(TROLL_CARDS.scaleMinPercent, raw),
+    );
+  return Math.max(100, raw);
+}
+function scaleTroll(state: PublicState, base: number): number {
+  const scaled = Math.floor((base * trollScalePercent(state)) / 100);
+  return state.config.trollScaleRule === "50-400"
+    ? Math.floor(scaled / TROLL_CARDS.scaleStep) * TROLL_CARDS.scaleStep
+    : scaled;
+}
+
+/** Rent after a gossip shield, which halves it up to a cap. */
+export function skillRentRelief(
+  state: PublicState,
+  from: Seat,
+  amount: number,
+): number {
+  const player = getPlayer(state, from);
+  if (amount <= 0) return amount;
+  if (player.freeNextRent === true) return 0;
+  if (player.skillArmed !== true) return amount;
+  if (state.config.trollSkills === true) {
+    if (player.skill === 4)
+      return (
+        amount -
+        Math.min(
+          scaleTroll(state, TROLL_CARDS.ghostShieldCap),
+          Math.floor((amount * TROLL_CARDS.ghostShieldPercent) / 100),
+        )
+      );
+    if (player.skill === 11)
+      return Math.ceil((amount * TROLL_CARDS.poorRentPercent) / 100);
+    return amount;
+  }
+  if (state.config.activeSkills !== true || player.skill !== 10) return amount;
+  return (
+    amount -
+    Math.min(
+      SKILL_CARDS.gossipCap,
+      Math.floor((amount * SKILL_CARDS.gossipPercent) / 100),
+    )
+  );
+}
+/** The richest other player, whom the drinker may tap. */
+function drinkTarget(state: PublicState, seat: Seat): Seat | null {
+  const me = getPlayer(state, seat);
+  let best: PlayerState | null = null;
+  for (const p of state.players)
+    if (p.seat !== seat && !p.bankrupt && (!best || p.cash > best.cash))
+      best = p;
+  return best && best.cash > me.cash && best.cash >= SKILL_CARDS.drinkSteal
+    ? best.seat
+    : null;
+}
+function nextPlayer(state: PublicState, seat: Seat): Seat | null {
+  const order = state.turnOrder;
+  const start = order.indexOf(seat);
+  for (let i = 1; i < order.length; i++) {
+    const candidate = order[(start + i) % order.length];
+    if (!getPlayer(state, candidate).bankrupt) return candidate;
+  }
+  return null;
+}
+/** Whether a hand-used skill card may be played now, before a roll. */
+export function skillUsable(state: PublicState, seat: Seat): boolean {
+  const player = getPlayer(state, seat);
+  if (
+    player.bankrupt ||
+    player.skill === undefined ||
+    player.skillArmed === true ||
+    state.round < (player.skillReadyRound ?? 0)
+  )
+    return false;
+  if (state.config.trollSkills === true) {
+    if (player.skill < 0 || player.skill > 11) return false;
+    const opponents = state.players.filter(
+      (p) => p.seat !== seat && !p.bankrupt,
+    );
+    if (player.skill === 2) return true;
+    if (player.skill === 3)
+      return cashRankedOpponent(state, seat, true) !== undefined;
+    if (player.skill === 7)
+      return state.properties.some(
+        (p) =>
+          p.owner !== null &&
+          p.owner !== seat &&
+          getTile(p.tile, state.config)?.kind === "city" &&
+          !powerCutActive(state, p),
+      );
+    return opponents.length > 0;
+  }
+  if (
+    state.config.activeSkills !== true ||
+    player.skill < 8 ||
+    player.skill > 11
+  )
+    return false;
+  switch (player.skill) {
+    case 8:
+      return !player.onIsland && player.cash >= SKILL_CARDS.motoFee;
+    case 9:
+      return drinkTarget(state, seat) !== null;
+    case 11:
+      return nextPlayer(state, seat) !== null;
+    default:
+      return true;
+  }
+}
+
+export function skillBonus(state: PublicState, player: PlayerState) {
+  if (!state.config.startSalary || state.config.trollSkills === true) return 0;
+  if (player.skill !== undefined) {
+    const b = CARD_BONUS;
+    switch (player.skill) {
+      case 0:
+        return b.fixed;
+      case 1:
+        return Math.min(b.cap, b.landBase + b.land * player.properties.length);
+      case 2:
+        return Math.min(b.cap, b.lapBase + b.lap * (player.laps + 1));
+      case 3:
+        return Math.min(
+          b.cap,
+          b.cityBase +
+            b.city *
+              player.properties.filter(
+                (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
+              ).length,
+        );
+      case 8:
+      case 9:
+      case 10:
+      case 11:
+        return state.config.activeSkills === true ? SKILL_CARDS.activeStart : 0;
+      case 4:
+      case 5:
+      case 6:
+      case 7:
+        if (state.config.skillCards !== true) return 0;
+        if (player.skill === 4)
+          return Math.min(
+            SKILL_CARDS.soupCap,
+            Math.floor((player.cash * SKILL_CARDS.soupPercent) / 100),
+          );
+        if (player.skill === 6) return SKILL_CARDS.spenderStart;
+        if (player.skill === 7) return SKILL_CARDS.wardenStart;
+        return b.fixed;
+      default:
+        return 0;
+    }
+  }
+  // Preserve the original payout for games saved before skill cards.
+  if (player.character === undefined) return 0;
+  const { traveller, cat, rabbit, bear, cap } = SKILL_BONUS;
+  switch (player.character % 4) {
+    case 0:
+      return traveller;
+    case 1:
+      return Math.min(cap, cat * player.properties.length);
+    case 2:
+      return Math.min(cap, rabbit * (player.laps + 1));
+    default:
+      return Math.min(
+        cap,
+        bear *
+          player.properties.filter(
+            (tile) => (getProperty(state, tile)?.level ?? 0) > 0,
+          ).length,
+      );
+  }
+}
+
 export function powerCutActive(
   state: PublicState,
   property: PropertyState,
 ): boolean {
+  if (
+    property.silencedUntilRound !== undefined &&
+    state.round < property.silencedUntilRound
+  )
+    return true;
+  if (property.owner === null) return false;
+  const roundOk =
+    property.powerCutUntilRound === undefined ||
+    state.round < property.powerCutUntilRound;
+  if (!roundOk) return false;
+  if (
+    state.config.roundPowerCut &&
+    property.powerCutUntilRound !== undefined &&
+    (property.powerCutUntilLap === undefined ||
+      getPlayer(state, property.owner).laps < property.powerCutUntilLap)
+  ) {
+    return true;
+  }
   return (
     property.powerCutUntilLap !== undefined &&
-    property.owner !== null &&
     getPlayer(state, property.owner).laps < property.powerCutUntilLap
   );
 }
-export function powerCutRemainingLaps(
+
+export function powerCutRemaining(
   state: PublicState,
   property: PropertyState,
-): number {
+): {
+  unit: "round" | "lap";
+  remaining: number;
+  reason: "silenced" | "power-cut";
+} | null {
+  const silencedRemaining =
+    property.silencedUntilRound !== undefined &&
+    state.round < property.silencedUntilRound
+      ? property.silencedUntilRound - state.round
+      : 0;
+  const roundPowerCutRemaining =
+    state.config.roundPowerCut &&
+    property.powerCutUntilRound !== undefined &&
+    state.round < property.powerCutUntilRound &&
+    property.owner !== null &&
+    (property.powerCutUntilLap === undefined ||
+      getPlayer(state, property.owner).laps < property.powerCutUntilLap)
+      ? property.powerCutUntilRound - state.round
+      : 0;
+  if (silencedRemaining > 0 || roundPowerCutRemaining > 0) {
+    return roundPowerCutRemaining > silencedRemaining
+      ? {
+          unit: "round",
+          remaining: roundPowerCutRemaining,
+          reason: "power-cut",
+        }
+      : { unit: "round", remaining: silencedRemaining, reason: "silenced" };
+  }
   if (
-    !powerCutActive(state, property) ||
-    property.owner === null ||
-    property.powerCutUntilLap === undefined
-  )
-    return 0;
-  return Math.max(
-    1,
-    property.powerCutUntilLap - getPlayer(state, property.owner).laps,
-  );
+    (property.powerCutUntilRound === undefined ||
+      state.round < property.powerCutUntilRound) &&
+    property.owner !== null &&
+    property.powerCutUntilLap !== undefined
+  ) {
+    const lapRemaining =
+      property.powerCutUntilLap - getPlayer(state, property.owner).laps;
+    if (lapRemaining > 0) {
+      return { unit: "lap", remaining: lapRemaining, reason: "power-cut" };
+    }
+  }
+  return null;
 }
-export function worldEventTurnsRemaining(state: PublicState): number {
-  if (state.status !== "active" || !state.worldEvent) return 0;
+
+export function worldEventTurnsRemaining(state: PublicState): number | null {
+  if (state.status !== "active" || !state.worldEvent) return null;
   const remaining = state.roundSeatsRemaining.filter(
     (seat) => !getPlayer(state, seat).bankrupt,
   ).length;
   return Math.max(1, remaining);
 }
+
 export function islandTurnsRemaining(
   state: PublicState,
   player: PlayerState,
 ): number | null {
   if (!player.onIsland || player.bankrupt) return null;
   return Math.max(0, rules(state).islandMaxFailedEscapes - player.islandTurns);
+}
+
+export function skillCooldownRemaining(
+  state: PublicState,
+  player: PlayerState,
+): number {
+  return Math.max(0, (player.skillReadyRound ?? 0) - state.round);
 }
 /** The opponent still in play with the least (or most) cash; ties keep turn order. */
 export function cashRankedOpponent(
@@ -295,8 +572,20 @@ export function propertyRent(state: PublicState, tileIndex: number): number {
     case "boom":
     case "concert":
       return rent * 2;
+    case "traffic":
     case "tourism":
       return Math.round(rent * 1.5);
+    case "night_owl":
+      return Math.round(rent * 1.75);
+    case "land_grab":
+      return Math.round(rent * 2.5);
+    case "golden_hour":
+      return rent * 3;
+    case "flood":
+      return Math.round(rent * 0.25);
+    case "blackout":
+    case "free_parking":
+      return 0;
     default:
       return rent;
   }
@@ -494,13 +783,13 @@ function purchaseCost(
           boardRule(state.config),
         )
       : ECONOMY.resortPrice;
-  // Only unowned land is discounted. Existing buildings keep their normal cost.
-  if (
-    state.worldEvent?.kind !== "crisis" ||
-    propertyOwner(state, tileIndex) !== null
-  )
-    return price;
-  return price - Math.round(standardLandPrice(state, tileIndex) * 0.3);
+  // Only unowned land is discounted or inflated. Existing buildings keep their normal cost.
+  if (propertyOwner(state, tileIndex) !== null) return price;
+  if (state.worldEvent?.kind === "crisis")
+    return price - Math.round(standardLandPrice(state, tileIndex) * 0.3);
+  if (state.worldEvent?.kind === "inflation")
+    return price + Math.round(standardLandPrice(state, tileIndex) * 0.25);
+  return price;
 }
 /**
  * What an opponent would pay to buy out this city at a level, or null when
@@ -570,8 +859,9 @@ export function worldTourTargets(state: PublicState, seat: Seat): number[] {
   return free.length > 0 ? free : owned(seat);
 }
 /** Tiles from one space to another going clockwise; the same space is a lap. */
-function clockwiseSteps(from: number, to: number): number {
-  return (to - from + BOARD_SIZE) % BOARD_SIZE || BOARD_SIZE;
+function clockwiseSteps(state: PublicState, from: number, to: number): number {
+  const size = getBoard(state.config).length;
+  return (to - from + size) % size || size;
 }
 /** The Start salary a flight to this tile collects on its clockwise route. */
 export function travelSalary(
@@ -580,8 +870,9 @@ export function travelSalary(
   tile: number,
 ): number {
   const position = getPlayer(state, seat).position;
-  return position + clockwiseSteps(position, tile) >= BOARD_SIZE
-    ? state.config.startSalary
+  return position + clockwiseSteps(state, position, tile) >=
+    getBoard(state.config).length
+    ? state.config.startSalary + skillBonus(state, getPlayer(state, seat))
     : 0;
 }
 export function actionCost(state: PublicState, action: Action): number {
@@ -599,6 +890,10 @@ export function actionCost(state: PublicState, action: Action): number {
         : 0;
     case "Deposit":
       return BANK_TERMS.principal;
+    case "UseSkill":
+      return getPlayer(state, pending.seat).skill === 8
+        ? SKILL_CARDS.motoFee
+        : 0;
     case "Bid":
       return pending.kind === "auction" ? pending.asking : 0;
     case "Buyout":
@@ -633,6 +928,7 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
         if (state.config.startSalary >= BANK_TERMS.repayment)
           options.push({ type: "Borrow" });
       }
+      if (skillUsable(state, seat)) options.push({ type: "UseSkill" });
       return options;
     }
     case "auction":
@@ -725,6 +1021,14 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
           tile,
         })),
       ];
+    case "tai-xiu":
+      return [
+        { type: "Decline" as const },
+        ...pending.bets.flatMap((amount) => [
+          { type: "PlayTaiXiu" as const, side: "tai" as const, amount },
+          { type: "PlayTaiXiu" as const, side: "xiu" as const, amount },
+        ]),
+      ];
     case "sell":
       // Settling the debt turns the phase optional: Decline finishes it.
       return [
@@ -738,7 +1042,9 @@ function sameAction(a: Action, b: Action): boolean {
     a.type === b.type &&
     (!("tile" in a) || ("tile" in b && a.tile === b.tile)) &&
     (!("level" in a) || ("level" in b && a.level === b.level)) &&
-    (!("card" in a) || ("card" in b && a.card === b.card))
+    (!("card" in a) || ("card" in b && a.card === b.card)) &&
+    (!("side" in a) || ("side" in b && a.side === b.side)) &&
+    (!("amount" in a) || ("amount" in b && a.amount === b.amount))
   );
 }
 function rankStandings(state: PublicState, winner?: Seat): Standing[] {
@@ -859,6 +1165,12 @@ export function decisionWindow(
   config: GameConfig,
   kind: PendingDecision["kind"],
 ): number {
+  const choice =
+    config.decisionSeconds !== undefined
+      ? config.decisionSeconds * 1_000
+      : null;
+  if (kind === "auction" && config.auctionRule === "quick")
+    return Math.min(choice ?? DECISION_TIMING.choice, 10_000);
   return config.decisionSeconds !== undefined
     ? config.decisionSeconds * 1_000
     : kind === "sell"
@@ -1102,19 +1414,19 @@ function resolver(
         break;
       }
       case "concert": {
-        const owned = cities.filter(
-          (city) =>
-            propertyOwner(state, city.index) !== null &&
-            state.championshipHost?.tile !== city.index,
+        const available = cities.filter((city) => {
+          const lot = getProperty(state, city.index);
+          return (
+            state.championshipHost?.tile !== city.index &&
+            (!state.config.roundPowerCut || !lot || !powerCutActive(state, lot))
+          );
+        });
+        const owned = available.filter(
+          (city) => propertyOwner(state, city.index) !== null,
         );
         tiles = [
-          pick(
-            owned.length
-              ? owned
-              : cities.filter(
-                  (city) => city.index !== state.championshipHost?.tile,
-                ),
-          ).index,
+          pick(owned.length ? owned : available.length ? available : cities)
+            .index,
         ];
         break;
       }
@@ -1132,6 +1444,93 @@ function resolver(
         break;
       }
       case "crisis":
+      case "inflation":
+        break;
+      case "traffic":
+      case "flood": {
+        const pool = [...cities];
+        while (tiles.length < 3 && pool.length > 0) {
+          const idx = randomIndex(pool.length);
+          const picked = pool.splice(idx, 1)[0];
+          if (picked) tiles.push(picked.index);
+        }
+        break;
+      }
+      case "blackout": {
+        const country = pick([...new Set(cities.map((city) => city.country))]);
+        tiles = cities
+          .filter((city) => city.country === country)
+          .map((city) => city.index);
+        break;
+      }
+      case "golden_hour": {
+        const owned = cities.filter(
+          (city) => propertyOwner(state, city.index) !== null,
+        );
+        tiles = [pick(owned.length ? owned : cities).index];
+        break;
+      }
+      case "subsidy": {
+        const poorest = state.turnOrder.reduce((a, b) =>
+          netWorth(state, b) < netWorth(state, a) ? b : a,
+        );
+        transfers.push({ seat: poorest, amount: 100_000 });
+        break;
+      }
+      case "food_fest":
+        for (const seat of state.turnOrder) {
+          const amt = Math.min(
+            Math.max(0, getPlayer(state, seat).cash),
+            20_000,
+          );
+          if (amt > 0) transfers.push({ seat, amount: -amt });
+        }
+        break;
+      case "shark_tank":
+        for (const seat of state.turnOrder) {
+          const amt = Math.min(
+            150_000,
+            getPlayer(state, seat).properties.length * 30_000,
+          );
+          if (amt > 0) transfers.push({ seat, amount: amt });
+        }
+        break;
+      case "land_grab":
+      case "night_owl": {
+        const pool = [...cities];
+        while (tiles.length < 2 && pool.length > 0) {
+          const idx = randomIndex(pool.length);
+          const picked = pool.splice(idx, 1)[0];
+          if (picked) tiles.push(picked.index);
+        }
+        break;
+      }
+      case "tax_refund":
+        for (const seat of state.turnOrder)
+          transfers.push({ seat, amount: 40_000 });
+        break;
+      case "charity_day": {
+        const richest = state.turnOrder.reduce((a, b) =>
+          netWorth(state, b) > netWorth(state, a) ? b : a,
+        );
+        const poorest = state.turnOrder.reduce((a, b) =>
+          netWorth(state, b) < netWorth(state, a) ? b : a,
+        );
+        if (richest !== poorest) {
+          const amt = Math.min(
+            Math.max(0, getPlayer(state, richest).cash),
+            50_000,
+          );
+          if (amt > 0)
+            transfers.push(
+              { seat: richest, amount: -amt },
+              { seat: poorest, amount: amt },
+            );
+        }
+        break;
+      }
+      case "free_parking":
+        tiles = board.filter(isResortTile).map((tile) => tile.index);
         break;
     }
     const event: WorldEvent = { kind, tiles, transfers };
@@ -1197,13 +1596,27 @@ function resolver(
     });
     if (completedRound) advanceCalendar();
     secrets({ extraRoll: false, turnEnded: false });
+    if (
+      (state.config.trollSkills === true ||
+        state.config.trollChance === true) &&
+      getPlayer(state, activeSeat).skipNextTurn === true
+    ) {
+      emit({
+        type: "PlayerDebuffed",
+        seat: activeSeat,
+        skipNextTurn: false,
+      });
+      endTurn();
+      return;
+    }
     startDecision();
   };
   const move = (seat: Seat, steps: number) => {
     const player = getPlayer(state, seat);
     const absolute = player.position + steps;
-    const crossings = steps > 0 ? Math.floor(absolute / BOARD_SIZE) : 0;
-    const position = ((absolute % BOARD_SIZE) + BOARD_SIZE) % BOARD_SIZE;
+    const size = getBoard(state.config).length;
+    const crossings = steps > 0 ? Math.floor(absolute / size) : 0;
+    const position = ((absolute % size) + size) % size;
     emit({
       type: "PlayerMoved",
       seat,
@@ -1217,11 +1630,14 @@ function resolver(
       // rate; any earlier crossing on the same move stays at the flat salary.
       const landed =
         position === 0 && (state.config.startLandingBonus ?? false);
+      const bonus = skillBonus(state, player);
       const amount =
+        bonus +
         state.config.startSalary * (crossings - (landed ? 1 : 0)) +
         (landed ? startLandingSalary(state.config.startSalary) : 0);
       emit({
         type: "SalaryPaid",
+        ...(bonus ? { bonus } : {}),
         seat,
         amount,
         cash: player.cash + amount,
@@ -1247,11 +1663,46 @@ function resolver(
     }
   };
   const moveTo = (seat: Seat, target: number) => {
-    move(seat, clockwiseSteps(getPlayer(state, seat).position, target));
+    move(seat, clockwiseSteps(state, getPlayer(state, seat).position, target));
   };
-  const roll = (seat: Seat) => {
+  /** A gossip shield halves the next rent, then is spent. */
+  const relieved = (from: Seat, amount: number) => {
+    const player = getPlayer(state, from);
+    if (player.freeNextRent === true && amount > 0) {
+      emit({ type: "PlayerDebuffed", seat: from, freeNextRent: false });
+      return 0;
+    }
+    const reduced = skillRentRelief(state, from, amount);
+    if (reduced !== amount)
+      emit({
+        type: "SkillUsed",
+        seat: from,
+        skill: player.skill ?? 10,
+        armed: false,
+      });
+    return reduced;
+  };
+  const roll = (seat: Seat, chosenTotal?: number) => {
     const player = getPlayer(state, seat);
     let dice = context.dice;
+    if (player.chosenRoll === true) {
+      emit({ type: "PlayerDebuffed", seat, chosenRoll: false });
+      if (
+        !dice &&
+        chosenTotal !== undefined &&
+        Number.isInteger(chosenTotal) &&
+        chosenTotal >= 2 &&
+        chosenTotal <= 12
+      ) {
+        const d1 =
+          chosenTotal === 2
+            ? 1
+            : chosenTotal === 12
+              ? 6
+              : Math.floor((chosenTotal - 1) / 2);
+        dice = [d1, chosenTotal - d1];
+      }
+    }
     if (!dice) {
       const a = nextRandom(state.rngState);
       const b = nextRandom(a.state);
@@ -1291,7 +1742,20 @@ function resolver(
           !isEscapeRoll && isDouble && state.config.extraRollOnDouble !== false,
         turnEnded: false,
       });
-      move(seat, dice[0] + dice[1]);
+      const hurry =
+        state.config.trollSkills !== true &&
+        state.config.activeSkills === true &&
+        player.skill === 8 &&
+        player.skillArmed === true;
+      if (hurry) emit({ type: "SkillUsed", seat, skill: 8, armed: false });
+      const penalty =
+        state.config.trollSkills === true ? (player.rollPenalty ?? 0) : 0;
+      if (penalty > 0) emit({ type: "PlayerDebuffed", seat, rollPenalty: 0 });
+      const steps = Math.max(
+        1,
+        dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0) - penalty,
+      );
+      move(seat, steps);
       prepend({ kind: "landing", seat }, { kind: "finish" });
     }
   };
@@ -1331,7 +1795,8 @@ function resolver(
         !getPlayer(state, seat).bankrupt &&
         getPlayer(state, seat).cash >= asking,
     );
-    if (eligible.length && eligible[0] !== leader && asking <= base * 1.5) {
+    const ceiling = state.config.auctionRule === "quick" ? 1.1 : 1.5;
+    if (eligible.length && eligible[0] !== leader && asking <= base * ceiling) {
       open({
         kind: "auction",
         seat: eligible[0],
@@ -1353,12 +1818,19 @@ function resolver(
       prepend({ kind: "wins" });
     }
   };
-  const startAuction = (tile: number, seat: Seat, opening: number) => {
+  const startAuction = (
+    tile: number,
+    seat: Seat,
+    opening: number,
+    declined?: Seat,
+  ) => {
     const order = state.turnOrder,
       index = order.indexOf(seat);
     auction(
       tile,
-      [...order.slice(index), ...order.slice(0, index)],
+      [...order.slice(index), ...order.slice(0, index)].filter(
+        (s) => s !== declined,
+      ),
       null,
       0,
       Math.round((landPrice(state, tile) * opening) / 100),
@@ -1430,8 +1902,8 @@ function resolver(
         )
         .sort(
           (a, b) =>
-            clockwiseSteps(drawer.position, a.tile) -
-            clockwiseSteps(drawer.position, b.tile),
+            clockwiseSteps(state, drawer.position, a.tile) -
+            clockwiseSteps(state, drawer.position, b.tile),
         )[0];
     switch (card) {
       case "City Auction":
@@ -1506,10 +1978,10 @@ function resolver(
         secrets({ turnEnded: true, extraRoll: false });
         break;
       case "Jet Set":
-        relocate(24);
+        relocate((getBoard(state.config).length * 3) / 4);
         break;
       case "Stadium Call":
-        relocate(16);
+        relocate(getBoard(state.config).length / 2);
         break;
       case "Windfall":
         emit({
@@ -1681,6 +2153,203 @@ function resolver(
       case "Guardian Angel":
       case "Coupon":
         break;
+      case "Milk Tea Mistake":
+        prepend({
+          kind: "payment",
+          from: seat,
+          to: null,
+          amount: 60_000,
+          reason: card,
+        });
+        break;
+      case "Unread Terms": {
+        const amount = Math.ceil((Math.max(0, drawer.cash) * 5) / 100);
+        if (amount > 0)
+          prepend({
+            kind: "payment",
+            from: seat,
+            to: null,
+            amount,
+            reason: card,
+          });
+        break;
+      }
+      case "Wrong Restroom":
+        secrets({ extraRoll: false });
+        move(seat, -5);
+        prepend({ kind: "landing", seat });
+        break;
+      case "Drunk Home": {
+        const oppCities = state.properties.filter(
+          (property) =>
+            property.owner !== null &&
+            property.owner !== seat &&
+            getTile(property.tile, state.config)?.kind === "city",
+        );
+        if (oppCities.length > 0) {
+          const r = nextRandom(state.rngState);
+          secrets({ rngState: r.state });
+          const target = oppCities[Math.floor(r.value * oppCities.length)];
+          if (target) relocate(target.tile);
+        }
+        break;
+      }
+      case "Wrong Boss Text":
+        emit({ type: "PlayerDebuffed", seat, skipNextTurn: true });
+        break;
+      case "Dawn Karaoke":
+        for (const other of state.turnOrder)
+          if (other !== seat) move(other, -2);
+        break;
+      case "Neighbor's Kid": {
+        const ranked = state.turnOrder
+          .map((s) => getPlayer(state, s))
+          .sort((a, b) => b.cash - a.cash || a.seat - b.seat);
+        const richest = ranked[0];
+        const poorest = ranked[ranked.length - 1];
+        if (richest && poorest && richest.seat !== poorest.seat)
+          prepend({
+            kind: "payment",
+            from: richest.seat,
+            to: poorest.seat,
+            amount: 80_000,
+            reason: card,
+          });
+        break;
+      }
+      case "Water Balloon":
+      case "Cursed Photo": {
+        const opps = state.turnOrder.filter((s) => s !== seat);
+        if (opps.length > 0) {
+          const r = nextRandom(state.rngState);
+          secrets({ rngState: r.state });
+          const target = opps[Math.floor(r.value * opps.length)];
+          if (target !== undefined) {
+            if (card === "Water Balloon") move(target, -4);
+            else
+              prepend({
+                kind: "payment",
+                from: target,
+                to: seat,
+                amount: 50_000,
+                reason: card,
+              });
+          }
+        }
+        break;
+      }
+      case "Market Debt Call": {
+        const poorest = cashRankedOpponent(state, seat, false);
+        if (poorest !== undefined)
+          prepend({
+            kind: "payment",
+            from: poorest,
+            to: seat,
+            amount: 30_000,
+            reason: card,
+          });
+        break;
+      }
+      case "Hood Lottery": {
+        if (state.turnOrder.length > 0) {
+          const r = nextRandom(state.rngState);
+          secrets({ rngState: r.state });
+          const winner =
+            state.turnOrder[Math.floor(r.value * state.turnOrder.length)];
+          if (winner !== undefined)
+            for (const other of state.turnOrder)
+              if (other !== winner) {
+                const amt = Math.min(getPlayer(state, other).cash, 40_000);
+                if (amt > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: other,
+                    to: winner,
+                    amount: amt,
+                    reason: card,
+                  });
+              }
+        }
+        break;
+      }
+      case "Blackout Hood":
+        for (const property of state.properties)
+          if (property.owner !== null)
+            emit({
+              type: "TileSilenced",
+              tile: property.tile,
+              untilRound: state.round + 1,
+            });
+        break;
+      case "Mass Move": {
+        const seats = [...state.turnOrder];
+        for (let i = seats.length - 1; i > 0; i--) {
+          const r = nextRandom(state.rngState);
+          secrets({ rngState: r.state });
+          const j = Math.floor(r.value * (i + 1));
+          const a = seats[i];
+          const b = seats[j];
+          if (a !== undefined && b !== undefined && a !== b) {
+            seats[i] = b;
+            seats[j] = a;
+            emit({ type: "PositionsSwapped", a, b });
+          }
+        }
+        break;
+      }
+      case "Village Wedding":
+        for (const s of state.turnOrder) {
+          const p = getPlayer(state, s);
+          if (p.position !== 0)
+            emit({
+              type: "PlayerMoved",
+              seat: s,
+              from: p.position,
+              position: 0,
+              steps: 0,
+              laps: p.laps,
+            });
+        }
+        break;
+      case "Fake Robin Hood": {
+        const ranked = state.turnOrder
+          .map((s) => getPlayer(state, s))
+          .sort((a, b) => b.cash - a.cash || a.seat - b.seat);
+        const poorest = ranked[ranked.length - 1];
+        if (poorest)
+          for (const donor of ranked.slice(0, 3))
+            if (donor.seat !== poorest.seat) {
+              const amt = Math.min(donor.cash, 30_000);
+              if (amt > 0)
+                emit({
+                  type: "MoneyTransferred",
+                  from: donor.seat,
+                  to: poorest.seat,
+                  amount: amt,
+                  reason: card,
+                });
+            }
+        break;
+      }
+      case "Found Wallet":
+        bonus(100_000);
+        break;
+      case "Crush Replied":
+        secrets({ extraRoll: true });
+        break;
+      case "Wedding Crasher":
+        emit({ type: "PlayerDebuffed", seat, freeNextRent: true });
+        break;
+      case "Scrap Sale": {
+        const levels = state.properties
+          .filter((p) => p.owner === seat)
+          .reduce((sum, p) => sum + p.level, 0);
+        if (levels > 0) bonus(levels * 20_000);
+        break;
+      }
+      case "Fortune Teller":
+        emit({ type: "PlayerDebuffed", seat, chosenRoll: true });
+        break;
     }
   };
   /** Opens a build decision on an own city that can still rise. */
@@ -1727,7 +2396,13 @@ function resolver(
         } else if (property.owner === seat) {
           offerBuild(seat, tile.index);
         } else {
-          const amount = propertyRent(state, tile.index);
+          // Skill cards change the rent before any Coupon, so the choice shows the real price.
+          const amount = skillRent(
+            state,
+            seat,
+            property.owner,
+            propertyRent(state, tile.index),
+          );
           prepend({ kind: "buyout", seat, tile: tile.index });
           const cards = player.heldCards.filter(
             (card): card is RentCard => card !== "Escape",
@@ -1762,6 +2437,15 @@ function resolver(
         break;
       case "championship": {
         const targets = eligibleOwnCities(seat)
+          .filter(
+            (property) =>
+              !state.config.roundPowerCut ||
+              (!powerCutActive(state, property) &&
+                !(
+                  state.worldEvent?.kind === "concert" &&
+                  state.worldEvent.tiles.includes(property.tile)
+                )),
+          )
           .map((property) => property.tile)
           .filter((tile) => championshipCost(state, tile) <= player.cash);
         if (targets.length) open({ kind: "host", seat, targets });
@@ -1789,6 +2473,20 @@ function resolver(
       case "chance":
         chance(seat);
         break;
+      case "tai-xiu": {
+        const tiers = [100_000, 200_000].filter((bet) => bet <= player.cash);
+        const bets =
+          tiers.length > 0 ? tiers : player.cash > 0 ? [player.cash] : [];
+        if (bets.length > 0)
+          open({
+            kind: "tai-xiu",
+            seat,
+            tile: tile.index,
+            bets,
+            round: 1,
+          });
+        break;
+      }
       case "start":
         break;
     }
@@ -1812,7 +2510,13 @@ function resolver(
           payment(task.from, task.to, task.amount, task.reason);
           break;
         case "rent":
-          payment(task.from, task.to, task.amount, "Rent", task.tile);
+          payment(
+            task.from,
+            task.to,
+            relieved(task.from, task.amount),
+            "Rent",
+            task.tile,
+          );
           break;
         case "buyout": {
           const property = getProperty(state, task.tile);
@@ -1870,6 +2574,226 @@ function resolver(
         emit({ type: "DecisionOpened", pending });
         break;
       }
+      case "UseSkill": {
+        const skill = getPlayer(state, seat).skill ?? 0;
+        const pay = (to: Seat, amount: number) =>
+          emit({
+            type: "MoneyTransferred",
+            from: null,
+            to,
+            amount,
+            reason: "Skill",
+          });
+        let armed: boolean | undefined;
+        let rest = 0;
+        if (state.config.trollSkills === true) {
+          const opponents = state.players.filter(
+            (p) => p.seat !== seat && !p.bankrupt,
+          );
+          const pickIdx = (len: number) =>
+            Math.abs(state.round * 31 + seat * 17 + state.bankLedger) % len;
+          const runTroll = (id: number): { armed?: boolean; rest: number } => {
+            if (id === 0 && opponents.length) {
+              const victim = opponents[pickIdx(opponents.length)];
+              const take = Math.min(
+                victim.cash,
+                scaleTroll(state, TROLL_CARDS.saltSteal),
+              );
+              if (take > 0)
+                emit({
+                  type: "MoneyTransferred",
+                  from: victim.seat,
+                  to: seat,
+                  amount: take,
+                  reason: "Skill",
+                });
+              return { rest: TROLL_CARDS.saltRest };
+            }
+            if (id === 1) {
+              const fee = scaleTroll(state, TROLL_CARDS.weddingFee);
+              for (const opp of opponents) {
+                const gift = Math.min(opp.cash, fee);
+                if (gift > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: opp.seat,
+                    to: seat,
+                    amount: gift,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.weddingRest };
+            }
+            if (id === 2) {
+              const win =
+                Math.abs(state.round * 19 + seat * 7 + state.bankLedger) % 2 ===
+                0;
+              if (win) pay(seat, scaleTroll(state, TROLL_CARDS.lotteryWin));
+              else {
+                const lose = Math.min(
+                  getPlayer(state, seat).cash,
+                  scaleTroll(state, TROLL_CARDS.lotteryLose),
+                );
+                if (lose > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: seat,
+                    to: null,
+                    amount: lose,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.lotteryRest };
+            }
+            if (id === 3) {
+              const victim = cashRankedOpponent(state, seat, true);
+              if (victim !== undefined) {
+                const fee = Math.min(
+                  getPlayer(state, victim).cash,
+                  scaleTroll(state, TROLL_CARDS.bomCodFee),
+                );
+                if (fee > 0)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: victim,
+                    to: null,
+                    amount: fee,
+                    reason: "Skill",
+                  });
+              }
+              return { rest: TROLL_CARDS.bomCodRest };
+            }
+            if (id === 4) {
+              const total = Math.min(
+                getPlayer(state, seat).cash,
+                scaleTroll(state, TROLL_CARDS.ghostScatter),
+              );
+              const share = opponents.length
+                ? Math.floor(total / opponents.length)
+                : 0;
+              if (share > 0) {
+                for (const opp of opponents)
+                  emit({
+                    type: "MoneyTransferred",
+                    from: seat,
+                    to: opp.seat,
+                    amount: share,
+                    reason: "Skill",
+                  });
+              }
+              return { armed: true, rest: TROLL_CARDS.ghostRest };
+            }
+            if (id === 5) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  rollPenalty: TROLL_CARDS.grabPenalty,
+                });
+              return { rest: TROLL_CARDS.grabRest };
+            }
+            if (id === 6 && opponents.length) {
+              const victim = opponents[pickIdx(opponents.length)];
+              emit({ type: "PositionsSwapped", a: seat, b: victim.seat });
+              return { rest: TROLL_CARDS.slipperRest };
+            }
+            if (id === 7) {
+              const targets = state.properties
+                .filter(
+                  (p) =>
+                    p.owner !== null &&
+                    p.owner !== seat &&
+                    getTile(p.tile, state.config)?.kind === "city" &&
+                    !powerCutActive(state, p),
+                )
+                .sort((a, b) => b.level - a.level);
+              if (targets.length)
+                emit({
+                  type: "TileSilenced",
+                  tile: targets[0].tile,
+                  untilRound: state.round + TROLL_CARDS.karaokeRounds,
+                });
+              return { rest: TROLL_CARDS.karaokeRest };
+            }
+            if (id === 8) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  buySurcharge: true,
+                });
+              return { rest: TROLL_CARDS.fakeGoodsRest };
+            }
+            if (id === 9) {
+              const target = nextPlayer(state, seat);
+              if (target !== null)
+                emit({
+                  type: "PlayerDebuffed",
+                  seat: target,
+                  skipNextTurn: true,
+                });
+              return { rest: TROLL_CARDS.momRest };
+            }
+            if (id === 10 && opponents.length) {
+              const otherSkills = opponents
+                .map((o) => o.skill ?? 0)
+                .filter((s) => s !== 10);
+              const copied = otherSkills.length
+                ? otherSkills[pickIdx(otherSkills.length)]
+                : 0;
+              const inner = runTroll(copied);
+              return { armed: inner.armed, rest: TROLL_CARDS.vibeRest };
+            }
+            if (id === 11) {
+              return { armed: true, rest: TROLL_CARDS.poorRest };
+            }
+            return { rest: TROLL_CARDS.saltRest };
+          };
+          const out = runTroll(skill);
+          armed = out.armed;
+          rest = out.rest;
+        } else if (skill === 8) {
+          emit({
+            type: "MoneyTransferred",
+            from: seat,
+            to: null,
+            amount: SKILL_CARDS.motoFee,
+            reason: "Skill",
+          });
+          armed = true;
+          rest = SKILL_CARDS.motoRest;
+        } else if (skill === 9) {
+          const victim = drinkTarget(state, seat);
+          if (victim !== null)
+            emit({
+              type: "MoneyTransferred",
+              from: victim,
+              to: seat,
+              amount: SKILL_CARDS.drinkSteal,
+              reason: "Skill",
+            });
+          rest = SKILL_CARDS.drinkRest;
+        } else if (skill === 10) {
+          armed = true;
+          rest = SKILL_CARDS.gossipRest;
+        } else if (skill === 11) {
+          const friend = nextPlayer(state, seat);
+          pay(seat, SKILL_CARDS.matchPay);
+          if (friend !== null) pay(friend, SKILL_CARDS.matchPay);
+          rest = SKILL_CARDS.matchRest;
+        }
+        emit({
+          type: "SkillUsed",
+          seat,
+          skill,
+          readyRound: state.round + rest,
+          ...(armed === undefined ? {} : { armed }),
+        });
+        emit({ type: "DecisionOpened", pending });
+        break;
+      }
       case "Bid":
         if (pending.kind === "auction")
           auction(
@@ -1882,7 +2806,7 @@ function resolver(
       case "Roll":
         if (getPlayer(state, seat).travelPending)
           emit({ type: "TravelOptionChanged", seat, available: false });
-        roll(seat);
+        roll(seat, action.chosenTotal);
         break;
       case "PayIsland":
         if (pending.kind === "island")
@@ -1907,28 +2831,51 @@ function resolver(
         break;
       case "Buy":
         if (pending.kind === "buy") {
+          const base = purchaseCost(state, pending.tile, action.level);
+          const buyer = getPlayer(state, seat);
+          const extra =
+            state.config.trollSkills === true && buyer.buySurcharge === true
+              ? Math.min(
+                  Math.max(0, buyer.cash - base),
+                  scaleTroll(state, TROLL_CARDS.fakeGoodsCap),
+                  Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
+                )
+              : 0;
+          if (buyer.buySurcharge === true)
+            emit({ type: "PlayerDebuffed", seat, buySurcharge: false });
           emit({
             type: "PropertyBought",
             seat,
             tile: pending.tile,
             level: action.level,
-            amount: purchaseCost(state, pending.tile, action.level),
+            amount: base + extra,
           });
           prepend({ kind: "wins" });
         }
         break;
       case "Build":
         if (pending.kind === "build") {
-          const amount =
+          const base =
             purchaseCost(state, pending.tile, action.level) -
             propertyInvestedValue(state, pending.tile);
+          const builder = getPlayer(state, seat);
+          const extra =
+            state.config.trollSkills === true && builder.buySurcharge === true
+              ? Math.min(
+                  Math.max(0, builder.cash - base),
+                  scaleTroll(state, TROLL_CARDS.fakeGoodsCap),
+                  Math.floor((base * TROLL_CARDS.fakeGoodsPercent) / 100),
+                )
+              : 0;
+          if (builder.buySurcharge === true)
+            emit({ type: "PlayerDebuffed", seat, buySurcharge: false });
           if (action.level === 5) clearHost([pending.tile]);
           emit({
             type: "PropertyUpgraded",
             seat,
             tile: pending.tile,
             level: action.level,
-            amount,
+            amount: base + extra,
             free: false,
           });
         }
@@ -1998,6 +2945,9 @@ function resolver(
               type: "PowerCut",
               seat,
               tile: action.tile,
+              ...(state.config.roundPowerCut
+                ? { untilRound: state.round + CHANCE_AMOUNTS.powerCutLaps }
+                : {}),
               untilLap:
                 getPlayer(state, property.owner).laps +
                 CHANCE_AMOUNTS.powerCutLaps,
@@ -2106,13 +3056,73 @@ function resolver(
           });
         }
         break;
+      case "PlayTaiXiu": {
+        if (pending.kind !== "tai-xiu") break;
+        const rollDie = (): number => {
+          if (context.chanceIndex) return context.chanceIndex(6) + 1;
+          const rng = nextRandom(state.rngState);
+          secrets({ rngState: rng.state });
+          return Math.floor(rng.value * 6) + 1;
+        };
+        const dice: readonly [number, number, number] = context.taiXiuDice ?? [
+          rollDie(),
+          rollDie(),
+          rollDie(),
+        ];
+        const total = dice[0] + dice[1] + dice[2];
+        const triple = dice[0] === dice[1] && dice[1] === dice[2];
+        const outcome = triple ? "triple" : total >= 11 ? "tai" : "xiu";
+        const won = action.side === outcome;
+        emit({
+          type: "TaiXiuRolled",
+          seat,
+          tile: pending.tile,
+          side: action.side,
+          dice,
+          won,
+          amount: action.amount,
+        });
+        emit({
+          type: "MoneyTransferred",
+          from: won ? null : seat,
+          to: won ? seat : null,
+          amount: action.amount,
+          reason: won ? "TaiXiuWin" : "TaiXiuLoss",
+        });
+        if (pending.round < 3) {
+          const updatedCash = getPlayer(state, seat).cash;
+          const tiers = [100_000, 200_000].filter((bet) => bet <= updatedCash);
+          const nextBets =
+            tiers.length > 0 ? tiers : updatedCash > 0 ? [updatedCash] : [];
+          if (nextBets.length > 0)
+            open({
+              kind: "tai-xiu",
+              seat,
+              tile: pending.tile,
+              bets: nextBets,
+              round: (pending.round + 1) as 1 | 2 | 3,
+              lastRoll: {
+                side: action.side,
+                dice,
+                won,
+                amount: action.amount,
+              },
+            });
+        }
+        break;
+      }
       case "Decline":
-        if (pending.kind === "buy" && state.config.marketEvents) {
+        if (
+          pending.kind === "buy" &&
+          state.config.marketEvents &&
+          state.config.auctions !== false
+        ) {
           const index = state.turnOrder.indexOf(seat);
           startAuction(
             pending.tile,
             state.turnOrder[(index + 1) % state.turnOrder.length],
             80,
+            state.config.auctionRule === "quick" ? seat : undefined,
           );
         }
         if (pending.kind === "auction")
@@ -2337,6 +3347,21 @@ function applyActionWithContext(
     return { ok: true, ...finishOnTime(state, context) };
   if (
     action.type === "Roll" &&
+    action.chosenTotal !== undefined &&
+    (getPlayer(state, seat).chosenRoll !== true ||
+      !Number.isInteger(action.chosenTotal) ||
+      action.chosenTotal < 2 ||
+      action.chosenTotal > 12)
+  )
+    return {
+      ok: false,
+      error: {
+        code: "invalid-dice",
+        message: "Chosen roll must be an integer from 2 to 12 when active",
+      },
+    };
+  if (
+    action.type === "Roll" &&
     context.dice !== undefined &&
     (context.dice.length !== 2 ||
       context.dice.some((die) => !Number.isInteger(die) || die < 1 || die > 6))
@@ -2419,6 +3444,7 @@ function timeoutAction(state: PublicState): Action {
     case "build":
     case "buyout":
     case "rent-card":
+    case "tai-xiu":
       return { type: "Decline" };
     case "host": {
       // A paid championship is optional: renew your own host for free, never
@@ -2734,7 +3760,7 @@ function botReserve(state: PublicState, seat: Seat): number {
   let exposure = 0;
   for (let first = 1; first <= 6; first++) {
     for (let second = 1; second <= 6; second++) {
-      const tile = (position + first + second) % BOARD_SIZE;
+      const tile = (position + first + second) % getBoard(state.config).length;
       const owner = propertyOwner(state, tile);
       if (owner !== null && owner !== seat)
         exposure += propertyRent(state, tile);
@@ -2895,6 +3921,14 @@ export function botAction(
         ? { type: "ChooseHost", tile: best }
         : timeoutAction(state);
     }
+    case "tai-xiu":
+      return cash >= rules(state).islandReleaseFee * 4
+        ? {
+            type: "PlayTaiXiu",
+            side: state.round % 2 === 0 ? "tai" : "xiu",
+            amount: pending.bets[0],
+          }
+        : { type: "Decline" };
     case "sell":
       if (optionalSale(state, seat)) return { type: "Decline" };
       if (difficulty === "hard")
@@ -2932,7 +3966,7 @@ export function botAction(
             actions[0])
         : timeoutAction(state);
     case "roll":
-      return actions[0];
+      return actions.find((a) => a.type === "UseSkill") ?? actions[0];
   }
 }
 export function createGame(
@@ -2988,7 +4022,7 @@ export function createGame(
     throw new RangeError("Unsupported economy rule");
   if (
     config.boardRule !== undefined &&
-    !["country", "legacy"].includes(config.boardRule)
+    !["country", "legacy", "six", "eight"].includes(config.boardRule)
   )
     throw new RangeError("Unsupported board rule");
   if (
@@ -3037,14 +4071,17 @@ export function createGame(
     throw new RangeError("Sell-back percentage must be 50 or 100");
   const economy = ruleEconomy(config.economyRule ?? "reference");
   const board = getBoard(config.boardRule ?? "country");
+  const capacity =
+    config.boardRule === "six"
+      ? 6
+      : config.boardRule === "eight"
+        ? 8
+        : ECONOMY.maximumPlayers;
   if (!Number.isFinite(context.now))
     throw new RangeError("Game time must be finite");
-  if (
-    seats.length < ECONOMY.minimumPlayers ||
-    seats.length > ECONOMY.maximumPlayers
-  )
+  if (seats.length < ECONOMY.minimumPlayers || seats.length > capacity)
     throw new RangeError(
-      `A game requires ${ECONOMY.minimumPlayers} to ${ECONOMY.maximumPlayers} seats`,
+      `A game requires ${ECONOMY.minimumPlayers} to ${capacity} seats`,
     );
   if (new Set(seats.map((seat) => seat.playerId)).size !== seats.length)
     throw new RangeError("Every seat must have a unique player ID");
@@ -3063,15 +4100,18 @@ export function createGame(
   const tableSeats = seats.map((seat, index) => seat.seat ?? index);
   if (
     tableSeats.some(
-      (seat) =>
-        !Number.isInteger(seat) || seat < 0 || seat >= ECONOMY.maximumPlayers,
+      (seat) => !Number.isInteger(seat) || seat < 0 || seat >= capacity,
     ) ||
     new Set(tableSeats).size !== tableSeats.length
   )
-    throw new RangeError("Every player needs a unique table seat from 0 to 3");
+    throw new RangeError(
+      "Every player needs a unique table seat within board capacity",
+    );
   const players: PlayerState[] = seats
     .map((seat, index) => ({
       playerId: seat.playerId,
+      ...(seat.skill === undefined ? {} : { skill: seat.skill }),
+      ...(seat.character === undefined ? {} : { character: seat.character }),
       name: seat.name,
       control: seat.control,
       ...(seat.control === "bot"

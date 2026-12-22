@@ -6,8 +6,10 @@ import type {
   WorldTourRule,
 } from "../board/types.js";
 
-export type Seat = 0 | 1 | 2 | 3;
+export type Seat = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type SeatInfo = {
+  readonly skill?: number;
+  readonly character?: number;
   readonly playerId: string;
   readonly name: string;
   readonly control: "human" | "bot";
@@ -20,7 +22,26 @@ export type SeatInfo = {
   readonly seat?: Seat;
 };
 export type GameConfig = {
+  readonly taiXiuTile?: boolean;
+  readonly roundPowerCut?: boolean;
   readonly marketEvents?: boolean;
+  /**
+   * "quick" (rules 17+): the player who declined stays out of the sale, bids
+   * stop at 110% of the land price and each turn lasts at most ten seconds.
+   */
+  readonly auctionRule?: "classic" | "quick";
+  /** A room may turn the sale of declined land off. Absent means on. */
+  readonly auctions?: boolean;
+  /** Rules 18+: skill ids 4 to 7 (soup seller, creditor, spender, warden) work. */
+  readonly skillCards?: boolean;
+  /** Rules 19+: skill ids 8 to 11 can be used before a roll. */
+  readonly activeSkills?: boolean;
+  /** Rules 21+: 12 active troll skill cards (ids 0 to 11) replace legacy skill cards. */
+  readonly trollSkills?: boolean;
+  /** Rules 22+: troll cash values scale 50%-400% from avg net worth / 2M (rounded down to 1k). */
+  readonly trollScaleRule?: "50-400";
+  /** Rules 23+: 20 funny Vietnamese Chance cards join the reworked Chance deck. */
+  readonly trollChance?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -120,7 +141,33 @@ export const MARKET_CARDS = [
   "Lantern Festival",
 ] as const;
 export type MarketCard = (typeof MARKET_CARDS)[number];
-export type ChanceCard = (typeof CHANCE_CARDS)[number] | MarketCard;
+export const TROLL_CHANCE_CARDS = [
+  "Milk Tea Mistake",
+  "Unread Terms",
+  "Wrong Restroom",
+  "Drunk Home",
+  "Wrong Boss Text",
+  "Dawn Karaoke",
+  "Neighbor's Kid",
+  "Water Balloon",
+  "Cursed Photo",
+  "Market Debt Call",
+  "Hood Lottery",
+  "Blackout Hood",
+  "Mass Move",
+  "Village Wedding",
+  "Fake Robin Hood",
+  "Found Wallet",
+  "Crush Replied",
+  "Wedding Crasher",
+  "Scrap Sale",
+  "Fortune Teller",
+] as const;
+export type TrollChanceCard = (typeof TROLL_CHANCE_CARDS)[number];
+export type ChanceCard =
+  | (typeof CHANCE_CARDS)[number]
+  | MarketCard
+  | TrollChanceCard;
 export const BANK_TERMS = {
   principal: 100_000,
   maturity: 120_000,
@@ -159,6 +206,17 @@ export type TargetCard =
   | "Gift";
 export type PlayerState = {
   readonly account?: BankAccount | null;
+  readonly skill?: number;
+  /** Round from which a used skill card works again. */
+  readonly skillReadyRound?: number;
+  /** A skill card that waits for its trigger (motorbike steps, gossip shield). */
+  readonly skillArmed?: boolean;
+  readonly rollPenalty?: number;
+  readonly buySurcharge?: boolean;
+  readonly skipNextTurn?: boolean;
+  readonly freeNextRent?: boolean;
+  readonly chosenRoll?: boolean;
+  readonly character?: number;
   readonly playerId: string;
   readonly name: string;
   readonly control: "human" | "bot";
@@ -180,7 +238,9 @@ export type PropertyState = {
   readonly owner: Seat | null;
   readonly level: BuildLevel;
   /** Power Cut: no rent until the owner's lap count reaches this value. */
+  readonly powerCutUntilRound?: number;
   readonly powerCutUntilLap?: number;
+  readonly silencedUntilRound?: number;
   /** Shield: absorbs the next attack card aimed at this property. */
   readonly shielded?: true;
 };
@@ -228,6 +288,18 @@ export type PendingDecision = DecisionBase &
         readonly sourceTile?: number;
       }
     | {
+        readonly kind: "tai-xiu";
+        readonly tile: number;
+        readonly bets: readonly number[];
+        readonly round: 1 | 2 | 3;
+        readonly lastRoll?: {
+          readonly side: "tai" | "xiu";
+          readonly dice: readonly [number, number, number];
+          readonly won: boolean;
+          readonly amount: number;
+        };
+      }
+    | {
         readonly kind: "sell";
         readonly targets: readonly number[];
         readonly creditor: Seat | null;
@@ -254,6 +326,19 @@ export const WORLD_EVENTS = [
   "concert",
   "tourism",
   "tax",
+  "traffic",
+  "blackout",
+  "inflation",
+  "subsidy",
+  "golden_hour",
+  "flood",
+  "food_fest",
+  "shark_tank",
+  "land_grab",
+  "tax_refund",
+  "charity_day",
+  "free_parking",
+  "night_owl",
 ] as const;
 export type WorldEvent = {
   readonly kind: (typeof WORLD_EVENTS)[number];
@@ -366,6 +451,7 @@ export type PlayerMovedEvent = {
 };
 export type SalaryPaidEvent = {
   readonly type: "SalaryPaid";
+  readonly bonus?: number;
   readonly seat: Seat;
   readonly amount: number;
   /** Legacy absolute balance retained for wire compatibility; the reducer credits amount. */
@@ -397,7 +483,38 @@ export type LeftIslandEvent = {
   readonly method: "doubles" | "released" | "paid" | "card";
 };
 export type GameOverEvent = { readonly type: "GameOver" } & GameResult;
+export type SkillUsedEvent = {
+  readonly type: "SkillUsed";
+  readonly seat: Seat;
+  readonly skill: number;
+  /** Set when the card starts resting; absent when only the arming changes. */
+  readonly readyRound?: number;
+  readonly armed?: boolean;
+};
+export type PlayerDebuffedEvent = {
+  readonly type: "PlayerDebuffed";
+  readonly seat: Seat;
+  readonly rollPenalty?: number;
+  readonly buySurcharge?: boolean;
+  readonly skipNextTurn?: boolean;
+  readonly freeNextRent?: boolean;
+  readonly chosenRoll?: boolean;
+};
+export type TileSilencedEvent = {
+  readonly type: "TileSilenced";
+  readonly tile: number;
+  readonly untilRound: number;
+};
+export type PositionsSwappedEvent = {
+  readonly type: "PositionsSwapped";
+  readonly a: Seat;
+  readonly b: Seat;
+};
 export type GameEvent =
+  | SkillUsedEvent
+  | PlayerDebuffedEvent
+  | TileSilencedEvent
+  | PositionsSwappedEvent
   | GameCreatedEvent
   | DiceRolledEvent
   | PlayerMovedEvent
@@ -525,6 +642,7 @@ export type GameEvent =
       readonly type: "PowerCut";
       readonly seat: Seat;
       readonly tile: number;
+      readonly untilRound?: number;
       readonly untilLap: number;
     }
   | {
@@ -533,6 +651,15 @@ export type GameEvent =
       readonly otherSeat: Seat;
       readonly tile: number;
       readonly otherTile: number;
+    }
+  | {
+      readonly type: "TaiXiuRolled";
+      readonly seat: Seat;
+      readonly tile: number;
+      readonly side: "tai" | "xiu";
+      readonly dice: readonly [number, number, number];
+      readonly won: boolean;
+      readonly amount: number;
     }
   | {
       readonly type: "PlayerBankrupt";
@@ -549,7 +676,10 @@ export type GameEvent =
       /** The new controller's name, when a person takes over a bot's place. */
       readonly name?: string;
     };
-export type RollAction = { readonly type: "Roll" };
+export type RollAction = {
+  readonly type: "Roll";
+  readonly chosenTotal?: number;
+};
 export type Action =
   | { readonly type: "Deposit" }
   | { readonly type: "Borrow" }
@@ -568,7 +698,13 @@ export type Action =
   | { readonly type: "Sell"; readonly tile: number }
   | { readonly type: "ChooseHost"; readonly tile: number }
   | { readonly type: "ChooseTarget"; readonly tile: number }
-  | { readonly type: "UseRentCard"; readonly card: RentCard };
+  | {
+      readonly type: "PlayTaiXiu";
+      readonly side: "tai" | "xiu";
+      readonly amount: number;
+    }
+  | { readonly type: "UseRentCard"; readonly card: RentCard }
+  | { readonly type: "UseSkill" };
 export type RuleError = {
   readonly code:
     | "not-active-seat"
@@ -592,6 +728,7 @@ export type EngineContext = {
   /** Permanent human seats, including those under temporary disconnect takeover. */
   readonly pauseSeats?: readonly Seat[];
   readonly dice?: readonly [number, number];
+  readonly taiXiuDice?: readonly [number, number, number];
   /** Fresh server uint32 words for live Chance draws; omit for seeded simulation. */
   readonly chanceEntropy?: readonly number[];
 };

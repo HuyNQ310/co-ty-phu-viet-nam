@@ -1,6 +1,79 @@
 import type { BuildLevel, BuildLevelConfig, EconomyRule } from "./types.js";
 
 /** Values shared by every frozen rule set. */
+export const CARD_BONUS = {
+  fixed: 40000,
+  landBase: 28000,
+  land: 3000,
+  lapBase: 30000,
+  lap: 4000,
+  cityBase: 30000,
+  city: 4000,
+  cap: 48000,
+};
+/** The four newer skill cards (rules 18+): ids 4 to 7. Percentages are integers. */
+export const SKILL_CARDS = {
+  soupPercent: 7,
+  soupCap: 70000,
+  creditorPercent: 8,
+  spenderStart: 55000,
+  spenderPercent: 5,
+  wardenStart: 15000,
+  wardenPercent: 12,
+  wardenCap: 30000,
+  // Skill cards 8 to 11 are used by hand before a roll (rules 19+).
+  activeStart: 25000,
+  motoFee: 20000,
+  motoSteps: 2,
+  motoRest: 4,
+  drinkSteal: 30000,
+  drinkRest: 5,
+  gossipPercent: 50,
+  gossipCap: 40000,
+  gossipRest: 7,
+  matchPay: 20000,
+  matchRest: 4,
+};
+/** 12 active troll skill cards (rules 18+): ids 0 to 11. */
+export const TROLL_CARDS = {
+  scaleBase: 2000000,
+  scaleMinPercent: 50,
+  scaleMaxPercent: 400,
+  scaleStep: 1000,
+  saltSteal: 30000,
+  saltRest: 4,
+  weddingFee: 20000,
+  weddingRest: 6,
+  lotteryWin: 80000,
+  lotteryLose: 40000,
+  lotteryRest: 5,
+  bomCodFee: 40000,
+  bomCodRest: 5,
+  ghostScatter: 30000,
+  ghostShieldPercent: 50,
+  ghostShieldCap: 60000,
+  ghostRest: 5,
+  grabPenalty: 2,
+  grabRest: 5,
+  slipperRest: 7,
+  karaokeRounds: 1,
+  karaokeRest: 6,
+  fakeGoodsPercent: 25,
+  fakeGoodsCap: 80000,
+  fakeGoodsRest: 6,
+  momRest: 10,
+  vibeRest: 6,
+  poorRentPercent: 30,
+  poorRest: 9,
+};
+// Legacy matches used character-based bonuses.
+export const SKILL_BONUS = {
+  traveller: 40000,
+  cat: 10000,
+  rabbit: 20000,
+  bear: 15000,
+  cap: 80000,
+};
 export const ECONOMY = {
   startingCash: 2_000_000,
   startSalary: 400_000,

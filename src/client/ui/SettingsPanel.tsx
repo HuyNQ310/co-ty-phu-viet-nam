@@ -1,7 +1,5 @@
 import {
   type KeyboardEvent,
-  lazy,
-  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,14 +12,13 @@ import { useLocale } from "../i18n.js";
 import type { RoomDebugState } from "../net/room-debug.js";
 import type { PingState } from "../net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "../settings/store.js";
-import { soundCue, unlockSound } from "../sound.js";
+import { soundCue, syncMusic, unlockSound } from "../sound.js";
 import ActionButton from "./ActionButton.js";
 import { fullMoney } from "./board-display.js";
+import { CharacterPicker } from "./Characters.js";
 import GraphicsToggle from "./GraphicsToggle.js";
 import Icon from "./Icon.js";
-
-const ModelGallery = lazy(() => import("./ModelGallery.js"));
-
+import ModelGallery from "./ModelGallery.js";
 import RoomDebug, { translatedRegion } from "./RoomDebug.js";
 import RoomSettingsFields, { type RoomSettingsProps } from "./RoomSettings.js";
 import StreamerToggle from "./StreamerToggle.js";
@@ -82,6 +79,9 @@ export default function SettingsPanel({
   const {
     lighting,
     sound,
+    music,
+    sfxVolume,
+    musicVolume,
     boardMap,
     boardZoom,
     boardViewLocked,
@@ -258,10 +258,17 @@ export default function SettingsPanel({
           <option value="night">{t("Nuit", "Night", "Ban đêm")}</option>
         </select>
       </div>
-      {boardMap === "vietnam" && (
-        <Suspense fallback={null}>
-          <ModelGallery />
-        </Suspense>
+      {boardMap === "vietnam" && <ModelGallery />}
+      {rules || hasGame ? (
+        <p>
+          {t(
+            "Choisissez le personnage dans le salon avant la partie.",
+            "Choose a character on your seat in the lobby before the match.",
+            "Chọn nhân vật và kỹ năng tại ghế của bạn trong phòng chờ trước khi bắt đầu.",
+          )}
+        </p>
+      ) : (
+        <CharacterPicker />
       )}
       <div className="settings-streamer">
         <StreamerToggle enabled={streamer} onChange={onStreamerChange} />
@@ -511,20 +518,79 @@ export default function SettingsPanel({
             </div>
           )}
           {value === "audio" && (
-            <label className="pause-view-lock">
-              <input
-                type="checkbox"
-                checked={sound ?? false}
-                onChange={(e) => {
-                  updateSettings({ sound: e.target.checked });
-                  if (e.target.checked) {
-                    unlockSound();
-                    soundCue("PropertyBought");
+            <div className="pause-video-settings">
+              <label className="pause-view-lock">
+                <input
+                  type="checkbox"
+                  checked={sound ?? false}
+                  onChange={(e) => {
+                    updateSettings({ sound: e.target.checked });
+                    if (e.target.checked) {
+                      unlockSound();
+                      soundCue("PropertyBought");
+                    }
+                  }}
+                />
+                {t("Effets sonores", "Sound effects", "Hiệu ứng âm thanh")}
+              </label>
+              <label className="pause-zoom-row">
+                <span>
+                  {t(
+                    "Volume des effets",
+                    "Effects volume",
+                    "Âm lượng hiệu ứng",
+                  )}
+                </span>
+                <input
+                  type="range"
+                  className="pause-zoom-slider"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round((sfxVolume ?? 0.8) * 100)}
+                  disabled={!sound}
+                  onChange={(e) =>
+                    updateSettings({ sfxVolume: Number(e.target.value) / 100 })
                   }
-                }}
-              />
-              {t("Effets sonores", "Sound effects", "Hiệu ứng âm thanh")}
-            </label>
+                />
+              </label>
+              <label className="pause-view-lock">
+                <input
+                  type="checkbox"
+                  checked={music ?? false}
+                  onChange={(e) => {
+                    updateSettings({ music: e.target.checked });
+                    if (e.target.checked) unlockSound();
+                    syncMusic();
+                  }}
+                />
+                {t("Musique d'ambiance", "Background music", "Nhạc nền nhẹ")}
+              </label>
+              <label className="pause-zoom-row">
+                <span>
+                  {t(
+                    "Volume de la musique",
+                    "Music volume",
+                    "Âm lượng nhạc nền",
+                  )}
+                </span>
+                <input
+                  type="range"
+                  className="pause-zoom-slider"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round((musicVolume ?? 0.45) * 100)}
+                  disabled={!music}
+                  onChange={(e) => {
+                    updateSettings({
+                      musicVolume: Number(e.target.value) / 100,
+                    });
+                    syncMusic();
+                  }}
+                />
+              </label>
+            </div>
           )}
           {value === "debug" && debugActive && (
             <div

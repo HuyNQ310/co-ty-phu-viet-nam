@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { defaultSeatAppearance } from "../../shared/character.js";
 import { createGame, DEFAULT_GAME_CONFIG } from "../../shared/engine/index.js";
 import { RoomConfigSchema } from "../../shared/protocol/index.js";
 import type { RoomDiagnostics } from "../../shared/protocol/room-diagnostics.js";
@@ -22,8 +21,6 @@ const welcome = {
       name: `Player ${seat + 1}`,
       control: seat === 0 ? "human" : null,
       online: seat === 0,
-      controller: null,
-      appearance: defaultSeatAppearance(seat),
     })),
   },
 };
@@ -325,7 +322,7 @@ describe("room debug server envelopes", () => {
           type: "events",
           fromSeq: 1,
           toSeq: 1,
-          events: [{ ...events[1], tile: 40 }],
+          events: [{ ...events[1], tile: 48 }],
         }),
       ),
     ).toThrow();
@@ -420,7 +417,7 @@ describe("room debug server envelopes", () => {
       parseServerMessage(
         JSON.stringify({
           type: "room-diagnostics",
-          value: { ...diagnostics, peers: Array(5).fill(diagnostics.peers[0]) },
+          value: { ...diagnostics, peers: Array(9).fill(diagnostics.peers[0]) },
         }),
       ),
     ).toThrow();
@@ -438,8 +435,6 @@ function lobby() {
       name: "Fixture",
       control: null,
       online: false,
-      controller: null,
-      appearance: defaultSeatAppearance(seat),
     })),
   };
 }
@@ -497,7 +492,6 @@ describe("room people at the client boundary", () => {
         control: "human",
         online: true,
         controller: seat === 1 ? 0 : null,
-        appearance: defaultSeatAppearance(seat),
       })),
     };
     const message = parseServerMessage(
@@ -536,55 +530,127 @@ describe("room people at the client boundary", () => {
   });
 });
 
-describe("spectator boundary parsing", () => {
-  it("preserves optional spectator on welcome.you and lobby.waiting without defaulting to false", () => {
-    const msg = parseServerMessage(
+describe("Spectator messages", () => {
+  it("keeps a viewer's identity and the lobby's viewer count", () => {
+    const parsed = parseServerMessage(
       JSON.stringify({
-        type: "welcome",
-        protocolVersion: 11,
-        you: { seat: null, member: "0123456789abcdef", spectator: true },
-        seq: 0,
-        snapshot: null,
-        lobby: {
-          ...lobby(),
-          waiting: [
-            {
-              id: "0123456789abcdef",
-              name: "Khan gia",
-              approved: true,
-              online: true,
-              spectator: true,
-            },
-            {
-              id: "fedcba9876543210",
-              name: "Cho ghe",
-              approved: false,
-              online: true,
-            },
-          ],
+        ...welcome,
+        you: {
+          seat: null,
+          member: null,
+          spectator: { id: "viewer-1", name: "Khán giả 1" },
         },
-        randomness: null,
+        lobby: {
+          ...welcome.lobby,
+          spectators: { enabled: true, count: 3 },
+        },
       }),
     );
-    if (msg.type !== "welcome") throw new Error("Expected welcome");
-    expect(msg.you).toEqual({
-      seat: null,
-      member: "0123456789abcdef",
-      spectator: true,
+    if (parsed.type !== "welcome") throw new Error("welcome expected");
+    expect(parsed.you.spectator).toEqual({
+      id: "viewer-1",
+      name: "Khán giả 1",
     });
-    expect(msg.lobby.waiting[0]).toEqual({
-      id: "0123456789abcdef",
-      name: "Khan gia",
-      approved: true,
-      online: true,
-      spectator: true,
-    });
-    expect(msg.lobby.waiting[1]).toEqual({
-      id: "fedcba9876543210",
-      name: "Cho ghe",
-      approved: false,
-      online: true,
-    });
-    expect("spectator" in msg.lobby.waiting[1]).toBe(false);
+    expect(parsed.lobby.spectators).toEqual({ enabled: true, count: 3 });
+  });
+
+  it("accepts a viewer's chat line without a seat and a cheer", () => {
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: "chat",
+          id: "c1",
+          seat: null,
+          spectator: true,
+          name: "Khán giả 1",
+          text: "Cố lên!",
+          mine: false,
+        }),
+      ),
+    ).toMatchObject({ seat: null, spectator: true });
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: "cheer",
+          id: "k1",
+          kind: "applause",
+          name: "Khán giả 1",
+          mine: false,
+        }),
+      ),
+    ).toMatchObject({ type: "cheer", kind: "applause" });
+  });
+
+  it("still rejects an unknown cheer kind", () => {
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          type: "cheer",
+          id: "k2",
+          kind: "bomb",
+          name: "x",
+          mine: false,
+        }),
+      ),
+    ).toThrow();
+  });
+});
+
+describe("lobby seat glbId parsing", () => {
+  it("preserves valid glbId strings, null, and omitted values in welcome and lobby messages", () => {
+    const seats = [
+      { ...welcome.lobby.seats[0], glbId: "gojo" },
+      { ...welcome.lobby.seats[1], glbId: "yasuo" },
+      { ...welcome.lobby.seats[2], glbId: null },
+      { ...welcome.lobby.seats[3] },
+    ];
+
+    const parsedWelcome = parseServerMessage(
+      JSON.stringify({
+        ...welcome,
+        lobby: { ...welcome.lobby, seats },
+      }),
+    );
+    expect(parsedWelcome.type).toBe("welcome");
+    if (parsedWelcome.type !== "welcome") throw new Error("welcome expected");
+    expect(parsedWelcome.lobby.seats[0].glbId).toBe("gojo");
+    expect(parsedWelcome.lobby.seats[1].glbId).toBe("yasuo");
+    expect(parsedWelcome.lobby.seats[2].glbId).toBeNull();
+    expect(parsedWelcome.lobby.seats[3].glbId).toBeUndefined();
+
+    const parsedLobby = parseServerMessage(
+      JSON.stringify({
+        type: "lobby",
+        lobby: { ...welcome.lobby, seats },
+      }),
+    );
+    expect(parsedLobby.type).toBe("lobby");
+    if (parsedLobby.type !== "lobby") throw new Error("lobby expected");
+    expect(parsedLobby.lobby.seats[0].glbId).toBe("gojo");
+    expect(parsedLobby.lobby.seats[1].glbId).toBe("yasuo");
+    expect(parsedLobby.lobby.seats[2].glbId).toBeNull();
+    expect(parsedLobby.lobby.seats[3].glbId).toBeUndefined();
+  });
+
+  it("rejects invalid glbId strings in welcome and lobby messages", () => {
+    const invalidSeats = welcome.lobby.seats.map((entry, index) =>
+      index === 0 ? { ...entry, glbId: "../evil" } : entry,
+    );
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          ...welcome,
+          lobby: { ...welcome.lobby, seats: invalidSeats },
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({
+          type: "lobby",
+          lobby: { ...welcome.lobby, seats: invalidSeats },
+        }),
+      ),
+    ).toThrow();
   });
 });

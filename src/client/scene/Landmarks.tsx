@@ -9,12 +9,19 @@ import {
   type Seat,
 } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
-import { nightAt, useSettings } from "../settings/store.js";
+import { useSettings } from "../settings/store.js";
 import { PLAYER_COLORS, tileName } from "../ui/board-display.js";
-import { LOT_TOP, tileCenter, tilePoint, type Vec3 } from "./board-layout.js";
+import {
+  LOT_TOP,
+  SIDE_STEPS,
+  tileCenter,
+  tilePoint,
+  type Vec3,
+} from "./board-layout.js";
 import { canvasTexture, labelTexture, mix } from "./board-textures.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
-import { litFacades } from "./night.js";
+import { Surface } from "./Surface.js";
+
 import { siteGeometry } from "./vietnam-sites.js";
 
 // Small original landmarks on the island, championship and world-tour corners;
@@ -87,7 +94,7 @@ function at(
   z: number,
   y = LOT_TOP,
 ): [number, number, number] {
-  const [worldX, worldZ] = tilePoint(corner, x, z);
+  const [worldX, worldZ] = tilePoint((corner / 8) * SIDE_STEPS, x, z);
   return [worldX, y, worldZ];
 }
 
@@ -125,7 +132,7 @@ const IVORY = "#fbf6ec";
 const CORAL = "#e2574a";
 const GLASS = "#56b4d8";
 
-export type Part = {
+type Part = {
   geometry: THREE.BufferGeometry;
   /** Omitted when the geometry already carries its own colours. */
   color?: string;
@@ -315,7 +322,7 @@ const STADIUM = {
   flagPole: 0.075,
 } as const;
 
-const STADIUM_ANCHOR = at(STADIUM.corner, STADIUM.x, STADIUM.z);
+const stadiumAnchor = () => at(STADIUM.corner, STADIUM.x, STADIUM.z);
 
 /** Underside of the tilted canopy above a round-space point (before squash). */
 function roofUnderside(z: number) {
@@ -803,13 +810,9 @@ function Stadium({
   });
 
   return (
-    <group position={STADIUM_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+    <group position={stadiumAnchor()} rotation={[0, SCREEN_YAW, 0]}>
       <mesh geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial
-          vertexColors
-          roughness={0.7}
-          side={THREE.DoubleSide}
-        />
+        <Surface vertexColors roughness={0.7} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={accents}>
         <meshStandardMaterial
@@ -899,7 +902,7 @@ const AIRPORT = {
   windsock: { x: 0.66, z: -0.2, height: 0.22 },
 } as const;
 
-const AIRPORT_ANCHOR = at(AIRPORT.corner, 0, 0);
+const airportAnchor = () => at(AIRPORT.corner, 0, 0);
 
 function airportBody() {
   const { terminal, tower, windsock } = AIRPORT;
@@ -1282,9 +1285,9 @@ function Airport({
   });
 
   return (
-    <group position={AIRPORT_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+    <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
       <mesh geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.7} />
+        <Surface vertexColors roughness={0.7} />
       </mesh>
       <mesh geometry={glass} castShadow>
         <meshMatcapMaterial vertexColors matcap={glaze} />
@@ -1343,46 +1346,731 @@ function Airport({
  * World points the landmarks reach up to, so the camera framing keeps the
  * stadium's lamps and flags and the control tower inside the free band.
  */
-export const LANDMARK_PEAKS: readonly Vec3[] = [
-  landmarkPoint(
-    STADIUM_ANCHOR,
-    0,
-    STADIUM.trophy.y + STADIUM.trophy.height * STADIUM.trophy.scale,
-    0,
-  ),
-  ...floodlightHeads().map(({ position }) =>
-    landmarkPoint(STADIUM_ANCHOR, position.x, position.y + 0.05, position.z),
-  ),
-  ...flagTops().map((top) =>
-    landmarkPoint(STADIUM_ANCHOR, top.x, top.y, top.z),
-  ),
-  landmarkPoint(
-    STADIUM_ANCHOR,
-    0,
-    roofUnderside(-STADIUM.roof.outer) + STADIUM.roof.depth + 0.02,
-    -STADIUM.roof.outer * Math.cos(STADIUM.roof.tilt) * STADIUM.squash,
-  ),
-  landmarkPoint(
-    AIRPORT_ANCHOR,
-    AIRPORT.tower.x,
-    AIRPORT.tower.top + 0.02,
-    AIRPORT.tower.z,
-  ),
-];
+export function landmarkPeaks(): readonly Vec3[] {
+  return [
+    landmarkPoint(
+      stadiumAnchor(),
+      0,
+      STADIUM.trophy.y + STADIUM.trophy.height * STADIUM.trophy.scale,
+      0,
+    ),
+    ...floodlightHeads().map(({ position }) =>
+      landmarkPoint(stadiumAnchor(), position.x, position.y + 0.05, position.z),
+    ),
+    ...flagTops().map((top) =>
+      landmarkPoint(stadiumAnchor(), top.x, top.y, top.z),
+    ),
+    landmarkPoint(
+      stadiumAnchor(),
+      0,
+      roofUnderside(-STADIUM.roof.outer) + STADIUM.roof.depth + 0.02,
+      -STADIUM.roof.outer * Math.cos(STADIUM.roof.tilt) * STADIUM.squash,
+    ),
+    landmarkPoint(
+      airportAnchor(),
+      AIRPORT.tower.x,
+      AIRPORT.tower.top + 0.02,
+      AIRPORT.tower.z,
+    ),
+  ];
+}
+export const LANDMARK_PEAKS = landmarkPeaks();
 
 // Screen-down offset (toward the camera) of each corner's printed name.
 const LABEL_DROP: Record<number, number> = { 8: 0.42, 16: 0.28, 24: 0.42 };
 
+function HoaLoDecor({
+  animated,
+  hasPrisoner,
+}: {
+  animated: boolean;
+  hasPrisoner: boolean;
+}) {
+  const beacon = useRef<THREE.Mesh>(null);
+  const sweep = useRef<THREE.Group>(null);
+  const guard1 = useRef<THREE.Group>(null);
+  const guard2 = useRef<THREE.Group>(null);
+  const flag = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    const t = animated ? clock.elapsedTime : 0;
+    if (beacon.current) beacon.current.rotation.y = t * 2.2;
+    if (sweep.current) sweep.current.rotation.y = Math.sin(t * 1.4) * 0.75;
+    if (guard1.current) {
+      const s = Math.sin(t * 0.9);
+      const c = Math.cos(t * 0.9);
+      guard1.current.position.x = s * 0.22;
+      guard1.current.position.y =
+        0.015 + (animated ? Math.abs(Math.sin(t * 7.5)) * 0.008 : 0);
+      guard1.current.rotation.y = c >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    if (guard2.current) {
+      const s = Math.sin(t * 0.75 + 1.5);
+      const c = Math.cos(t * 0.75 + 1.5);
+      guard2.current.position.x = s * 0.18;
+      guard2.current.position.y =
+        0.015 + (animated ? Math.abs(Math.sin(t * 7.5 + 1.2)) * 0.008 : 0);
+      guard2.current.rotation.y = c >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    if (flag.current) {
+      flag.current.rotation.y = Math.sin(t * 3.4) * 0.22;
+    }
+  });
+  return (
+    <group>
+      {/* Stone entrance road extending to front tip and side paths to wing gardens */}
+      <mesh position={[0, 0.002, 0.48]} receiveShadow>
+        <boxGeometry args={[0.24, 0.004, 0.34]} />
+        <meshStandardMaterial color="#b99c74" roughness={0.92} />
+      </mesh>
+      {[-0.125, 0.125].map((cx) => (
+        <mesh key={`curb-${cx}`} position={[cx, 0.005, 0.48]} receiveShadow>
+          <boxGeometry args={[0.016, 0.008, 0.34]} />
+          <meshStandardMaterial color="#8d755a" roughness={0.9} />
+        </mesh>
+      ))}
+      {[-0.48, 0.48].map((px) => (
+        <mesh
+          key={`spath-${px}`}
+          position={[px, 0.004, 0.06]}
+          rotation={[0, px < 0 ? 0.45 : -0.45, 0]}
+          receiveShadow
+        >
+          <boxGeometry args={[0.28, 0.006, 0.08]} />
+          <meshStandardMaterial color="#b99c74" roughness={0.92} />
+        </mesh>
+      ))}
+      {/* Stone courtyard apron and central walkway */}
+      <mesh position={[0, 0.006, 0.255]} receiveShadow>
+        <boxGeometry args={[0.88, 0.012, 0.24]} />
+        <meshStandardMaterial color="#cbb08a" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.013, 0.265]} receiveShadow>
+        <boxGeometry args={[0.24, 0.006, 0.22]} />
+        <meshStandardMaterial color="#9e8770" roughness={0.88} />
+      </mesh>
+      {/* Animated patrolling prison guards with lanterns */}
+      {[
+        { ref: guard1, z: 0.29 },
+        { ref: guard2, z: -0.2 },
+      ].map(({ ref, z }) => (
+        <group key={z} ref={ref} position={[0, 0.015, z]}>
+          <mesh position={[0, 0.032, 0]} castShadow>
+            <capsuleGeometry args={[0.015, 0.024, 4, 6]} />
+            <meshStandardMaterial color="#5d6b3c" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.062, 0]} castShadow>
+            <sphereGeometry args={[0.014, 8, 6]} />
+            <meshStandardMaterial color="#f2c49b" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, 0.075, 0]}>
+            <cylinderGeometry args={[0.017, 0.015, 0.009, 8]} />
+            <meshStandardMaterial color="#3c4726" roughness={0.75} />
+          </mesh>
+          <mesh position={[0.018, 0.036, 0.01]}>
+            <sphereGeometry args={[0.008, 6, 5]} />
+            <meshStandardMaterial
+              color="#ffe28a"
+              emissive="#ffaa33"
+              emissiveIntensity={1.1}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Waving red flag on the rear tall watchtower */}
+      <group position={[0, 0.48, -0.46]}>
+        <mesh position={[0, 0.05, 0]}>
+          <cylinderGeometry args={[0.004, 0.005, 0.1, 6]} />
+          <meshStandardMaterial color="#f4c24f" />
+        </mesh>
+        <mesh ref={flag} position={[0.028, 0.078, 0]}>
+          <boxGeometry args={[0.054, 0.034, 0.004]} />
+          <meshStandardMaterial color="#c93b2b" roughness={0.7} />
+        </mesh>
+      </group>
+      {/* Side fortress perimeter walls */}
+      {[-0.43, 0.43].map((wx) => (
+        <group key={wx} position={[wx, 0.085, 0.14]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[0.045, 0.17, 0.44]} />
+            <meshStandardMaterial color="#d4ab79" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, -0.065, 0]} castShadow>
+            <boxGeometry args={[0.052, 0.04, 0.45]} />
+            <meshStandardMaterial color="#9f5f39" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.095, 0]}>
+            <boxGeometry args={[0.054, 0.02, 0.45]} />
+            <meshStandardMaterial color="#824232" roughness={0.78} />
+          </mesh>
+        </group>
+      ))}
+      {/* Front flanking fortress walls leaving wide central gate entrance */}
+      {[-0.295, 0.295].map((fx) => (
+        <group key={fx} position={[fx, 0.075, 0.35]}>
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[0.26, 0.15, 0.04]} />
+            <meshStandardMaterial color="#d4ab79" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, 0.084, 0]}>
+            <boxGeometry args={[0.27, 0.018, 0.048]} />
+            <meshStandardMaterial color="#824232" roughness={0.78} />
+          </mesh>
+          {/* Decorative wall iron spikes */}
+          {[-0.08, 0, 0.08].map((sx) => (
+            <mesh key={sx} position={[sx, 0.106, 0]}>
+              <coneGeometry args={[0.008, 0.024, 4]} />
+              <meshStandardMaterial
+                color="#3c424a"
+                metalness={0.5}
+                roughness={0.4}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Gate iron bars */}
+      {[-0.042, -0.014, 0.014, 0.042].map((bx) => (
+        <mesh key={bx} position={[bx, 0.13, 0.128]}>
+          <cylinderGeometry args={[0.004, 0.004, 0.14, 6]} />
+          <meshStandardMaterial
+            color="#3c424a"
+            metalness={0.5}
+            roughness={0.4}
+          />
+        </mesh>
+      ))}
+      {/* Warm gate lanterns and entrance bollards */}
+      {[-0.14, 0.14].map((lx) => (
+        <group key={lx}>
+          <mesh position={[lx, 0.27, 0.14]}>
+            <sphereGeometry args={[0.02, 8, 6]} />
+            <meshStandardMaterial
+              color="#ffd670"
+              emissive="#ff9f33"
+              emissiveIntensity={0.85}
+            />
+          </mesh>
+          <mesh position={[lx * 1.15, 0.05, 0.35]} castShadow>
+            <cylinderGeometry args={[0.018, 0.022, 0.1, 8]} />
+            <meshStandardMaterial color="#b98657" roughness={0.8} />
+          </mesh>
+          <mesh position={[lx * 1.15, 0.112, 0.35]}>
+            <sphereGeometry args={[0.016, 8, 6]} />
+            <meshStandardMaterial
+              color="#ffe28a"
+              emissive="#ff9f33"
+              emissiveIntensity={0.85}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Four corner watchtowers (front and rear flanks) */}
+      {[
+        [-0.425, 0.345, 0.22],
+        [0.425, 0.345, 0.22],
+        [-0.425, -0.075, 0.28],
+        [0.425, -0.075, 0.28],
+      ].map(([tx, tz, th]) => (
+        <group key={`${tx}-${tz}`} position={[tx, th / 2 + 0.01, tz]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.042, 0.048, th, 8]} />
+            <meshStandardMaterial color="#d4ab79" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, th / 2 + 0.032, 0]} castShadow>
+            <coneGeometry args={[0.058, 0.068, 8]} />
+            <meshStandardMaterial color="#a6432e" roughness={0.75} />
+          </mesh>
+          <mesh position={[0, th / 2 - 0.025, 0.04]}>
+            <boxGeometry args={[0.016, 0.026, 0.01]} />
+            <meshStandardMaterial
+              color="#302f34"
+              emissive={hasPrisoner ? "#ff9f33" : "#403020"}
+              emissiveIntensity={hasPrisoner ? 0.7 : 0.2}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Sentry guard booth and striped barrier near front gate */}
+      <group position={[-0.22, 0.012, 0.25]}>
+        <mesh position={[0, 0.055, 0]} castShadow>
+          <boxGeometry args={[0.065, 0.11, 0.065]} />
+          <meshStandardMaterial color="#e4ab51" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.125, 0]} castShadow>
+          <coneGeometry args={[0.054, 0.04, 4]} />
+          <meshStandardMaterial color="#a6432e" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.065, 0.034]}>
+          <boxGeometry args={[0.032, 0.04, 0.004]} />
+          <meshStandardMaterial color="#2a2d34" />
+        </mesh>
+      </group>
+      {/* Courtyard trees and planters */}
+      {[-0.31, 0.31].map((px) => (
+        <group key={px} position={[px, 0.012, 0.23]}>
+          <mesh position={[0, 0.014, 0]} castShadow>
+            <cylinderGeometry args={[0.04, 0.044, 0.028, 8]} />
+            <meshStandardMaterial color="#9f5f39" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.048, 0]}>
+            <cylinderGeometry args={[0.01, 0.012, 0.06, 6]} />
+            <meshStandardMaterial color="#6d4a30" />
+          </mesh>
+          <mesh position={[0, 0.1, 0]} castShadow>
+            <dodecahedronGeometry args={[0.052, 0]} />
+            <meshStandardMaterial color="#4b9956" />
+          </mesh>
+        </group>
+      ))}
+      {/* Rear prison compound yard, cellblock wings, and central rear watchtower */}
+      <mesh position={[0, 0.006, -0.3]} receiveShadow>
+        <boxGeometry args={[0.72, 0.012, 0.28]} />
+        <meshStandardMaterial color="#cbb08a" roughness={0.9} />
+      </mesh>
+      {[-0.22, 0.22].map((cx) => (
+        <group key={`cell-${cx}`} position={[cx, 0.012, -0.3]}>
+          <mesh position={[0, 0.07, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.24, 0.14, 0.15]} />
+            <meshStandardMaterial color="#e4ab51" roughness={0.82} />
+          </mesh>
+          <mesh position={[0, 0.155, 0]} castShadow>
+            <boxGeometry args={[0.26, 0.03, 0.17]} />
+            <meshStandardMaterial color="#a6432e" roughness={0.76} />
+          </mesh>
+          {[-0.06, 0, 0.06].map((wx) => (
+            <mesh key={wx} position={[wx, 0.085, 0.078]}>
+              <boxGeometry args={[0.03, 0.04, 0.008]} />
+              <meshStandardMaterial color="#302f34" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Rear tall central watchtower */}
+      <group position={[0, 0.012, -0.46]}>
+        <mesh position={[0, 0.18, 0]} castShadow>
+          <cylinderGeometry args={[0.046, 0.056, 0.36, 8]} />
+          <meshStandardMaterial color="#d4ab79" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.39, 0]} castShadow>
+          <coneGeometry args={[0.068, 0.08, 8]} />
+          <meshStandardMaterial color="#a6432e" roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.32, 0]}>
+          <cylinderGeometry args={[0.052, 0.052, 0.03, 8]} />
+          <meshStandardMaterial
+            color="#302f34"
+            emissive={hasPrisoner ? "#ff9f33" : "#403020"}
+            emissiveIntensity={hasPrisoner ? 0.85 : 0.25}
+          />
+        </mesh>
+      </group>
+      {/* Left and right outer diamond wing gardens and heritage lamps */}
+      {[-0.58, 0.58].map((sx) => (
+        <group key={`wing-${sx}`} position={[sx, 0.01, -0.02]}>
+          <mesh position={[0, 0.005, 0]} receiveShadow>
+            <cylinderGeometry args={[0.14, 0.15, 0.01, 10]} />
+            <meshStandardMaterial color="#b99c74" roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.045, 0]}>
+            <cylinderGeometry args={[0.01, 0.012, 0.07, 6]} />
+            <meshStandardMaterial color="#6d4a30" />
+          </mesh>
+          <mesh position={[0, 0.095, 0]} castShadow>
+            <dodecahedronGeometry args={[0.055, 0]} />
+            <meshStandardMaterial color="#4b9956" />
+          </mesh>
+          <mesh position={[sx > 0 ? -0.08 : 0.08, 0.06, 0.06]} castShadow>
+            <cylinderGeometry args={[0.006, 0.008, 0.12, 6]} />
+            <meshStandardMaterial color="#373c44" />
+          </mesh>
+          <mesh position={[sx > 0 ? -0.08 : 0.08, 0.128, 0.06]}>
+            <sphereGeometry args={[0.016, 8, 6]} />
+            <meshStandardMaterial
+              color="#ffe28a"
+              emissive="#ff9f33"
+              emissiveIntensity={0.8}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Alert beacon and sweeping searchlight when a player is inside */}
+      {hasPrisoner && (
+        <group position={[0, 0.44, 0.11]}>
+          <mesh ref={beacon}>
+            <octahedronGeometry args={[0.034, 0]} />
+            <meshStandardMaterial
+              color="#ff5a4a"
+              emissive="#ff3b2e"
+              emissiveIntensity={1.35}
+            />
+          </mesh>
+          <group ref={sweep} position={[0, -0.02, 0.02]}>
+            <mesh position={[0, -0.1, 0.11]} rotation={[0.95, 0, 0]}>
+              <coneGeometry args={[0.11, 0.26, 12, 1, true]} />
+              <meshBasicMaterial
+                color="#ffb866"
+                transparent
+                opacity={0.18}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          </group>
+        </group>
+      )}
+    </group>
+  );
+}
+
+const CONCERT_CROWD_COLORS = ["#44f5ff", "#ff439b", "#ffca38", "#a970ff"];
+const CONCERT_CROWD_COUNT = 22;
+
+function ConcertDecor({
+  animated,
+  hostSeat,
+}: {
+  animated: boolean;
+  hostSeat: Seat | null;
+}) {
+  const accent = hostSeat === null ? "#51edff" : PLAYER_COLORS[hostSeat];
+  const crowd = useRef<THREE.InstancedMesh>(null);
+  const sticks = useRef<THREE.InstancedMesh>(null);
+  const sparkles = useRef<THREE.InstancedMesh>(null);
+  const leftBeam = useRef<THREE.Mesh>(null);
+  const rightBeam = useRef<THREE.Mesh>(null);
+  const dancer1 = useRef<THREE.Group>(null);
+  const dancer2 = useRef<THREE.Group>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const crowdSpots = useMemo(() => {
+    const list: { x: number; z: number; phase: number; color: string }[] = [];
+    for (let i = 0; i < CONCERT_CROWD_COUNT; i++) {
+      const row = i < 10 ? 0 : 1;
+      const idx = row === 0 ? i : i - 10;
+      const count = row === 0 ? 10 : 12;
+      const span = row === 0 ? 0.62 : 0.72;
+      const rawX = -span / 2 + (idx / (count - 1)) * span;
+      // Leave a small central aisle clear in front of the stage.
+      const x = rawX + (rawX < 0 ? -0.025 : 0.025);
+      const z = 0.205 + row * 0.068 + Math.abs(rawX) * 0.04;
+      list.push({
+        x,
+        z,
+        phase: i * 0.63,
+        color: CONCERT_CROWD_COLORS[i % CONCERT_CROWD_COLORS.length],
+      });
+    }
+    return list;
+  }, []);
+
+  useEffect(() => {
+    const stickMesh = sticks.current;
+    const crowdMesh = crowd.current;
+    const sparkleMesh = sparkles.current;
+    if (!stickMesh || !crowdMesh) return;
+    const col = new THREE.Color();
+    for (let i = 0; i < crowdSpots.length; i++) {
+      col.set(crowdSpots[i].color);
+      stickMesh.setColorAt(i, col);
+      col.set(i % 2 === 0 ? "#382468" : "#4c2d8a");
+      crowdMesh.setColorAt(i, col);
+    }
+    if (stickMesh.instanceColor) stickMesh.instanceColor.needsUpdate = true;
+    if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
+    if (sparkleMesh) {
+      for (let i = 0; i < 12; i++) {
+        col.set(CONCERT_CROWD_COLORS[i % CONCERT_CROWD_COLORS.length]);
+        sparkleMesh.setColorAt(i, col);
+      }
+      if (sparkleMesh.instanceColor)
+        sparkleMesh.instanceColor.needsUpdate = true;
+    }
+  }, [crowdSpots]);
+
+  useFrame(({ clock }) => {
+    const t = animated ? clock.elapsedTime : 0;
+    if (leftBeam.current) {
+      leftBeam.current.rotation.z = -0.35 + Math.sin(t * 1.5) * 0.25;
+      leftBeam.current.rotation.x = 0.28 + Math.cos(t * 1.1) * 0.12;
+    }
+    if (rightBeam.current) {
+      rightBeam.current.rotation.z = 0.35 - Math.sin(t * 1.5 + 0.8) * 0.25;
+      rightBeam.current.rotation.x = 0.28 + Math.cos(t * 1.1 + 0.8) * 0.12;
+    }
+    if (dancer1.current) {
+      dancer1.current.position.y =
+        0.012 + (animated ? Math.abs(Math.sin(t * 5.6)) * 0.025 : 0);
+      dancer1.current.rotation.z = animated ? Math.sin(t * 5.6) * 0.12 : 0;
+    }
+    if (dancer2.current) {
+      dancer2.current.position.y =
+        0.012 + (animated ? Math.abs(Math.sin(t * 5.6 + 1.4)) * 0.025 : 0);
+      dancer2.current.rotation.z = animated
+        ? Math.sin(t * 5.6 + 1.4) * 0.12
+        : 0;
+    }
+    const sparkleMesh = sparkles.current;
+    if (sparkleMesh) {
+      for (let i = 0; i < 12; i++) {
+        const phase = ((animated ? t * 0.45 : 0) + i / 12) % 1;
+        const angle = i * 2.39996 + t * 0.4;
+        const rad = 0.22 + (i % 3) * 0.14;
+        dummy.position.set(
+          Math.cos(angle) * rad,
+          0.16 + phase * 0.34,
+          0.08 + Math.sin(angle) * rad * 0.45,
+        );
+        const s = Math.sin(phase * Math.PI) * 1.1 + 0.2;
+        dummy.rotation.set(t + i, t * 1.3, 0);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        sparkleMesh.setMatrixAt(i, dummy.matrix);
+      }
+      sparkleMesh.instanceMatrix.needsUpdate = true;
+    }
+    const crowdMesh = crowd.current;
+    const stickMesh = sticks.current;
+    if (!crowdMesh || !stickMesh) return;
+    for (let i = 0; i < crowdSpots.length; i++) {
+      const spot = crowdSpots[i];
+      const hop = animated
+        ? Math.abs(Math.sin(t * 5.2 + spot.phase)) * 0.016
+        : 0;
+      dummy.position.set(spot.x, 0.026 + hop, spot.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      crowdMesh.setMatrixAt(i, dummy.matrix);
+
+      const sway = animated ? Math.sin(t * 6.4 + spot.phase) * 0.35 : 0;
+      dummy.position.set(spot.x + 0.012, 0.048 + hop, spot.z - 0.006);
+      dummy.rotation.set(0.25, 0, sway);
+      dummy.updateMatrix();
+      stickMesh.setMatrixAt(i, dummy.matrix);
+    }
+    crowdMesh.instanceMatrix.needsUpdate = true;
+    stickMesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group>
+      {/* Neon VIP carpet runway extending to front tip */}
+      <mesh position={[0, 0.002, 0.47]} receiveShadow>
+        <boxGeometry args={[0.24, 0.004, 0.26]} />
+        <meshStandardMaterial color="#37165f" roughness={0.78} />
+      </mesh>
+      {[-0.125, 0.125].map((rx) => (
+        <mesh key={`vip-rail-${rx}`} position={[rx, 0.005, 0.47]}>
+          <boxGeometry args={[0.012, 0.006, 0.26]} />
+          <meshBasicMaterial color={accent} toneMapped={false} />
+        </mesh>
+      ))}
+      {/* Two animated hype dancers flanking the front entrance */}
+      {[
+        { ref: dancer1, x: -0.24, shirt: "#ff439b", stick: "#44f5ff" },
+        { ref: dancer2, x: 0.24, shirt: "#44f5ff", stick: "#ffca38" },
+      ].map(({ ref, x, shirt, stick }) => (
+        <group key={x} ref={ref} position={[x, 0.012, 0.4]}>
+          <mesh position={[0, 0.026, 0]} castShadow>
+            <capsuleGeometry args={[0.014, 0.022, 4, 6]} />
+            <meshStandardMaterial color={shirt} roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.054, 0]} castShadow>
+            <sphereGeometry args={[0.014, 8, 6]} />
+            <meshStandardMaterial color="#ffca99" roughness={0.65} />
+          </mesh>
+          <mesh
+            position={[x < 0 ? 0.02 : -0.02, 0.052, 0.006]}
+            rotation={[0, 0, x < 0 ? -0.4 : 0.4]}
+          >
+            <cylinderGeometry args={[0.004, 0.004, 0.036, 5]} />
+            <meshBasicMaterial color={stick} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Floating twinkling festival sparkles */}
+      <instancedMesh ref={sparkles} args={[undefined, undefined, 12]}>
+        <octahedronGeometry args={[0.014, 0]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+      {/* Expanded festival plaza deck and neon perimeter strips */}
+      <mesh position={[0, 0.005, 0.14]} receiveShadow>
+        <boxGeometry args={[1.14, 0.01, 0.44]} />
+        <meshStandardMaterial color="#23123f" roughness={0.78} />
+      </mesh>
+      <mesh position={[0, 0.011, 0.355]}>
+        <boxGeometry args={[1.14, 0.008, 0.012]} />
+        <meshBasicMaterial color={accent} toneMapped={false} />
+      </mesh>
+      {[-0.564, 0.564].map((ex) => (
+        <mesh key={ex} position={[ex, 0.011, 0.14]}>
+          <boxGeometry args={[0.012, 0.008, 0.44]} />
+          <meshBasicMaterial color="#ff439b" toneMapped={false} />
+        </mesh>
+      ))}
+      {/* Left and right festival merch / drink tents in outer wings */}
+      {[-0.54, 0.54].map((tx) => (
+        <group key={`tent-${tx}`} position={[tx, 0.01, 0.16]}>
+          <mesh position={[0, 0.032, 0]} castShadow>
+            <boxGeometry args={[0.11, 0.064, 0.12]} />
+            <meshStandardMaterial color="#341c60" roughness={0.75} />
+          </mesh>
+          <mesh position={[0, 0.082, 0]} castShadow>
+            <coneGeometry args={[0.095, 0.055, 4]} />
+            <meshStandardMaterial
+              color={tx < 0 ? "#ff439b" : "#44f5ff"}
+              roughness={0.55}
+            />
+          </mesh>
+          <mesh position={[tx < 0 ? 0.056 : -0.056, 0.038, 0]}>
+            <boxGeometry args={[0.006, 0.02, 0.09]} />
+            <meshBasicMaterial color="#ffca38" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Outer tall neon festival light pylons */}
+      {[-0.58, 0.58].map((px) => (
+        <group key={`pylon-${px}`} position={[px, 0.01, -0.06]}>
+          <mesh position={[0, 0.13, 0]} castShadow>
+            <cylinderGeometry args={[0.016, 0.022, 0.26, 8]} />
+            <meshStandardMaterial color="#1f1638" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.2, 0]}>
+            <torusGeometry args={[0.028, 0.006, 6, 12]} />
+            <meshBasicMaterial color={accent} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0.275, 0]}>
+            <octahedronGeometry args={[0.024, 0]} />
+            <meshBasicMaterial color="#ff439b" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Backstage tour buses and production compound behind the stage */}
+      <mesh position={[0, 0.005, -0.22]} receiveShadow>
+        <boxGeometry args={[0.84, 0.01, 0.22]} />
+        <meshStandardMaterial color="#1b1033" roughness={0.82} />
+      </mesh>
+      {[-0.3, 0.3].map((bx) => (
+        <group key={`bus-${bx}`} position={[bx, 0.01, -0.22]}>
+          <mesh position={[0, 0.035, 0]} castShadow>
+            <boxGeometry args={[0.16, 0.055, 0.068]} />
+            <meshStandardMaterial color="#2c1d52" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0.045, 0.035]}>
+            <boxGeometry args={[0.13, 0.014, 0.004]} />
+            <meshBasicMaterial color="#44f5ff" toneMapped={false} />
+          </mesh>
+          <mesh position={[bx < 0 ? 0.06 : -0.06, 0.042, 0]}>
+            <boxGeometry args={[0.045, 0.022, 0.07]} />
+            <meshBasicMaterial color="#ffca38" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Twin flanking speaker and truss towers */}
+      {[-0.42, 0.42].map((sx) => (
+        <group key={sx} position={[sx, 0.01, 0.1]}>
+          <mesh position={[0, 0.14, 0]} castShadow>
+            <boxGeometry args={[0.085, 0.28, 0.085]} />
+            <meshStandardMaterial color="#1f1638" roughness={0.65} />
+          </mesh>
+          {/* Stacked speaker grilles */}
+          {[0.05, 0.115, 0.18].map((sy) => (
+            <mesh key={sy} position={[0, sy, 0.044]}>
+              <boxGeometry args={[0.068, 0.045, 0.008]} />
+              <meshStandardMaterial color="#11131a" roughness={0.5} />
+            </mesh>
+          ))}
+          {/* Neon speaker trim and top spotlight pod */}
+          <mesh position={[0, 0.23, 0.044]}>
+            <boxGeometry args={[0.072, 0.012, 0.008]} />
+            <meshBasicMaterial color={accent} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0.295, 0]} castShadow>
+            <cylinderGeometry args={[0.024, 0.028, 0.032, 8]} />
+            <meshStandardMaterial
+              color="#2c2448"
+              metalness={0.4}
+              roughness={0.4}
+            />
+          </mesh>
+          <mesh position={[0, 0.312, 0.014]}>
+            <sphereGeometry args={[0.015, 8, 6]} />
+            <meshBasicMaterial color="#ffca38" toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Sweeping stage laser beams */}
+      <mesh ref={leftBeam} position={[-0.42, 0.31, 0.1]}>
+        <coneGeometry args={[0.09, 0.42, 10, 1, true]} />
+        <meshBasicMaterial
+          color="#44f5ff"
+          transparent
+          opacity={0.14}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh ref={rightBeam} position={[0.42, 0.31, 0.1]}>
+        <coneGeometry args={[0.09, 0.42, 10, 1, true]} />
+        <meshBasicMaterial
+          color="#ff439b"
+          transparent
+          opacity={0.14}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {/* Front-of-house sound booth and side neon totems */}
+      <group position={[0, 0.01, 0.33]}>
+        <mesh position={[0, 0.024, 0]} castShadow>
+          <boxGeometry args={[0.16, 0.048, 0.05]} />
+          <meshStandardMaterial color="#2f1c56" roughness={0.7} />
+        </mesh>
+        <mesh position={[0, 0.052, -0.008]} rotation={[-0.35, 0, 0]}>
+          <boxGeometry args={[0.12, 0.008, 0.032]} />
+          <meshBasicMaterial color="#44f5ff" toneMapped={false} />
+        </mesh>
+      </group>
+      {[-0.41, 0.41].map((px) => (
+        <group key={px} position={[px, 0.01, 0.31]}>
+          <mesh position={[0, 0.075, 0]} castShadow>
+            <cylinderGeometry args={[0.014, 0.018, 0.15, 8]} />
+            <meshStandardMaterial color="#241545" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.158, 0]}>
+            <octahedronGeometry args={[0.022, 0]} />
+            <meshBasicMaterial color={accent} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+      {/* Instanced dancing audience and glowing lightsticks */}
+      <instancedMesh
+        ref={crowd}
+        args={[undefined, undefined, CONCERT_CROWD_COUNT]}
+      >
+        <capsuleGeometry args={[0.012, 0.018, 4, 6]} />
+        <meshStandardMaterial roughness={0.7} />
+      </instancedMesh>
+      <instancedMesh
+        ref={sticks}
+        args={[undefined, undefined, CONCERT_CROWD_COUNT]}
+      >
+        <cylinderGeometry args={[0.003, 0.003, 0.028, 5]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+    </group>
+  );
+}
+
 function VNLandmark({
-  night,
   animated = false,
   concert,
   hostSeat,
+  hasPrisoner = false,
 }: {
   animated?: boolean;
-  night: boolean;
   concert: boolean;
   hostSeat: Seat | null;
+  hasPrisoner?: boolean;
 }) {
   const geometry = useMemo(
     () => siteGeometry(concert ? "ConcertHost" : "Nhà tù Hỏa Lò"),
@@ -1391,17 +2079,12 @@ function VNLandmark({
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <group
-      position={concert ? STADIUM_ANCHOR : at(8, 0, 0)}
+      position={concert ? stadiumAnchor() : at(8, 0, 0)}
       rotation={[0, SCREEN_YAW, 0]}
       scale={concert ? 1.35 : 1.12}
     >
       <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial
-          {...(night ? { onBeforeCompile: litFacades } : {})}
-          key={String(night)}
-          vertexColors
-          roughness={0.75}
-        />
+        <Surface illuminated vertexColors roughness={0.75} />
       </mesh>
       {concert ? (
         <>
@@ -1415,9 +2098,13 @@ function VNLandmark({
               color={hostSeat === null ? "#51edff" : PLAYER_COLORS[hostSeat]}
             />
           </mesh>
+          <ConcertDecor animated={animated} hostSeat={hostSeat} />
         </>
       ) : (
-        <Sign text="HỎA LÒ" position={[0, 0.352, 0.134]} width={0.235} />
+        <>
+          <Sign text="HỎA LÒ" position={[0, 0.352, 0.134]} width={0.235} />
+          <HoaLoDecor animated={animated} hasPrisoner={hasPrisoner} />
+        </>
       )}
     </group>
   );
@@ -1454,7 +2141,7 @@ function CornerLabel({
   );
   const [x, z] = tileCenter(corner);
   // The diamond narrows towards its lower tip. Keep the longest line above it.
-  if (boardMap === "vietnam" && corner === 24) {
+  if (boardMap === "vietnam" && corner === SIDE_STEPS * 3) {
     const words = name.split(" ");
     return (
       <>
@@ -1475,13 +2162,13 @@ function CornerLabel({
       </>
     );
   }
-  const prison = boardMap === "vietnam" && corner === 8;
+  const prison = boardMap === "vietnam" && corner === SIDE_STEPS;
   return (
     <CornerLine
       text={name}
       x={x}
       z={z}
-      drop={prison ? 0.33 : (LABEL_DROP[corner] ?? 0)}
+      drop={prison ? 0.33 : (LABEL_DROP[(corner / SIDE_STEPS) * 8] ?? 0)}
       width={prison ? 1.12 : 1.55}
     />
   );
@@ -1530,8 +2217,7 @@ export function Landmarks({
   animated?: boolean;
   lowGraphics?: boolean;
 }) {
-  const { boardMap, lighting } = useSettings();
-  const night = nightAt(lighting, state?.round);
+  const { boardMap } = useSettings();
   const vietnam = boardMap === "vietnam";
   const glaze = useDisposable(glassMatcap);
   const host = state?.championshipHost ?? null;
@@ -1541,14 +2227,14 @@ export function Landmarks({
     <group>
       {vietnam ? (
         <>
-          <VNLandmark night={night} concert={false} hostSeat={null} />
           <VNLandmark
-            night={night}
-            concert
+            concert={false}
+            hostSeat={null}
             animated={animated}
-            hostSeat={hostSeat}
+            hasPrisoner={Boolean(state?.players.some((p) => p.onIsland))}
           />
-          <group position={AIRPORT_ANCHOR} rotation={[0, SCREEN_YAW, 0]}>
+          <VNLandmark concert animated={animated} hostSeat={hostSeat} />
+          <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
             <mesh position={[0.09, 0.21, -0.44]}>
               <boxGeometry args={[0.52, 0.14, 0.04]} />
               <meshStandardMaterial color="#0a5973" />
@@ -1570,7 +2256,9 @@ export function Landmarks({
       )}
       <Airport animated={animated} glaze={glaze} />
       {getBoard(boardRule)
-        .filter((tile) => tile.index % 8 === 0 && tile.kind !== "start")
+        .filter(
+          (tile) => tile.index % SIDE_STEPS === 0 && tile.kind !== "start",
+        )
         .map((tile) => (
           <CornerLabel
             key={tile.index}
