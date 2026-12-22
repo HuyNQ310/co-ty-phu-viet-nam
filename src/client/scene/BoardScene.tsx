@@ -1848,6 +1848,7 @@ function Pawn({
   active,
   jailed = false,
   animated = true,
+  castShadow = true,
   groupRef,
 }: {
   seat: Seat;
@@ -1855,6 +1856,7 @@ function Pawn({
   active: boolean;
   jailed?: boolean;
   animated?: boolean;
+  castShadow?: boolean;
   expression?: number;
   look?: number;
   leader: boolean;
@@ -1907,7 +1909,7 @@ function Pawn({
   useEffect(() => () => figure?.dispose(), [figure]);
   const mascotNode = figure ? (
     <>
-      <mesh geometry={figure} castShadow>
+      <mesh geometry={figure} castShadow={castShadow}>
         <meshStandardMaterial
           key={String(night)}
           {...(night ? { onBeforeCompile: litPawns } : {})}
@@ -1962,6 +1964,7 @@ function Pawn({
               idleClip={glbEntry?.idleClip}
               night={night}
               animated={animated}
+              castShadow={castShadow}
               fallback={mascotNode}
               onReady={() => setGlbReadyFor(glbUrl)}
               onError={() => setGlbFailedFor(glbUrl)}
@@ -3755,6 +3758,7 @@ function SceneContent(
                   state?.players.find((p) => p.seat === seat)?.onIsland,
               )}
               animated={ambient}
+              castShadow={!props.lowGraphics && props.quality === 0}
               expression={
                 state?.players.find((p) => p.seat === seat)?.onIsland
                   ? 3
