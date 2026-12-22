@@ -7,7 +7,7 @@ import { litPawns } from "./night.js";
 
 const gltfCache = new Map<string, Promise<GLTF>>();
 
-async function loadGltfModules() {
+export async function loadGltfModules() {
   return Promise.all([
     import("three/examples/jsm/loaders/GLTFLoader.js"),
     import("three/examples/jsm/utils/SkeletonUtils.js"),
@@ -15,7 +15,7 @@ async function loadGltfModules() {
   ]);
 }
 
-function loadGltf(url: string): Promise<GLTF> {
+export function loadGltf(url: string): Promise<GLTF> {
   const isBlob = url.startsWith("blob:");
   if (!isBlob) {
     const cached = gltfCache.get(url);

@@ -65,6 +65,7 @@ import {
 } from "./glb-registry.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
+import { SpaceWhale } from "./SpaceWhale.js";
 import { Climate, Surface } from "./Surface.js";
 import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
 import { siteGeometry } from "./vietnam-sites.js";
@@ -3672,6 +3673,7 @@ function SceneContent(props: BoardProps) {
               still={!ambient}
             />
           )}
+          {!preview && !props.lowGraphics && <SpaceWhale animated={ambient} />}
           <BoardBase
             season={season}
             sky={sky}
