@@ -59,6 +59,7 @@ export async function enterRoom(
   bots = 0,
   watch = false,
   looks?: number[],
+  glbIds?: (string | null)[],
 ): Promise<RoomCredentials> {
   let response: Response;
   try {
@@ -67,8 +68,18 @@ export async function enterRoom(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         code
-          ? { name, ...(watch ? { watch } : {}) }
-          : { name, config, bots, looks },
+          ? {
+              name,
+              ...(watch
+                ? { watch }
+                : {
+                    ...(looks?.[0] !== undefined ? { look: looks[0] } : {}),
+                    ...(glbIds !== undefined
+                      ? { glbId: glbIds[0] ?? null }
+                      : {}),
+                  }),
+            }
+          : { name, config, bots, looks, ...(glbIds ? { glbIds } : {}) },
       ),
     });
   } catch {
@@ -703,8 +714,21 @@ export function useRoom(credentials: RoomCredentials | null) {
         action,
         ...(seat === undefined ? {} : { seat }),
       }),
-    character: (seat: Seat, value: number, color: number, skill: number) =>
-      lobbyOp({ type: "character", seat, value, color, skill }),
+    character: (
+      seat: Seat,
+      value: number,
+      color: number,
+      skill: number,
+      glbId?: string | null,
+    ) =>
+      lobbyOp({
+        type: "character",
+        seat,
+        value,
+        color,
+        skill,
+        ...(glbId !== undefined ? { glbId } : {}),
+      }),
     start: (fillBots = true) => lobbyOp({ type: "start", fillBots }),
     settings: (config: RoomConfig) => lobbyOp({ type: "settings", config }),
     addBot: (seat: Seat) => lobbyOp({ type: "add-bot", seat }),

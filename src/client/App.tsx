@@ -60,6 +60,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import type { PrisonMoment } from "./scene/BoardScene.js";
+import { initialGlbIds } from "./scene/glb-registry.js";
 import { updateSettings, useSettings } from "./settings/store.js";
 import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
@@ -83,7 +84,7 @@ import { botDifficultyName } from "./ui/bot-display.js";
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
 import Changelog from "./ui/Changelog.js";
-import { initialLooks } from "./ui/Characters.js";
+import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
 import { cardName } from "./ui/chance-display.js";
 import DiceExplanation from "./ui/DiceExplanation.js";
 import FlatDice from "./ui/FlatDice.js";
@@ -121,6 +122,9 @@ import "./phone.css";
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+const WelcomeCharacterDialog = lazy(
+  () => import("./ui/WelcomeCharacterDialog.js"),
+);
 // Viewer cheers load only when a cheer arrives or a viewer opens a room.
 const CheerBurst = lazy(() =>
   import("./ui/CheerBurst.js").then((m) => ({ default: m.CheerBurst })),
@@ -611,6 +615,7 @@ function MatchResults({
   onLeave,
   onJournal,
   leaving,
+  winnerGlbId,
 }: {
   players: readonly PlayerState[];
   result: NonNullable<PublicState["result"]>;
@@ -622,6 +627,7 @@ function MatchResults({
   onLeave: () => void;
   onJournal: (button: HTMLButtonElement) => void;
   leaving: boolean;
+  winnerGlbId?: string | null;
 }) {
   const winner = players.find((player) => player.seat === result.winner);
   const winnerWealth =
@@ -635,7 +641,11 @@ function MatchResults({
           { "--player-color": PLAYER_COLORS[result.winner] } as CSSProperties
         }
       >
-        <PlayerAvatar seat={result.winner} />
+        <PlayerAvatar
+          seat={result.winner}
+          look={winner?.character}
+          glbId={winnerGlbId}
+        />
         <span className="winner-trophy" aria-hidden="true">
           <Icon name="trophy" size={31} />
         </span>
@@ -1798,6 +1808,11 @@ function MatchView({
   const lowGraphics = graphics === "low";
   const [boardZoomAvailable, setBoardZoomAvailable] = useState(false);
   const { serverState, busy, history, reducedMotion } = useDirector();
+  const seatGlbIds = room.lobby
+    ? (Object.fromEntries(
+        room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
+      ) as Partial<Record<Seat, string | null>>)
+    : undefined;
   const [pauseOpen, setPauseOpen] = useState(game.pause?.kind === "paused");
   const [pauseSettingsTab, setPauseSettingsTab] = useState<SettingsTab>();
   const soloMenuPause = useRef(game.pause?.kind === "paused");
@@ -2111,6 +2126,7 @@ function MatchView({
             <BoardScene
               key={game.config.boardRule}
               state={game}
+              glbIds={seatGlbIds}
               selected={decisionSelected}
               onSelect={selectOnBoard}
               targets={pickTargets}
@@ -2587,6 +2603,7 @@ function MatchView({
               onLeave={onLeave}
               onJournal={(button) => showTool("journal", button)}
               leaving={room.leaving}
+              winnerGlbId={seatGlbIds?.[game.result.winner]}
             />
           </motion.section>
         ) : (
@@ -2981,6 +2998,8 @@ function App() {
   // Null follows the active pawn; an explicit inspection stays pinned.
   const [selected, setSelected] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
+  const welcomeCharacterLabel = useSeatCharacterLabel(0);
   const [homeSettingsTab, setHomeSettingsTab] = useState<SettingsTab | null>(
     null,
   );
@@ -3004,6 +3023,11 @@ function App() {
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials);
+  const lobbyGlbIds = room.lobby
+    ? (Object.fromEntries(
+        room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
+      ) as Partial<Record<Seat, string | null>>)
+    : undefined;
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3150,7 +3174,8 @@ function App() {
         join ? code : undefined,
         join ? 0 : (config.capacity ?? 4) - 1,
         join && watch,
-        join ? undefined : initialLooks(),
+        join && watch ? undefined : initialLooks(),
+        join && watch ? undefined : initialGlbIds(),
       );
       try {
         localStorage.setItem("polytour-name", cleanName);
@@ -3159,6 +3184,7 @@ function App() {
       }
       director.reset(null);
       setCredentials(entered);
+      setWelcomeCharacterOpen(false);
       window.history.replaceState(
         null,
         "",
@@ -3194,6 +3220,7 @@ function App() {
     setInvitationCode(null);
     setJoinCode("");
     setFormError(null);
+    setWelcomeCharacterOpen(false);
     setConfig((current) => ({ ...current, randomnessMode: "secure" }));
     director.reset(null);
     setSelected(null);
@@ -3373,8 +3400,10 @@ function App() {
           {invitationCode !== null ? (
             <InvitationEntry
               watch={watch}
+              characterOpen={welcomeCharacterOpen}
               name={name}
               onName={setName}
+              onOpenCharacter={() => setWelcomeCharacterOpen(true)}
               onJoin={() => void enter(true)}
               loading={loading}
               error={formError}
@@ -3430,24 +3459,48 @@ function App() {
                 ))}
               </fieldset>
               <div className="welcome-form">
-                <label htmlFor="player-name">
-                  {t("Votre nom de joueur", "Player name", "Tên người chơi")}
-                </label>
-                <input
-                  id="player-name"
-                  value={name}
-                  maxLength={24}
-                  autoComplete="nickname"
-                  placeholder={t(
-                    "Votre pseudo",
-                    "Your nickname",
-                    "Biệt danh của bạn",
-                  )}
-                  onChange={(event) => setName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void enter();
-                  }}
-                />
+                <div className="welcome-player-row">
+                  <div className="welcome-name-col">
+                    <label htmlFor="player-name">
+                      {t(
+                        "Votre nom de joueur",
+                        "Player name",
+                        "Tên người chơi",
+                      )}
+                    </label>
+                    <input
+                      id="player-name"
+                      value={name}
+                      maxLength={24}
+                      autoComplete="nickname"
+                      placeholder={t(
+                        "Votre pseudo",
+                        "Your nickname",
+                        "Biệt danh của bạn",
+                      )}
+                      onChange={(event) => setName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void enter();
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="welcome-character-btn"
+                    aria-haspopup="dialog"
+                    aria-expanded={welcomeCharacterOpen}
+                    disabled={loading}
+                    onClick={() => setWelcomeCharacterOpen(true)}
+                  >
+                    <PlayerAvatar seat={0} />
+                    <span className="welcome-character-meta">
+                      <strong>
+                        {t("Personnage", "Character", "Nhân vật")}
+                      </strong>
+                      <small>{welcomeCharacterLabel}</small>
+                    </span>
+                  </button>
+                </div>
                 <ActionButton
                   type="button"
                   className="button primary welcome-play"
@@ -3762,6 +3815,7 @@ function App() {
                   key={previewConfig.boardRule}
                   state={null}
                   config={previewConfig}
+                  glbIds={lobbyGlbIds}
                   selected={null}
                   onSelect={setSelected}
                   preview
@@ -3891,6 +3945,14 @@ function App() {
         mode={config.randomnessMode}
         config={game?.config ?? previewConfig}
       />
+      {!credentials && welcomeCharacterOpen && (
+        <Suspense fallback={null}>
+          <WelcomeCharacterDialog
+            open={welcomeCharacterOpen}
+            onClose={() => setWelcomeCharacterOpen(false)}
+          />
+        </Suspense>
+      )}
       {!isGame && homeSettingsTab !== null && (
         <PauseMenu
           game={null}

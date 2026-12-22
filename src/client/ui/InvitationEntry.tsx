@@ -1,29 +1,55 @@
 import { useEffect, useRef } from "react";
 import { translate as t } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
+import { useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
+import PlayerAvatar from "./PlayerAvatar.js";
 
 export default function InvitationEntry({
   name,
   watch = false,
+  characterOpen = false,
   onName,
+  onOpenCharacter,
   onJoin,
   loading,
   error,
   invalid,
 }: {
   watch?: boolean;
+  characterOpen?: boolean;
   name: string;
   onName: (name: string) => void;
+  onOpenCharacter?: () => void;
   onJoin: () => void;
   loading: boolean;
   error: string | null;
   invalid: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const characterLabel = useSeatCharacterLabel(0);
   useEffect(() => {
     if (!loading) input.current?.focus();
   }, [loading]);
+
+  const nameField = (
+    <>
+      <label htmlFor="player-name">
+        {t("Votre nom de joueur", "Player name", "Tên người chơi")}
+      </label>
+      <input
+        ref={input}
+        id="player-name"
+        value={name}
+        maxLength={24}
+        autoComplete="nickname"
+        placeholder={t("Votre pseudo", "Your nickname", "Biệt danh của bạn")}
+        disabled={loading}
+        aria-describedby={error ? "invitation-error" : undefined}
+        onChange={(event) => onName(event.target.value)}
+      />
+    </>
+  );
 
   return (
     <div className="welcome-copy">
@@ -67,24 +93,27 @@ export default function InvitationEntry({
               onJoin();
             }}
           >
-            <label htmlFor="player-name">
-              {t("Votre nom de joueur", "Player name", "Tên người chơi")}
-            </label>
-            <input
-              ref={input}
-              id="player-name"
-              value={name}
-              maxLength={24}
-              autoComplete="nickname"
-              placeholder={t(
-                "Votre pseudo",
-                "Your nickname",
-                "Biệt danh của bạn",
-              )}
-              disabled={loading}
-              aria-describedby={error ? "invitation-error" : undefined}
-              onChange={(event) => onName(event.target.value)}
-            />
+            {!watch && onOpenCharacter ? (
+              <div className="welcome-player-row">
+                <div className="welcome-name-col">{nameField}</div>
+                <button
+                  type="button"
+                  className="welcome-character-btn"
+                  aria-haspopup="dialog"
+                  aria-expanded={characterOpen}
+                  disabled={loading}
+                  onClick={onOpenCharacter}
+                >
+                  <PlayerAvatar seat={0} />
+                  <span className="welcome-character-meta">
+                    <strong>{t("Personnage", "Character", "Nhân vật")}</strong>
+                    <small>{characterLabel}</small>
+                  </span>
+                </button>
+              </div>
+            ) : (
+              nameField
+            )}
             <ActionButton
               type="submit"
               className="button primary welcome-play"

@@ -5,10 +5,11 @@ import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbyState } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
+import { setSeatGlbId } from "../scene/glb-registry.js";
 import ActionButton from "./ActionButton.js";
 import { PALETTE, PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
-import { WardrobeEditor } from "./Characters.js";
+import { useSeatCharacterLabel, WardrobeEditor } from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./RoomPeople.css";
@@ -20,18 +21,30 @@ function ChooseLook({
   disabled,
   save,
   seats,
+  isDeviceSeat,
 }: {
   seats: LobbyState["seats"];
   seat: Seat;
   value: number;
   disabled: boolean;
-  save: (seat: Seat, value: number, color: number, skill: number) => void;
+  isDeviceSeat?: boolean;
+  save: (
+    seat: Seat,
+    value: number,
+    color: number,
+    skill: number,
+    glbId?: string | null,
+  ) => void;
 }) {
   const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(value);
-  const current = seats.find((s) => s.seat === seat)?.color ?? seat;
+  const currentSeat = seats.find((s) => s.seat === seat);
+  const current = currentSeat?.color ?? seat;
   const [color, setColor] = useState<number>(current);
+  const currentGlb = currentSeat?.glbId ?? null;
+  const [glbId, setGlbId] = useState<string | null>(currentGlb);
+  const characterLabel = useSeatCharacterLabel(seat, value, currentGlb);
   const owner = (i: number) =>
     seats.find(
       (s) => s.control && s.seat !== seat && (s.color ?? s.seat) === i,
@@ -49,19 +62,6 @@ function ChooseLook({
     t("Indigo", "Indigo", "Chàm"),
     t("Olive", "Olive", "Xanh ô liu"),
     t("Brique", "Brick", "Đỏ gạch"),
-  ];
-  const names = [
-    t("Voyageur", "Traveller", "Du khách"),
-    t("Chat", "Cat", "Mèo"),
-    t("Lapin", "Rabbit", "Thỏ"),
-    t("Ours", "Bear", "Gấu"),
-    t("Dragon", "Dino", "Khủng long"),
-    t("Robot", "Cyber Bot", "Người máy"),
-    t("Héros", "Boy", "Nam"),
-    t("Idole", "Girl", "Nữ"),
-    t("Gojo", "Gojo", "Gojo"),
-    t("Muichiro", "Muichiro", "Muichiro"),
-    t("Frieren", "Frieren", "Frieren"),
   ];
   const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
   const [skill, setSkill] = useState(selected);
@@ -256,10 +256,11 @@ function ChooseLook({
           setSkill(selected);
           setCards(false);
           setColor(current);
+          setGlbId(currentGlb);
           ref.current?.showModal();
         }}
       >
-        {names[value % 11]} · {t("Couleur", "Color", "Màu")} ✎
+        {characterLabel} · {t("Couleur", "Color", "Màu")} ✎
       </button>
       <dialog
         className="look-dialog"
@@ -338,6 +339,8 @@ function ChooseLook({
               value={draft}
               onChange={setDraft}
               previewColor={PALETTE[color]}
+              glbId={glbId}
+              onGlbChange={setGlbId}
             />
             <fieldset className="ownership-colors">
               <legend>
@@ -379,7 +382,8 @@ function ChooseLook({
             type="button"
             disabled={disabled || !!owner(color)}
             onClick={() => {
-              save(seat, draft, color, skill);
+              save(seat, draft, color, skill, glbId);
+              if (isDeviceSeat) setSeatGlbId(seat, glbId);
               ref.current?.close();
             }}
           >
@@ -477,7 +481,11 @@ export function RoomLeaderPicker({
                   }
                   onClick={() => onTransferHost(entry.seat)}
                 >
-                  <PlayerAvatar seat={entry.seat} />
+                  <PlayerAvatar
+                    seat={entry.seat}
+                    look={entry.character}
+                    glbId={entry.glbId ?? null}
+                  />
                   <strong className="room-leader-name" title={entry.name}>
                     {entry.name}
                   </strong>
@@ -532,6 +540,7 @@ export function LobbySeats({
     value: number,
     color: number,
     skill: number,
+    glbId?: string | null,
   ) => void;
   onAddBot: (seat: Seat) => void;
   onRemoveBot: (seat: Seat) => void;
@@ -731,7 +740,11 @@ export function LobbySeats({
                 }
                 transition={{ duration: 0.22 }}
               >
-                <PlayerAvatar seat={seat} look={player.character} />
+                <PlayerAvatar
+                  seat={seat}
+                  look={player.character}
+                  glbId={player.glbId ?? null}
+                />
                 {player.character !== undefined &&
                   (seat === you ||
                     (local && player.controller === you) ||
@@ -741,6 +754,9 @@ export function LobbySeats({
                       value={player.character}
                       disabled={disabled || pending}
                       seats={lobby?.seats ?? []}
+                      isDeviceSeat={
+                        seat === you || (local && player.controller === you)
+                      }
                       save={onCharacter}
                     />
                   )}

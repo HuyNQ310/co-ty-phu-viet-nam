@@ -55,6 +55,13 @@ import { useCharacter, useFacePhoto } from "../ui/Characters.js";
 import { type Season, type Sky, seasonFor, skyFor } from "../weather.js";
 import { ConcertHost } from "./ConcertLights.js";
 import { FacePhotoHead } from "./FacePhotoHead.js";
+import { GlbCharacter } from "./GlbCharacter.js";
+import {
+  findGlbCharacter,
+  useCustomGlbUrl,
+  useGlbCatalog,
+  useSeatGlbId,
+} from "./glb-registry.js";
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
 import { Climate, Surface } from "./Surface.js";
@@ -135,6 +142,7 @@ export type PrisonMoment =
 
 type BoardProps = {
   state: PublicState | null;
+  glbIds?: Partial<Record<Seat, string | null>>;
   /** Frozen room rules for a lobby preview before the first game snapshot. */
   config?: GameConfig;
   selected: number | null;
@@ -1807,6 +1815,7 @@ function Die({
 function Pawn({
   expression,
   look,
+  glbId,
   seat,
   night,
   active,
@@ -1821,6 +1830,7 @@ function Pawn({
   animated?: boolean;
   expression?: number;
   look?: number;
+  glbId?: string | null;
   groupRef: (group: THREE.Group | null) => void;
 }) {
   const {
@@ -1834,12 +1844,43 @@ function Pawn({
   const mood = expression ?? usual;
   const color = PLAYER_COLORS[seat];
   const facePhoto = useFacePhoto(seat);
+  const catalog = useGlbCatalog();
+  const customGlbUrl = useCustomGlbUrl(seat);
+  const resolvedGlbId = useSeatGlbId(seat, glbId);
+  const glbEntry = customGlbUrl
+    ? null
+    : findGlbCharacter(catalog, resolvedGlbId);
+  const glbUrl = customGlbUrl ?? glbEntry?.file ?? null;
+  const [glbFailedFor, setGlbFailedFor] = useState<string | null>(null);
+  const [glbReadyFor, setGlbReadyFor] = useState<string | null>(null);
+  useEffect(() => {
+    void glbUrl;
+    setGlbFailedFor(null);
+    setGlbReadyFor(null);
+  }, [glbUrl]);
+  const useGlb = glbUrl !== null && glbFailedFor !== glbUrl;
+  const showMascotFallback = !useGlb || glbReadyFor !== glbUrl;
   const figure = useMemo(
     () =>
-      mascot(kind, hat, mood, color, outfit, tone, hair, facePhoto !== null),
-    [kind, hat, mood, color, outfit, tone, hair, facePhoto],
+      showMascotFallback
+        ? mascot(kind, hat, mood, color, outfit, tone, hair, facePhoto !== null)
+        : null,
+    [showMascotFallback, kind, hat, mood, color, outfit, tone, hair, facePhoto],
   );
-  useEffect(() => () => figure.dispose(), [figure]);
+  useEffect(() => () => figure?.dispose(), [figure]);
+  const mascotNode = figure ? (
+    <>
+      <mesh geometry={figure} castShadow>
+        <meshStandardMaterial
+          key={String(night)}
+          {...(night ? { onBeforeCompile: litPawns } : {})}
+          vertexColors
+          roughness={0.68}
+        />
+      </mesh>
+      {facePhoto && <FacePhotoHead photo={facePhoto} rimColor={color} />}
+    </>
+  ) : null;
   const cageRef = useRef<THREE.Group>(null);
   const cageDrop = useRef(0);
   useEffect(() => {
@@ -1866,15 +1907,24 @@ function Pawn({
         rotation={[0, Math.PI / 4, 0]}
         scale={SIDE_STEPS === 8 ? PAWN_SCALE : 0.56}
       >
-        <mesh geometry={figure} castShadow>
-          <meshStandardMaterial
-            key={String(night)}
-            {...(night ? { onBeforeCompile: litPawns } : {})}
-            vertexColors
-            roughness={0.68}
+        {useGlb && glbUrl ? (
+          <GlbCharacter
+            url={glbUrl}
+            color={color}
+            targetHeight={glbEntry?.targetHeight}
+            rotationY={glbEntry?.rotationY}
+            offsetY={glbEntry?.offsetY}
+            anchorBone={glbEntry?.anchorBone}
+            idleClip={glbEntry?.idleClip}
+            night={night}
+            animated={animated}
+            fallback={mascotNode}
+            onReady={() => setGlbReadyFor(glbUrl)}
+            onError={() => setGlbFailedFor(glbUrl)}
           />
-        </mesh>
-        {facePhoto && <FacePhotoHead photo={facePhoto} rimColor={color} />}
+        ) : (
+          mascotNode
+        )}
         {jailed && (
           <group>
             {/* Black-and-white striped prison outfit bands */}
@@ -3561,6 +3611,7 @@ function SceneContent(props: BoardProps) {
           ).map((seat) => (
             <Pawn
               look={state?.players.find((p) => p.seat === seat)?.character}
+              glbId={props.glbIds?.[seat]}
               night={night}
               jailed={Boolean(
                 !preview &&

@@ -1,13 +1,21 @@
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
 import { useResolvedReducedMotion } from "../settings/store.js";
 import { PLAYER_COLORS } from "../ui/board-display.js";
 import { useCharacter, useFacePhoto } from "../ui/Characters.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
 import { FacePhotoHead } from "./FacePhotoHead.js";
+import { GlbCharacter } from "./GlbCharacter.js";
+import {
+  findGlbCharacter,
+  useCustomGlbUrl,
+  useGlbCatalog,
+  useSeatGlbId,
+} from "./glb-registry.js";
 import { mascot } from "./mascot.js";
 import { siteGeometry } from "./vietnam-sites.js";
+
 export default function ModelStage({
   place,
   angle,
@@ -15,6 +23,7 @@ export default function ModelStage({
   seat,
   look,
   color,
+  glbId,
 }: {
   place: string;
   angle: number;
@@ -22,15 +31,52 @@ export default function ModelStage({
   seat?: Seat;
   look?: number;
   color?: string;
+  glbId?: string | null;
 }) {
   const concert = seat === undefined && place === "Concert";
-  const animated = !useResolvedReducedMotion() && concert;
+  const reducedMotion = useResolvedReducedMotion();
   const { kind, hat, mood, outfit, tone, hair } = useCharacter(seat ?? 0, look);
   const facePhoto = useFacePhoto(seat ?? 0);
   const showFacePhoto = seat !== undefined && facePhoto !== null;
   const seatColor =
     color ?? (seat === undefined ? "#1264ce" : PLAYER_COLORS[seat]);
+
+  const catalog = useGlbCatalog();
+  const customGlbUrl = useCustomGlbUrl(seat ?? 0);
+  const resolvedGlbId = useSeatGlbId(seat ?? 0, glbId);
+  const glbEntry =
+    seat !== undefined && !customGlbUrl
+      ? findGlbCharacter(catalog, resolvedGlbId)
+      : null;
+  const glbUrl =
+    seat !== undefined ? (customGlbUrl ?? glbEntry?.file ?? null) : null;
+
+  const [glbFailedFor, setGlbFailedFor] = useState<string | null>(null);
+  const [glbReadyFor, setGlbReadyFor] = useState<string | null>(null);
+  const [glbAnimatedFor, setGlbAnimatedFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    void glbUrl;
+    setGlbFailedFor(null);
+    setGlbReadyFor(null);
+    setGlbAnimatedFor(null);
+  }, [glbUrl]);
+
+  const useGlb =
+    seat !== undefined && glbUrl !== null && glbFailedFor !== glbUrl;
+  const showProceduralFallback =
+    seat === undefined || !useGlb || glbReadyFor !== glbUrl;
+  const animated =
+    !reducedMotion && (concert || (useGlb && glbAnimatedFor === glbUrl));
+
   const { geometry, scale, offset } = useMemo(() => {
+    if (!showProceduralFallback) {
+      return {
+        geometry: null,
+        scale: 1,
+        offset: [0, 0, 0] as [number, number, number],
+      };
+    }
     const model =
       seat === undefined
         ? siteGeometry(concert ? "ConcertHost" : place)
@@ -57,6 +103,7 @@ export default function ModelStage({
       offset: [0, 0, 0] as [number, number, number],
     };
   }, [
+    showProceduralFallback,
     concert,
     place,
     seat,
@@ -69,7 +116,21 @@ export default function ModelStage({
     hair,
     showFacePhoto,
   ]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+
+  const proceduralNode = geometry ? (
+    <group scale={scale}>
+      <group position={offset}>
+        <mesh castShadow receiveShadow geometry={geometry}>
+          <meshStandardMaterial vertexColors roughness={0.78} />
+        </mesh>
+        {showFacePhoto && facePhoto && (
+          <FacePhotoHead photo={facePhoto} rimColor={seatColor} />
+        )}
+      </group>
+    </group>
+  ) : null;
+
   return (
     <Canvas
       frameloop={animated ? "always" : "demand"}
@@ -102,16 +163,29 @@ export default function ModelStage({
               </group>
             </>
           )}
-          <group scale={scale}>
-            <group position={offset}>
-              <mesh castShadow receiveShadow geometry={geometry}>
-                <meshStandardMaterial vertexColors roughness={0.78} />
-              </mesh>
-              {showFacePhoto && facePhoto && (
-                <FacePhotoHead photo={facePhoto} rimColor={seatColor} />
-              )}
+          {useGlb && glbUrl && (
+            <group scale={0.89 / 0.926}>
+              <group position={[0, -0.435, 0]}>
+                <GlbCharacter
+                  url={glbUrl}
+                  color={seatColor}
+                  targetHeight={glbEntry?.targetHeight}
+                  rotationY={glbEntry?.rotationY}
+                  offsetY={glbEntry?.offsetY}
+                  anchorBone={glbEntry?.anchorBone}
+                  idleClip={glbEntry?.idleClip}
+                  animated={!reducedMotion}
+                  fallback={null}
+                  onReady={(hasAnims) => {
+                    setGlbReadyFor(glbUrl);
+                    if (hasAnims) setGlbAnimatedFor(glbUrl);
+                  }}
+                  onError={() => setGlbFailedFor(glbUrl)}
+                />
+              </group>
             </group>
-          </group>
+          )}
+          {showProceduralFallback && proceduralNode}
         </group>
       </group>
     </Canvas>

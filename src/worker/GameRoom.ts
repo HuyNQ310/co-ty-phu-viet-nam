@@ -553,11 +553,14 @@ export class GameRoom extends DurableObject<Env> {
     const colors = seats.map((s) => palette[s.seat]);
     const skills = seats.map((s) => this.skill(s.seat));
     const looks = seats.map((s) => this.character(s.seat));
+    const hasGlbIds = this.readMeta("glbIds") !== null;
+    const glbIds = seats.map((s) => this.glbId(s.seat));
     const host = moved.get(this.hostSeat()) ?? 0;
     this.ctx.storage.transactionSync(() => {
       this.writeMeta("colors", colors);
       this.writeMeta("skills", skills);
       this.writeMeta("characters", looks);
+      if (hasGlbIds) this.writeMeta("glbIds", glbIds);
       // Moving left in seat order never overwrites a remaining occupant.
       for (const entry of seats) {
         const target = moved.get(entry.seat);
@@ -621,6 +624,10 @@ export class GameRoom extends DurableObject<Env> {
       [4, 1, 10, 15, 5, 6, 7, 8][seat]
     );
   }
+
+  private glbId(seat: Seat): string | null {
+    return this.readMeta<(string | null)[]>("glbIds")?.[seat] ?? null;
+  }
   private freeSeat(): Seat | undefined {
     const seats = this.seats();
     return (
@@ -638,6 +645,7 @@ export class GameRoom extends DurableObject<Env> {
     config: RoomConfig,
     bots = 0,
     looks?: number[],
+    glbIds?: (string | null)[],
   ): Promise<RoomCredentials | null> {
     if (this.deletingRoom) return null;
     const token = newToken();
@@ -657,6 +665,7 @@ export class GameRoom extends DurableObject<Env> {
         // Rooms created before spectators existed have no key and stay closed.
         this.writeMeta("spectators", true);
         if (looks) this.writeMeta("characters", looks);
+        if (glbIds) this.writeMeta("glbIds", glbIds);
         this.ctx.storage.sql.exec(
           "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
           name,
@@ -693,6 +702,8 @@ export class GameRoom extends DurableObject<Env> {
   async join(
     name: string,
     watch = false,
+    look?: number,
+    glbId?: string | null,
   ): Promise<RoomCredentials | { error: string }> {
     if (this.deletingRoom) return { error: "room-not-found" };
     const token = newToken();
@@ -716,6 +727,16 @@ export class GameRoom extends DurableObject<Env> {
           name,
           tokenHash,
         );
+        if (look !== undefined)
+          this.writeMeta(
+            "characters",
+            SEATS.map((s) => (s === seat ? look : this.character(s))),
+          );
+        if (glbId !== undefined)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s === seat ? glbId : this.glbId(s))),
+          );
         if (needsLeader) this.writeMeta("host", seat);
       });
       this.broadcast({ type: "lobby", lobby: this.lobby() });
@@ -798,6 +819,12 @@ export class GameRoom extends DurableObject<Env> {
             `takeover:${seat}`,
           );
         }
+        const glbIds = this.readMeta<(string | null)[]>("glbIds");
+        if (glbIds) {
+          const next = [...glbIds];
+          for (const seat of seats) next[seat] = null;
+          this.writeMeta("glbIds", next);
+        }
         if (seats.includes(this.hostSeat()))
           this.writeMeta("host", nextHost?.seat ?? 0);
         // A locked room cannot wait for approval from a leader who has left.
@@ -875,6 +902,7 @@ export class GameRoom extends DurableObject<Env> {
         const entry = seats.find((candidate) => candidate.seat === seat);
         const controller =
           locals.find((local) => local.seat === seat)?.controller ?? null;
+        const glbId = this.glbId(seat);
         return {
           seat,
           name: entry?.name ?? "Place libre",
@@ -883,6 +911,7 @@ export class GameRoom extends DurableObject<Env> {
                 skill: this.skill(seat),
                 character: this.character(seat),
                 color: this.colors()[seat],
+                ...(glbId !== null ? { glbId } : {}),
               }
             : {}),
           control: entry?.control ?? null,
@@ -1520,6 +1549,11 @@ export class GameRoom extends DurableObject<Env> {
           "characters",
           SEATS.map((s) => (s === op.seat ? op.value : this.character(s))),
         );
+        if (op.glbId !== undefined)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s === op.seat ? op.glbId : this.glbId(s))),
+          );
       });
       return finish();
     }
@@ -1557,6 +1591,12 @@ export class GameRoom extends DurableObject<Env> {
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
+        const glbIds = this.readMeta<(string | null)[]>("glbIds");
+        if (glbIds) {
+          const next = [...glbIds];
+          next[op.seat] = null;
+          this.writeMeta("glbIds", next);
+        }
       });
       this.compactLobbySeats();
       this.seatWaitingMembers();
@@ -1684,6 +1724,12 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
+          const glbIds = this.readMeta<(string | null)[]>("glbIds");
+          if (glbIds) {
+            const next = [...glbIds];
+            next[target] = null;
+            this.writeMeta("glbIds", next);
+          }
         }
       });
       if (!adding) {

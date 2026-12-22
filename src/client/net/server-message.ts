@@ -4,6 +4,7 @@ import type { ServerMessage } from "../../shared/protocol/index.js";
 import {
   ChatTextSchema,
   CheerSchema,
+  GlbIdSchema,
   ReactionSchema,
   RoomConfigSchema,
 } from "../../shared/protocol/index.js";
@@ -267,6 +268,7 @@ const lobby = z.object({
         color: integer.min(0).max(11).optional(),
         skill: integer.min(0).max(11).optional(),
         character: integer.min(0).max(74843).optional(),
+        glbId: GlbIdSchema.nullable().optional(),
         controller: seat.nullable().default(null),
       }),
     )

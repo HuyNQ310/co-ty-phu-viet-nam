@@ -5141,3 +5141,173 @@ describe("Room leader, waiting room and shared screens", () => {
     expect(timers).toEqual(["grace:0", "grace:1"]);
   });
 });
+
+describe("GLB character selection", () => {
+  it("synchronizes optional glbId via init, character op, and compactLobbySeats", async () => {
+    const stub = env.GAME_ROOM.getByName("GLB234");
+    const host = await stub.init(
+      "GLB234",
+      "Alex",
+      {
+        startingCash: 2_000_000,
+        startSalary: 400_000,
+        roundLimit: 10_000,
+        timeLimitMinutes: 120,
+        festivalCount: 3,
+        lineMonopoly: true,
+        tripleMonopoly: true,
+        resortMonopoly: false,
+        hotelsDirectly: false,
+        extraRollOnDouble: true,
+        tripleDoubleToIsland: true,
+        botCanBuild: true,
+        botDifficulty: "medium",
+        giftCanBankrupt: true,
+        auctions: true,
+        decisionSeconds: 30,
+        randomnessMode: "secure",
+      },
+      0,
+      [4, 1, 10, 15],
+      ["yasuo", null, null, null],
+    );
+    if (!host) throw new Error("Expected room initialization");
+    const hostSocket = await connect(host);
+    const welcome = await hostSocket.next("welcome");
+    expect(welcome.lobby.seats[0].glbId).toBe("yasuo");
+    expect(welcome.lobby.seats[1].glbId).toBeUndefined();
+
+    const p1 = await stub.join("Bo");
+    if ("error" in p1) throw new Error(p1.error);
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+
+    const p2 = await stub.join("Cam");
+    if ("error" in p2) throw new Error(p2.error);
+    const p2Socket = await connect(p2);
+    await p2Socket.next("welcome");
+
+    expect(
+      await roomOp(p2Socket, "cam-glb", {
+        type: "character",
+        seat: 2,
+        value: 10,
+        glbId: "ahri-chibi",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf("GLB234")).seats[2].glbId).toBe("ahri-chibi");
+
+    // Leaving seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
+    const p1Closed = waitForClose(p1Socket);
+    const leaveRes = await leave(p1);
+    expect(leaveRes.status).toBe(200);
+    await p1Closed;
+    const camWelcome = await p2Socket.next("welcome");
+    expect(camWelcome.you.seat).toBe(1);
+    expect(camWelcome.lobby.seats[1].glbId).toBe("ahri-chibi");
+    expect(camWelcome.lobby.seats[2].glbId).toBeUndefined();
+
+    // Clearing glbId with null returns seat 0 to procedural selection.
+    expect(
+      await roomOp(hostSocket, "clear-host-glb", {
+        type: "character",
+        seat: 0,
+        value: 4,
+        glbId: null,
+      }),
+    ).toBe("ack");
+    const afterClear = await lobbyOf("GLB234");
+    expect(afterClear.seats[0].glbId).toBeUndefined();
+    expect(afterClear.seats[1].glbId).toBe("ahri-chibi");
+  });
+
+  it("preserves updated glbId across match start and WebSocket reconnect", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    const firstWelcome = await hostSocket.next("welcome");
+    expect(firstWelcome.lobby.seats[0].glbId).toBe("gojo");
+
+    expect(
+      await roomOp(hostSocket, "change-glb", {
+        type: "character",
+        seat: 0,
+        value: 4,
+        glbId: "yasuo",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[0].glbId).toBe("yasuo");
+
+    expect(
+      await roomOp(hostSocket, "start-with-glb", {
+        type: "start",
+        fillBots: true,
+      }),
+    ).toBe("ack");
+    const created = await eventsWith(hostSocket, "GameCreated");
+    expect((await lobbyOf(host.roomCode)).seats[0].glbId).toBe("yasuo");
+
+    await closeInbox(hostSocket);
+    const reconnected = await connect(host, created.toSeq);
+    const reconnectedWelcome = await reconnected.next("welcome");
+    expect(reconnectedWelcome.lobby.status).toBe("playing");
+    expect(reconnectedWelcome.lobby.seats[0].glbId).toBe("yasuo");
+  });
+
+  it("applies look and glbId on join without overwriting existing seats", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [12, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    const joinRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Bo", look: 77, glbId: "yasuo" }),
+      }),
+    );
+    expect(joinRes.status).toBe(200);
+    const guest = await joinRes.json<RoomCredentials>();
+    expect(guest.seat).toBe(1);
+
+    let lobbyBroadcast = await hostSocket.next("lobby");
+    for (
+      let attempt = 1;
+      attempt < 5 && lobbyBroadcast.lobby.seats[1].control !== "human";
+      attempt += 1
+    ) {
+      lobbyBroadcast = await hostSocket.next("lobby");
+    }
+    expect(lobbyBroadcast.lobby.seats[1].control).toBe("human");
+    expect(lobbyBroadcast.lobby.seats[0]).toMatchObject({
+      character: 12,
+      glbId: "gojo",
+    });
+    expect(lobbyBroadcast.lobby.seats[1]).toMatchObject({
+      character: 77,
+      glbId: "yasuo",
+    });
+
+    const guestSocket = await connect(guest);
+    const guestWelcome = await guestSocket.next("welcome");
+    expect(guestWelcome.lobby.seats[0]).toMatchObject({
+      character: 12,
+      glbId: "gojo",
+    });
+    expect(guestWelcome.lobby.seats[1]).toMatchObject({
+      character: 77,
+      glbId: "yasuo",
+    });
+  });
+});
