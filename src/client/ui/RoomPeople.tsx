@@ -18,6 +18,11 @@ import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
 import { PreviewErrorBoundary, useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
+import {
+  EditorLoadErrorText,
+  handleDialogCancel,
+  useModalDialog,
+} from "./useModalDialog.js";
 import "./RoomPeople.css";
 
 const LazyChooseLookDialog = lazy(() =>
@@ -229,41 +234,15 @@ function syncCustomGlbSlotsOnLobbyChange(
 
 function ChooseLookErrorFallback({ onClose }: { onClose: () => void }) {
   const { t } = useLocale();
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof el.showModal === "function") {
-      if (!el.open) el.showModal();
-    } else {
-      el.setAttribute("open", "");
-    }
-    return () => {
-      if (typeof el.close === "function" && el.open) el.close();
-      else el.removeAttribute("open");
-    };
-  }, []);
+  const ref = useModalDialog(true, onClose);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
     <dialog
       ref={ref}
       className="look-dialog"
       aria-label={t("Personnage", "Character", "Nhân vật")}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      onCancel={handleDialogCancel(onClose)}
     >
-      <p role="alert">
-        {t(
-          "Impossible d'afficher l'éditeur de personnage.",
-          "Could not load the character editor.",
-          "Không thể tải trình chỉnh sửa nhân vật.",
-        )}
-      </p>
+      <EditorLoadErrorText />
       <footer>
         <button type="button" className="button primary" onClick={onClose}>
           {t("Fermer", "Close", "Đóng")}

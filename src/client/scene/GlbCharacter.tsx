@@ -182,6 +182,40 @@ export type GlbCharacterProps = {
   onError?: () => void;
 };
 
+function GlbPawnBase({
+  color,
+  night,
+  children,
+}: {
+  color: string;
+  night: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <group>
+      <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.204, 0.214, 0.072, 28]} />
+        <meshStandardMaterial
+          key={String(night)}
+          {...(night ? { onBeforeCompile: litPawns } : {})}
+          color={color}
+          roughness={0.68}
+        />
+      </mesh>
+      <mesh position={[0, 0.046, 0]} receiveShadow>
+        <cylinderGeometry args={[0.177, 0.177, 0.011, 28]} />
+        <meshStandardMaterial
+          key={String(night)}
+          {...(night ? { onBeforeCompile: litPawns } : {})}
+          color="#fff5d4"
+          roughness={0.75}
+        />
+      </mesh>
+      {children}
+    </group>
+  );
+}
+
 export function GlbCharacter({
   url,
   color,
@@ -366,53 +400,14 @@ export function GlbCharacter({
     if (fallback !== undefined) {
       return <>{fallback}</>;
     }
-    return (
-      <group>
-        <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.204, 0.214, 0.072, 28]} />
-          <meshStandardMaterial
-            key={String(night)}
-            {...(night ? { onBeforeCompile: litPawns } : {})}
-            color={color}
-            roughness={0.68}
-          />
-        </mesh>
-        <mesh position={[0, 0.046, 0]} receiveShadow>
-          <cylinderGeometry args={[0.177, 0.177, 0.011, 28]} />
-          <meshStandardMaterial
-            key={String(night)}
-            {...(night ? { onBeforeCompile: litPawns } : {})}
-            color="#fff5d4"
-            roughness={0.75}
-          />
-        </mesh>
-      </group>
-    );
+    return <GlbPawnBase color={color} night={night} />;
   }
 
   return (
-    <group>
-      <mesh position={[0, 0.008, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.204, 0.214, 0.072, 28]} />
-        <meshStandardMaterial
-          key={String(night)}
-          {...(night ? { onBeforeCompile: litPawns } : {})}
-          color={color}
-          roughness={0.68}
-        />
-      </mesh>
-      <mesh position={[0, 0.046, 0]} receiveShadow>
-        <cylinderGeometry args={[0.177, 0.177, 0.011, 28]} />
-        <meshStandardMaterial
-          key={String(night)}
-          {...(night ? { onBeforeCompile: litPawns } : {})}
-          color="#fff5d4"
-          roughness={0.75}
-        />
-      </mesh>
+    <GlbPawnBase color={color} night={night}>
       <group rotation={[0, rotationY, 0]}>
         <primitive object={active.wrapper} />
       </group>
-    </group>
+    </GlbPawnBase>
   );
 }

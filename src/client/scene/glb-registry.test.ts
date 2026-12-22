@@ -109,55 +109,23 @@ describe("glb-registry manifest validation", () => {
     );
     expect(getGlbBadgeText(manifest.characters[0])).toBe("YS");
     expect(getGlbBadgeText(manifest.characters[1])).toBe("GJ");
-    expect(
-      getGlbBadgeText({
-        id: "anya",
-        name: { vi: "Anya", en: "Anya", fr: "Anya" },
-        file: "/models/characters/anya.glb",
-      }),
-    ).toBe("AN");
-    expect(
-      getGlbBadgeText({
-        id: "beemo",
-        name: { vi: "Beemo", en: "Beemo", fr: "Beemo" },
-        file: "/models/characters/beemo.glb",
-      }),
-    ).toBe("BM");
-    expect(
-      getGlbBadgeText({
-        id: "frieren",
-        name: { vi: "Frieren", en: "Frieren", fr: "Frieren" },
-        file: "/models/characters/frieren.glb",
-      }),
-    ).toBe("FR");
-    expect(
-      getGlbBadgeText({
-        id: "gojo",
-        name: { vi: "Gojo", en: "Gojo", fr: "Gojo" },
-        file: "/models/characters/gojo.glb",
-      }),
-    ).toBe("GJ");
-    expect(
-      getGlbBadgeText({
-        id: "goku",
-        name: { vi: "Goku", en: "Goku", fr: "Goku" },
-        file: "/models/characters/goku.glb",
-      }),
-    ).toBe("GK");
-    expect(
-      getGlbBadgeText({
-        id: "luffy",
-        name: { vi: "Luffy", en: "Luffy", fr: "Luffy" },
-        file: "/models/characters/luffy.glb",
-      }),
-    ).toBe("LF");
-    expect(
-      getGlbBadgeText({
-        id: "muichiro",
-        name: { vi: "Muichiro", en: "Muichiro", fr: "Muichiro" },
-        file: "/models/characters/muichiro.glb",
-      }),
-    ).toBe("MC");
+    for (const [id, label, expected] of [
+      ["anya", "Anya", "AN"],
+      ["beemo", "Beemo", "BM"],
+      ["frieren", "Frieren", "FR"],
+      ["gojo", "Gojo", "GJ"],
+      ["goku", "Goku", "GK"],
+      ["luffy", "Luffy", "LF"],
+      ["muichiro", "Muichiro", "MC"],
+    ] as const) {
+      expect(
+        getGlbBadgeText({
+          id,
+          name: { vi: label, en: label, fr: label },
+          file: `/models/characters/${id}.glb`,
+        }),
+      ).toBe(expected);
+    }
   });
 
   it("rejects entries with invalid optional numeric fields or wrong version", () => {

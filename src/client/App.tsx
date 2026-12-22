@@ -120,6 +120,11 @@ import { SkillSlot } from "./ui/SkillSlot.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
 import {
+  EditorLoadErrorText,
+  handleDialogCancel,
+  useModalDialog,
+} from "./ui/useModalDialog.js";
+import {
   AudienceChat,
   SpectatorControls,
   WatchBanner,
@@ -178,33 +183,13 @@ class SceneBoundary extends Component<
 }
 function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
   useLocale();
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof el.showModal === "function") {
-      if (!el.open) el.showModal();
-    } else {
-      el.setAttribute("open", "");
-    }
-    return () => {
-      if (typeof el.close === "function" && el.open) el.close();
-      else el.removeAttribute("open");
-    };
-  }, []);
+  const ref = useModalDialog(true, onClose);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
     <dialog
       ref={ref}
       className="welcome-character-dialog"
       aria-labelledby="welcome-character-error-heading"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      onCancel={handleDialogCancel(onClose)}
     >
       <div className="welcome-character-top">
         <h2 id="welcome-character-error-heading">
@@ -220,13 +205,7 @@ function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <div className="welcome-character-body">
-        <p role="alert">
-          {t(
-            "Impossible d'afficher l'éditeur de personnage.",
-            "Could not load the character editor.",
-            "Không thể tải trình chỉnh sửa nhân vật.",
-          )}
-        </p>
+        <EditorLoadErrorText />
       </div>
       <div className="welcome-character-footer">
         <button type="button" className="button primary" onClick={onClose}>
@@ -1052,6 +1031,21 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       <span className="journal-event-text">{content}</span>
     </>
   );
+  const seatEntry = (
+    icon: Parameters<typeof Icon>[0]["name"],
+    seat: PlayerState["seat"],
+    fr: string,
+    en: string,
+    vi: string,
+    tail?: ReactNode,
+  ) =>
+    entry(
+      icon,
+      <>
+        {name(seat)} {t(fr, en, vi)}
+        {tail}
+      </>,
+    );
   switch (event.type) {
     case "TaiXiuRolled": {
       const [a, b, c] = event.dice;
@@ -1070,16 +1064,12 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       );
     }
     case "DiceRolled":
-      return entry(
+      return seatEntry(
         "dice",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
-            `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-            `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-          )}
-        </>,
+        event.seat,
+        `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
+        `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+        `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
       );
     case "WantedChanged": {
       const r = event.result,
@@ -1116,74 +1106,60 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
         : null;
     case "PropertyBought":
       if (event.auction)
-        return entry(
+        return seatEntry(
           "buy",
+          event.seat,
+          "remporte",
+          "won the auction for",
+          "thắng đấu giá",
           <>
-            {name(event.seat)}{" "}
-            {t("remporte", "won the auction for", "thắng đấu giá")}{" "}
+            {" "}
             {tileName(event.tile, state.config)} · {money(event.amount)}
           </>,
         );
-      return entry(
+      return seatEntry(
         "buy",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "PropertyUpgraded":
-      return entry(
+      return seatEntry(
         "build",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-          )}
-        </>,
+        event.seat,
+        `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
       );
     case "BoughtOut":
-      return entry(
+      return seatEntry(
         "buy",
+        event.seat,
+        `rachète ${tileName(event.tile, state.config)} à`,
+        `buys out ${tileName(event.tile, state.config)} from`,
+        `mua lại ${tileName(event.tile, state.config)} từ`,
         <>
-          {name(event.seat)}{" "}
-          {t(
-            `rachète ${tileName(event.tile, state.config)} à`,
-            `buys out ${tileName(event.tile, state.config)} from`,
-            `mua lại ${tileName(event.tile, state.config)} từ`,
-          )}{" "}
+          {" "}
           {name(event.previousOwner)} · {money(event.amount)}
         </>,
       );
     case "PropertySold":
-      return entry(
+      return seatEntry(
         "sell",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "RentPaid":
-      return entry(
+      return seatEntry(
         "people",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `paie ${money(event.amount)} à`,
-            `pays ${money(event.amount)} to`,
-            `trả ${money(event.amount)} cho`,
-          )}{" "}
-          {name(event.owner)}
-        </>,
+        event.seat,
+        `paie ${money(event.amount)} à`,
+        `pays ${money(event.amount)} to`,
+        `trả ${money(event.amount)} cho`,
+        <> {name(event.owner)}</>,
       );
     case "SalaryPaid":
       return entry(

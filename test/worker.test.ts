@@ -5267,6 +5267,31 @@ describe("Room leader, waiting room and shared screens", () => {
 });
 
 describe("GLB character selection", () => {
+  const readMetaGlbIds = (roomCode: string) =>
+    runInDurableObject(
+      env.GAME_ROOM.getByName(roomCode),
+      (_instance, durableState) => {
+        const row = durableState.storage.sql
+          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
+          .toArray()[0];
+        return row ? (JSON.parse(row.v) as unknown[]) : null;
+      },
+    );
+
+  const joinRoom = (roomCode: string, payload: Record<string, unknown>) =>
+    exports.default.fetch(
+      new Request(`${origin}/api/rooms/${roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify(payload),
+      }),
+    );
+
+  const emptyGlbSlots = (...assigned: (string | null)[]) => [
+    ...assigned,
+    ...Array<null>(8 - assigned.length).fill(null),
+  ];
+
   it("synchronizes optional glbId via init, character op, and compactLobbySeats", async () => {
     const stub = env.GAME_ROOM.getByName("GLB234");
     const host = await stub.init(
@@ -5394,13 +5419,11 @@ describe("GLB character selection", () => {
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
 
-    const joinRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Bo", look: 77, glbId: "yasuo" }),
-      }),
-    );
+    const joinRes = await joinRoom(host.roomCode, {
+      name: "Bo",
+      look: 77,
+      glbId: "yasuo",
+    });
     expect(joinRes.status).toBe(200);
     const guest = await joinRes.json<RoomCredentials>();
     expect(guest.seat).toBe(1);
@@ -5449,13 +5472,11 @@ describe("GLB character selection", () => {
       await roomOp(hostSocket, "lock", { type: "lock", locked: true }),
     ).toBe("ack");
 
-    const joinRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Bo", look: 77, glbId: "yasuo" }),
-      }),
-    );
+    const joinRes = await joinRoom(host.roomCode, {
+      name: "Bo",
+      look: 77,
+      glbId: "yasuo",
+    });
     expect(joinRes.status).toBe(200);
     const bo = await joinRes.json<RoomCredentials>();
     expect(bo.seat).toBeNull();
@@ -5523,24 +5544,16 @@ describe("GLB character selection", () => {
     ).toBe("ack");
     await eventsWith(hostSocket, "GameCreated");
 
-    const camRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Cam", look: 88, glbId: "ahri-chibi" }),
-      }),
-    );
+    const camRes = await joinRoom(host.roomCode, {
+      name: "Cam",
+      look: 88,
+      glbId: "ahri-chibi",
+    });
     expect(camRes.status).toBe(200);
     const cam = await camRes.json<RoomCredentials>();
     expect(cam.seat).toBeNull();
 
-    const deeRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Dee", look: 99 }),
-      }),
-    );
+    const deeRes = await joinRoom(host.roomCode, { name: "Dee", look: 99 });
     expect(deeRes.status).toBe(200);
     const dee = await deeRes.json<RoomCredentials>();
     expect(dee.seat).toBeNull();
@@ -5636,18 +5649,7 @@ describe("GLB character selection", () => {
       }),
     ).toBe("ack");
 
-    const readStoredGlbIds = () =>
-      runInDurableObject(
-        env.GAME_ROOM.getByName(host.roomCode),
-        (_instance, durableState) => {
-          const row = durableState.storage.sql
-            .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
-            .toArray()[0];
-          return row ? (JSON.parse(row.v) as unknown[]) : null;
-        },
-      );
-
-    let storedGlbIds = await readStoredGlbIds();
+    let storedGlbIds = await readMetaGlbIds(host.roomCode);
     expect(storedGlbIds).toHaveLength(8);
     expect(
       storedGlbIds?.every(
@@ -5672,7 +5674,7 @@ describe("GLB character selection", () => {
       }),
     ).toBe("ack");
 
-    storedGlbIds = await readStoredGlbIds();
+    storedGlbIds = await readMetaGlbIds(host.roomCode);
     expect(storedGlbIds).toHaveLength(8);
     expect(
       storedGlbIds?.every(
@@ -5681,13 +5683,11 @@ describe("GLB character selection", () => {
     ).toBe(true);
     expect(storedGlbIds?.[4]).toBeNull();
 
-    const patRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Pat", look: 20, glbId: "ahri-chibi" }),
-      }),
-    );
+    const patRes = await joinRoom(host.roomCode, {
+      name: "Pat",
+      look: 20,
+      glbId: "ahri-chibi",
+    });
     expect(patRes.status).toBe(200);
     const pat = await patRes.json<RoomCredentials>();
     expect(pat.seat).toBe(4);
@@ -5697,7 +5697,7 @@ describe("GLB character selection", () => {
     expect((await leave(pat)).status).toBe(200);
     await patClosed;
 
-    storedGlbIds = await readStoredGlbIds();
+    storedGlbIds = await readMetaGlbIds(host.roomCode);
     expect(storedGlbIds).toHaveLength(8);
     expect(
       storedGlbIds?.every(
@@ -5749,13 +5749,11 @@ describe("GLB character selection", () => {
 
     await evictDurableObject(stub);
 
-    const camRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Cam", look: 77, glbId: "yasuo" }),
-      }),
-    );
+    const camRes = await joinRoom(host.roomCode, {
+      name: "Cam",
+      look: 77,
+      glbId: "yasuo",
+    });
     expect(camRes.status).toBe(200);
     const cam = await camRes.json<RoomCredentials>();
     expect(cam.seat).toBeNull();
@@ -5867,25 +5865,8 @@ describe("GLB character selection", () => {
       glbId: "ahri-chibi",
     });
 
-    const storedGlbIds = await runInDurableObject(
-      env.GAME_ROOM.getByName(host.roomCode),
-      (_instance, durableState) => {
-        const row = durableState.storage.sql
-          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
-          .toArray()[0];
-        return row ? (JSON.parse(row.v) as unknown[]) : null;
-      },
-    );
-    expect(storedGlbIds).toEqual([
-      "gojo",
-      null,
-      "ahri-chibi",
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    const storedGlbIds = await readMetaGlbIds(host.roomCode);
+    expect(storedGlbIds).toEqual(emptyGlbSlots("gojo", null, "ahri-chibi"));
   });
 
   it("clears stale glbIds on init for unseeded seats and on add-bot and add-local", async () => {
@@ -5897,24 +5878,8 @@ describe("GLB character selection", () => {
     expect(createRes.status).toBe(201);
     const host = await createRes.json<RoomCredentials>();
     const stub = env.GAME_ROOM.getByName(host.roomCode);
-    const readStoredGlbIds = () =>
-      runInDurableObject(stub, (_instance, durableState) => {
-        const row = durableState.storage.sql
-          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
-          .toArray()[0];
-        return row ? (JSON.parse(row.v) as unknown[]) : null;
-      });
 
-    expect(await readStoredGlbIds()).toEqual([
-      "gojo",
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(await readMetaGlbIds(host.roomCode)).toEqual(emptyGlbSlots("gojo"));
 
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
@@ -5927,16 +5892,7 @@ describe("GLB character selection", () => {
     await runInDurableObject(stub, (_instance, durableState) => {
       durableState.storage.sql.exec(
         "INSERT OR REPLACE INTO meta(k,v) VALUES('glbIds',?)",
-        JSON.stringify([
-          "gojo",
-          null,
-          "ahri-chibi",
-          "yasuo",
-          null,
-          null,
-          null,
-          null,
-        ]),
+        JSON.stringify(emptyGlbSlots("gojo", null, "ahri-chibi", "yasuo")),
       );
     });
 
@@ -5947,16 +5903,9 @@ describe("GLB character selection", () => {
       control: "bot",
     });
     expect((await lobbyOf(host.roomCode)).seats[2].glbId).toBeUndefined();
-    expect(await readStoredGlbIds()).toEqual([
-      "gojo",
-      null,
-      null,
-      "yasuo",
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(await readMetaGlbIds(host.roomCode)).toEqual(
+      emptyGlbSlots("gojo", null, null, "yasuo"),
+    );
 
     expect(
       await roomOp(hostSocket, "add-local-3", {
@@ -5971,16 +5920,7 @@ describe("GLB character selection", () => {
       controller: 0,
     });
     expect((await lobbyOf(host.roomCode)).seats[3].glbId).toBeUndefined();
-    expect(await readStoredGlbIds()).toEqual([
-      "gojo",
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(await readMetaGlbIds(host.roomCode)).toEqual(emptyGlbSlots("gojo"));
   });
 
   it("compacts remaining seats and glbIds cleanly when remove-local or remove-bot removes a middle seat", async () => {
@@ -5991,14 +5931,6 @@ describe("GLB character selection", () => {
     });
     expect(createRes.status).toBe(201);
     const host = await createRes.json<RoomCredentials>();
-    const stub = env.GAME_ROOM.getByName(host.roomCode);
-    const readStoredGlbIds = () =>
-      runInDurableObject(stub, (_instance, durableState) => {
-        const row = durableState.storage.sql
-          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
-          .toArray()[0];
-        return row ? (JSON.parse(row.v) as unknown[]) : null;
-      });
 
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
@@ -6031,13 +5963,11 @@ describe("GLB character selection", () => {
       }),
     ).toBe("ack");
 
-    const camRes = await exports.default.fetch(
-      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ name: "Cam", look: 15, glbId: "jinx" }),
-      }),
-    );
+    const camRes = await joinRoom(host.roomCode, {
+      name: "Cam",
+      look: 15,
+      glbId: "jinx",
+    });
     expect(camRes.status).toBe(200);
     const cam = await camRes.json<RoomCredentials>();
     expect(cam.seat).toBe(3);
@@ -6069,16 +5999,9 @@ describe("GLB character selection", () => {
     });
     expect(camWelcomeAfterLocal.lobby.seats[3].control).toBeNull();
     expect(camWelcomeAfterLocal.lobby.seats[3].glbId).toBeUndefined();
-    expect(await readStoredGlbIds()).toEqual([
-      "gojo",
-      "ahri-chibi",
-      "jinx",
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(await readMetaGlbIds(host.roomCode)).toEqual(
+      emptyGlbSlots("gojo", "ahri-chibi", "jinx"),
+    );
 
     // Removing middle bot seat 1 shifts human seat 2 -> 1 without leaking stale glbIds.
     expect(
@@ -6103,16 +6026,9 @@ describe("GLB character selection", () => {
     expect(camWelcomeAfterBot.lobby.seats[2].glbId).toBeUndefined();
     expect(camWelcomeAfterBot.lobby.seats[3].control).toBeNull();
     expect(camWelcomeAfterBot.lobby.seats[3].glbId).toBeUndefined();
-    expect(await readStoredGlbIds()).toEqual([
-      "gojo",
-      "jinx",
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect(await readMetaGlbIds(host.roomCode)).toEqual(
+      emptyGlbSlots("gojo", "jinx"),
+    );
 
     // Adding a new bot at seat 2 must not inherit any stale glbId from earlier occupants.
     expect(
