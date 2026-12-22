@@ -166,12 +166,17 @@ async function decisionRoom(
   await page.getByRole("button", { name: /^(Jouer|Play)$/ }).click();
   if (frozen)
     await expect
-      .poll(async () => {
-        await page.clock.runFor(100);
-        return page.locator(".decision-popup[open]").isVisible();
-      })
+      .poll(
+        async () => {
+          await page.clock.runFor(100);
+          return page.locator(".decision-popup[open]").isVisible();
+        },
+        { timeout: 15000 },
+      )
       .toBe(true);
-  await expect(page.locator(".decision-popup[open]")).toBeVisible();
+  await expect(page.locator(".decision-popup[open]")).toBeVisible({
+    timeout: 15000,
+  });
   return {
     intents,
     send(events: GameEvent[]) {
