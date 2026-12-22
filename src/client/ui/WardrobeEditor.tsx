@@ -580,7 +580,9 @@ export default function WardrobeEditor({
       seat={seat}
       glbId={activeGlbId}
       allowCustom={
-        effectiveAllowCustom && !hideStoredCustomGlb && !effectiveStagedCustomGlb
+        effectiveAllowCustom &&
+        !hideStoredCustomGlb &&
+        !effectiveStagedCustomGlb
       }
       previewColor={badgeColor}
       {...look}

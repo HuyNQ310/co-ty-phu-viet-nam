@@ -87,39 +87,76 @@ function disposeResources({
   }
 }
 
-function disposeObjectResources(root: THREE.Object3D): void {
-  const materials = new Set<THREE.Material>();
-  const geometries = new Set<THREE.BufferGeometry>();
-  const textures = new Set<THREE.Texture>();
-  const skeletons = new Set<THREE.Skeleton>();
+type RenderableObject = THREE.Mesh | THREE.Line | THREE.Points;
 
-  root.traverse((obj) => {
-    if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
-      skeletons.add(obj.skeleton);
+function isRenderableObject(obj: THREE.Object3D): obj is RenderableObject {
+  return (
+    obj instanceof THREE.Mesh ||
+    obj instanceof THREE.Line ||
+    obj instanceof THREE.Points
+  );
+}
+
+function getMaterialList(
+  material: THREE.Material | THREE.Material[] | null | undefined,
+): THREE.Material[] {
+  if (!material) return [];
+  return Array.isArray(material) ? material.filter(Boolean) : [material];
+}
+
+type ResourceTargets = {
+  materials: Set<THREE.Material>;
+  geometries?: Set<THREE.BufferGeometry>;
+  textures?: Set<THREE.Texture>;
+  skeletons: Set<THREE.Skeleton>;
+};
+
+function collectObjectResources(
+  obj: THREE.Object3D,
+  targets: ResourceTargets,
+): void {
+  if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+    targets.skeletons.add(obj.skeleton);
+  }
+  if (!isRenderableObject(obj)) return;
+  if (obj.geometry && targets.geometries) {
+    targets.geometries.add(obj.geometry);
+  }
+  for (const mat of getMaterialList(obj.material)) {
+    targets.materials.add(mat);
+    if (targets.textures) {
+      collectMaterialTextures(mat, targets.textures);
     }
-    if (
-      obj instanceof THREE.Mesh ||
-      obj instanceof THREE.Line ||
-      obj instanceof THREE.Points
-    ) {
-      if (obj.geometry) {
-        geometries.add(obj.geometry);
-      }
-      const matProp = obj.material;
-      const matList = Array.isArray(matProp)
-        ? matProp
-        : matProp
-          ? [matProp]
+  }
+}
+
+function disposeObjectResources(
+  target: Pick<GLTF, "scene" | "scenes"> | THREE.Object3D,
+): void {
+  const roots: THREE.Object3D[] =
+    target instanceof THREE.Object3D
+      ? [target]
+      : target.scenes?.length
+        ? target.scenes
+        : target.scene
+          ? [target.scene]
           : [];
-      for (const mat of matList) {
-        if (!mat) continue;
-        materials.add(mat);
-        collectMaterialTextures(mat, textures);
-      }
-    }
-  });
+  if (roots.length === 0) return;
 
-  disposeResources({ materials, geometries, textures, skeletons });
+  const targets: Required<ResourceTargets> = {
+    materials: new Set<THREE.Material>(),
+    geometries: new Set<THREE.BufferGeometry>(),
+    textures: new Set<THREE.Texture>(),
+    skeletons: new Set<THREE.Skeleton>(),
+  };
+
+  for (const root of roots) {
+    root.traverse((obj) => {
+      collectObjectResources(obj, targets);
+    });
+  }
+
+  disposeResources(targets);
 }
 
 type PreparedGlb = {
@@ -181,7 +218,7 @@ export function GlbCharacter({
       .then(([gltf, [, SkeletonUtils]]) => {
         if (cancelled) {
           if (isBlobUrl) {
-            disposeObjectResources(gltf.scene);
+            disposeObjectResources(gltf);
           }
           return;
         }
@@ -226,37 +263,39 @@ export function GlbCharacter({
         wrapper.updateMatrixWorld(true);
 
         cloned.traverse((obj) => {
-          if (!(obj instanceof THREE.Mesh)) return;
-          obj.castShadow = true;
-          if (obj instanceof THREE.SkinnedMesh) {
-            obj.frustumCulled = false;
-            if (obj.skeleton) {
-              disposableSkeletons.add(obj.skeleton);
+          if (!isRenderableObject(obj)) return;
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            if (obj instanceof THREE.SkinnedMesh) {
+              obj.frustumCulled = false;
             }
           }
-          if (isBlobUrl && obj.geometry) {
-            disposableGeometries.add(obj.geometry);
-          }
-          const sourceList = Array.isArray(obj.material)
-            ? obj.material
-            : [obj.material];
-          const clonedList = sourceList.map((srcMat) => {
-            const mat = srcMat.clone();
-            clonedMaterials.add(mat);
-            if (mat.transparent) {
-              mat.depthWrite = false;
-              if (mat.alphaTest === 0) {
-                mat.alphaTest = 0.01;
+          const sourceList = getMaterialList(obj.material);
+          if (sourceList.length > 0) {
+            const clonedList = sourceList.map((srcMat) => {
+              const mat = srcMat.clone();
+              if (mat.transparent) {
+                mat.depthWrite = false;
+                if (mat.alphaTest === 0) {
+                  mat.alphaTest = 0.01;
+                }
               }
-            }
-            if (isBlobUrl) {
-              collectMaterialTextures(mat, disposableTextures);
-            }
-            return mat;
+              return mat;
+            });
+            obj.material = Array.isArray(obj.material)
+              ? clonedList
+              : clonedList[0];
+          }
+          collectObjectResources(obj, {
+            materials: clonedMaterials,
+            skeletons: disposableSkeletons,
+            ...(isBlobUrl
+              ? {
+                  geometries: disposableGeometries,
+                  textures: disposableTextures,
+                }
+              : {}),
           });
-          obj.material = Array.isArray(obj.material)
-            ? clonedList
-            : clonedList[0];
         });
 
         const clips = gltf.animations ?? [];

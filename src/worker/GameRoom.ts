@@ -1826,7 +1826,8 @@ export class GameRoom extends DurableObject<Env> {
     );
     this.ctx.storage.transactionSync(() => {
       this.ensureBotDifficultyColumn();
-      for (const entry of allSeats)
+      for (const entry of allSeats) {
+        if (entry.seat === undefined) continue;
         if (!seats.some((candidate) => candidate.seat === entry.seat)) {
           this.ctx.storage.sql.exec(
             "INSERT INTO seats(seat,name,control,token_hash,bot_difficulty) VALUES(?,?,'bot',NULL,?)",
@@ -1841,6 +1842,7 @@ export class GameRoom extends DurableObject<Env> {
             entry.botDifficulty ?? "medium",
             entry.seat,
           );
+      }
       // A human can leave while the room is still a lobby. Lobby disconnects
       // need no alarm, but starting that room must give every absent human the
       // same reconnect grace as a player who disconnects during the match.

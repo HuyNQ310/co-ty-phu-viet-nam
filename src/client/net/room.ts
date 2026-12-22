@@ -639,8 +639,8 @@ export function useRoom(credentials: RoomCredentials | null) {
     }
   }
 
-  function send(message: ClientMessage) {
-    if (leavingRequest.current) return;
+  function send(message: ClientMessage): boolean {
+    if (leavingRequest.current) return false;
     if (
       connection !== "online" ||
       socket.current?.readyState !== WebSocket.OPEN
@@ -652,11 +652,11 @@ export function useRoom(credentials: RoomCredentials | null) {
           "Đang kết nối. Hãy chờ phòng kết nối lại.",
         ),
       );
-      return;
+      return false;
     }
     // React may not have rendered the disabled button yet after the first click.
     // Never send a second command while its predecessor is awaiting confirmation.
-    if ("id" in message && pendingId.current) return;
+    if ("id" in message && pendingId.current) return false;
     setError(null);
     if ("id" in message) {
       pendingId.current = message.id;
@@ -676,8 +676,9 @@ export function useRoom(credentials: RoomCredentials | null) {
       }, 10_000);
     }
     socket.current.send(JSON.stringify(message));
+    return true;
   }
-  const lobbyOp = (op: LobbyOp) =>
+  const lobbyOp = (op: LobbyOp): boolean =>
     send({ type: "lobby", id: crypto.randomUUID(), op });
   return {
     lobby,

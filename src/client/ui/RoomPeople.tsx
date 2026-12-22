@@ -2,12 +2,12 @@ import { AnimatePresence, motion } from "motion/react";
 import type { CSSProperties, FormEvent } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
-import type { LobbyState } from "../../shared/protocol/index.js";
+import type { LobbySeat, LobbyState } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
 import {
-  clearCustomGlb,
   type CustomGlbEntry,
+  clearCustomGlb,
   type GlbObjectUrlApi,
   getCustomGlbInfo,
   setCustomGlbFile,
@@ -44,29 +44,15 @@ function moveCustomGlbEntryToSeat(seat: Seat, entry: CustomGlbEntry): void {
   });
 }
 
-/**
- * Mirrors server `compactLobbySeats()` for client-only custom `.glb` blob slots:
- * revokes the removed seat's blob URL once, shifts surviving occupied seats down
- * in ascending seat order without revoking their still-live blob URLs, and
- * clears vacated trailing slots.
- */
-function compactCustomGlbSlotsOnSeatRemove(
-  removedSeat: Seat,
-  seats?: LobbyState["seats"],
+function applyCustomGlbSlotMapping(
+  sourceByTarget: ReadonlyMap<Seat, Seat>,
 ): void {
   const snapshot = ALL_SEATS.map((seat) => getCustomGlbInfo(seat));
-  const surviving = seats
-    ? seats
-        .filter((entry) => entry.control !== null && entry.seat !== removedSeat)
-        .map((entry) => entry.seat)
-        .sort((a, b) => a - b)
-    : ALL_SEATS.filter((seat) => seat !== removedSeat);
-
   const nextSlots: (CustomGlbEntry | null)[] = Array(ALL_SEATS.length).fill(
     null,
   );
-  for (let i = 0; i < surviving.length && i < ALL_SEATS.length; i++) {
-    nextSlots[ALL_SEATS[i]] = snapshot[surviving[i]] ?? null;
+  for (const [targetSeat, sourceSeat] of sourceByTarget) {
+    nextSlots[targetSeat] = snapshot[sourceSeat] ?? null;
   }
 
   const survivingUrls = new Set<string>();
@@ -91,6 +77,154 @@ function compactCustomGlbSlotsOnSeatRemove(
       clearCustomGlb(seat, NOOP_GLB_URL_API);
     }
   }
+}
+
+function pruneCustomGlbSlotsToSeats(allowedSeats: readonly Seat[]): void {
+  const allowed = new Set<Seat>(allowedSeats);
+  for (const seat of ALL_SEATS) {
+    if (!allowed.has(seat) && getCustomGlbInfo(seat)) {
+      clearCustomGlb(seat);
+    }
+  }
+}
+
+function matchLocalSeatsAscending(
+  prevLocals: readonly LobbySeat[],
+  nextLocals: readonly LobbySeat[],
+  requireColor: boolean,
+): { mapping: Map<Seat, Seat>; matchedCount: number } {
+  const mapping = new Map<Seat, Seat>();
+  let prevIndex = 0;
+  for (const nextSeat of nextLocals) {
+    for (let i = prevIndex; i < prevLocals.length; i++) {
+      const candidate = prevLocals[i];
+      const colorMatches =
+        !requireColor ||
+        candidate.color === undefined ||
+        nextSeat.color === undefined ||
+        candidate.color === nextSeat.color;
+      if (
+        candidate.control === nextSeat.control &&
+        candidate.name === nextSeat.name &&
+        colorMatches
+      ) {
+        mapping.set(nextSeat.seat, candidate.seat);
+        prevIndex = i + 1;
+        break;
+      }
+    }
+  }
+  return { mapping, matchedCount: mapping.size };
+}
+
+function resolveLocalSeatMapping(
+  prevLocals: readonly LobbySeat[],
+  nextLocals: readonly LobbySeat[],
+  removedHint: Seat | null,
+): Map<Seat, Seat> {
+  if (nextLocals.length === 0) return new Map();
+  if (
+    prevLocals.length === nextLocals.length &&
+    prevLocals.every(
+      (prevSeat, i) =>
+        prevSeat.control === nextLocals[i].control &&
+        prevSeat.name === nextLocals[i].name,
+    )
+  ) {
+    return new Map(
+      nextLocals.map((nextSeat, i) => [nextSeat.seat, prevLocals[i].seat]),
+    );
+  }
+  if (
+    removedHint !== null &&
+    nextLocals.length < prevLocals.length &&
+    prevLocals.some((seat) => seat.seat === removedHint)
+  ) {
+    const withoutHint = prevLocals.filter((seat) => seat.seat !== removedHint);
+    const hintedWithColor = matchLocalSeatsAscending(
+      withoutHint,
+      nextLocals,
+      true,
+    );
+    if (hintedWithColor.matchedCount === nextLocals.length) {
+      return hintedWithColor.mapping;
+    }
+    const hintedByName = matchLocalSeatsAscending(
+      withoutHint,
+      nextLocals,
+      false,
+    );
+    if (hintedByName.matchedCount === nextLocals.length) {
+      return hintedByName.mapping;
+    }
+  }
+  const byColor = matchLocalSeatsAscending(prevLocals, nextLocals, true);
+  if (byColor.matchedCount === nextLocals.length) {
+    return byColor.mapping;
+  }
+  const byName = matchLocalSeatsAscending(prevLocals, nextLocals, false);
+  return byName.matchedCount > byColor.matchedCount
+    ? byName.mapping
+    : byColor.mapping;
+}
+
+function seatsMatchForCompaction(
+  prevSeats: LobbyState["seats"],
+  nextSeats: LobbyState["seats"],
+): boolean {
+  if (prevSeats.length !== nextSeats.length) return false;
+  for (let i = 0; i < prevSeats.length; i++) {
+    const prev = prevSeats[i];
+    const next = nextSeats[i];
+    if (
+      prev.seat !== next.seat ||
+      prev.control !== next.control ||
+      prev.controller !== next.controller ||
+      prev.name !== next.name
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Keeps client-only custom `.glb` blob slots aligned with server seat
+ * compaction, remote leaves, and seat promotions while in a lobby.
+ */
+function syncCustomGlbSlotsOnLobbyChange(
+  prevSeats: LobbyState["seats"],
+  prevYou: Seat | null,
+  nextSeats: LobbyState["seats"],
+  nextYou: Seat | null,
+  removedHint: Seat | null,
+): void {
+  if (nextYou === null) {
+    pruneCustomGlbSlotsToSeats([]);
+    return;
+  }
+  const nextLocalSeats = nextSeats
+    .filter((entry) => entry.control !== null && entry.controller === nextYou)
+    .sort((a, b) => a.seat - b.seat);
+  const nextAllowed = [nextYou, ...nextLocalSeats.map((entry) => entry.seat)];
+  if (prevYou === null) {
+    pruneCustomGlbSlotsToSeats(nextAllowed);
+    return;
+  }
+  if (prevYou === nextYou && seatsMatchForCompaction(prevSeats, nextSeats)) {
+    pruneCustomGlbSlotsToSeats(nextAllowed);
+    return;
+  }
+  const prevLocalSeats = prevSeats
+    .filter((entry) => entry.control !== null && entry.controller === prevYou)
+    .sort((a, b) => a.seat - b.seat);
+  const sourceByTarget = resolveLocalSeatMapping(
+    prevLocalSeats,
+    nextLocalSeats,
+    removedHint,
+  );
+  sourceByTarget.set(nextYou, prevYou);
+  applyCustomGlbSlotMapping(sourceByTarget);
 }
 
 function ChooseLookErrorFallback({ onClose }: { onClose: () => void }) {
@@ -321,8 +455,13 @@ export function deviceSeats(lobby: LobbyState | null, seat: Seat | null) {
 
 type PendingSeatRemoval = {
   seat: Seat;
-  seatsBefore: LobbyState["seats"];
   sawPending: boolean;
+};
+
+type LobbySeatSnapshot = {
+  roomCode: string;
+  seats: LobbyState["seats"];
+  you: Seat | null;
 };
 
 // Four table places, like the cards of a tabletop lobby. The leader seats a
@@ -357,10 +496,10 @@ export function LobbySeats({
     glbId?: string | null,
   ) => void;
   onAddBot: (seat: Seat) => void;
-  onRemoveBot: (seat: Seat) => void;
+  onRemoveBot: (seat: Seat) => unknown;
   onBotDifficulty: (seat: Seat, difficulty: BotDifficulty) => void;
   onAddLocal: (seat: Seat, name: string) => void;
-  onRemoveLocal: (seat: Seat) => void;
+  onRemoveLocal: (seat: Seat) => unknown;
   onTransferHost: (seat: Seat) => void;
 }) {
   const { t } = useLocale();
@@ -368,6 +507,37 @@ export function LobbySeats({
   const [naming, setNaming] = useState<Seat | null>(null);
   const [localName, setLocalName] = useState("");
   const pendingRemoveRef = useRef<PendingSeatRemoval | null>(null);
+  const prevLobbyRef = useRef<LobbySeatSnapshot | null>(null);
+
+  useEffect(() => {
+    if (!lobby) {
+      prevLobbyRef.current = null;
+      pendingRemoveRef.current = null;
+      return;
+    }
+    const prev = prevLobbyRef.current;
+    prevLobbyRef.current = {
+      roomCode: lobby.roomCode,
+      seats: lobby.seats,
+      you,
+    };
+    if (!prev || prev.roomCode !== lobby.roomCode) {
+      if (prev && prev.roomCode !== lobby.roomCode) {
+        pendingRemoveRef.current = null;
+      }
+      pruneCustomGlbSlotsToSeats(deviceSeats(lobby, you));
+      return;
+    }
+    if (prev.seats === lobby.seats && prev.you === you) return;
+    if (lobby.status !== "lobby") return;
+    syncCustomGlbSlotsOnLobbyChange(
+      prev.seats,
+      prev.you,
+      lobby.seats,
+      you,
+      pendingRemoveRef.current?.seat ?? null,
+    );
+  }, [lobby, you]);
 
   useEffect(() => {
     const req = pendingRemoveRef.current;
@@ -380,15 +550,8 @@ export function LobbySeats({
       req.sawPending = true;
       return;
     }
-    if (!req.sawPending) {
-      pendingRemoveRef.current = null;
-      return;
-    }
-    if (lobby?.seats && lobby.seats !== req.seatsBefore) {
-      compactCustomGlbSlotsOnSeatRemove(req.seat, req.seatsBefore);
-    }
     pendingRemoveRef.current = null;
-  }, [disabled, error, lobby?.seats, pending]);
+  }, [disabled, error, pending]);
   const SEATS = lobby?.seats.map((s) => s.seat) ?? ([0, 1, 2, 3] as const);
   const firstOpen = SEATS.find(
     (seat) => !lobby?.seats.find((entry) => entry.seat === seat)?.control,
@@ -687,16 +850,25 @@ export function LobbySeats({
                           )
                     }
                     onClick={() => {
-                      if (disabled || pending || !lobby?.seats) return;
-                      pendingRemoveRef.current = {
+                      if (
+                        disabled ||
+                        pending ||
+                        !lobby?.seats ||
+                        pendingRemoveRef.current !== null
+                      ) {
+                        return;
+                      }
+                      const req: PendingSeatRemoval = {
                         seat,
-                        seatsBefore: lobby.seats,
                         sawPending: false,
                       };
-                      if (player.control === "bot") {
-                        onRemoveBot(seat);
-                      } else {
-                        onRemoveLocal(seat);
+                      pendingRemoveRef.current = req;
+                      const sent =
+                        player.control === "bot"
+                          ? onRemoveBot(seat)
+                          : onRemoveLocal(seat);
+                      if (sent === false && pendingRemoveRef.current === req) {
+                        pendingRemoveRef.current = null;
                       }
                     }}
                   >
