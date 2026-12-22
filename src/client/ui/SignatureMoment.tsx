@@ -110,23 +110,6 @@ export default function SignatureMoment() {
             title: cityOf(event.host.tile),
             subtitle: `x${event.host.multiplier}`,
           });
-        } else if (event.type === "TaiXiuRolled") {
-          const total = event.dice[0] + event.dice[1] + event.dice[2];
-          const triple =
-            event.dice[0] === event.dice[1] && event.dice[1] === event.dice[2];
-          const diceText = `${event.dice.join("-")} (${total})`;
-          show({
-            tone: event.won ? "victory" : "danger",
-            icon: "dice",
-            accent: colorOf(event.seat),
-            kicker: { fr: "Tai Xiu", en: "Over / Under", vi: "Tài Xỉu" },
-            title: `${nameOf(event.seat)} · ${diceText}`,
-            subtitle: triple
-              ? tr("Triple !", "Triple!", "Bão! Nhà cái ăn")
-              : event.won
-                ? `+${money(event.amount)}`
-                : `-${money(event.amount)}`,
-          });
         } else if (event.type === "PlayerBankrupt") {
           show(
             {

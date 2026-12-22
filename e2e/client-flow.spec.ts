@@ -2449,7 +2449,7 @@ for (const locale of ["fr", "en"] as const) {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
     const detail = page.locator(".luck-card-dialog");
     const closeCard = detail.locator(".luck-card-close");
     const backToCards = detail.locator(".luck-card-back");
@@ -2503,12 +2503,16 @@ for (const locale of ["fr", "en"] as const) {
     await helpTrigger.click();
     await expect(help).toBeVisible();
     await expect(detail).not.toBeVisible();
-    await expect(catalogue.locator(".luck-card-button")).toHaveCount(25);
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(57);
+    const search = catalogue.getByRole("searchbox");
+    await search.fill("crush");
+    await expect(catalogue.locator(".luck-card-button")).toHaveCount(1);
+    await search.clear();
     const lastCard = catalogue.locator(".luck-card-button").last();
     await lastCard.click();
     await expect(
       detail.getByRole("heading", {
-        name: LUCK_CARD_TITLES[locale].at(-1),
+        name: locale === "fr" ? "Bonne voyante" : "Accurate Fortune Teller",
         exact: true,
       }),
     ).toBeVisible();

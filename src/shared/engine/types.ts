@@ -32,6 +32,15 @@ export type GameConfig = {
   readonly auctionRule?: "classic" | "quick";
   /** A room may turn the sale of declined land off. Absent means on. */
   readonly auctions?: boolean;
+  readonly disasterRules?: boolean;
+  readonly huntRules?: boolean;
+  readonly wantedMode?: boolean;
+  readonly partyRules?: boolean;
+  readonly partyThrows?: boolean;
+  readonly vietnamEvents?: boolean;
+  readonly partyEffects?: boolean;
+  readonly partyCooldown?: number;
+  readonly partyFrequency?: number;
   /** Rules 18+: skill ids 4 to 7 (soup seller, creditor, spender, warden) work. */
   readonly skillCards?: boolean;
   /** Rules 19+: skill ids 8 to 11 can be used before a roll. */
@@ -42,6 +51,14 @@ export type GameConfig = {
   readonly trollScaleRule?: "50-400";
   /** Rules 23+: 20 funny Vietnamese Chance cards join the reworked Chance deck. */
   readonly trollChance?: boolean;
+  /** Rules 27+: a rent shield copied by Asking for Vibes (10) works and is spent. */
+  readonly copiedShields?: boolean;
+  /**
+   * Rules 27+: the player picks who cards 0, 5, 6, 8 and 9 hit, a player who
+   * just lost a turn to Dinner Call (9) is safe from it for a few rounds, and
+   * Fake Jackpot (2) is a fresh coin toss.
+   */
+  readonly skillTargets?: boolean;
   readonly gameId: string;
   readonly startingCash: number;
   readonly startSalary: number;
@@ -211,9 +228,17 @@ export type PlayerState = {
   readonly skillReadyRound?: number;
   /** A skill card that waits for its trigger (motorbike steps, gossip shield). */
   readonly skillArmed?: boolean;
+  /** Card the player's last Asking for Vibes (10) copied. */
+  readonly skillCopied?: number;
   readonly rollPenalty?: number;
   readonly buySurcharge?: boolean;
   readonly skipNextTurn?: boolean;
+  /** Who caused each penalty; absent when no player did. Display only. */
+  readonly rollPenaltyBy?: Seat;
+  readonly buySurchargeBy?: Seat;
+  readonly skipNextTurnBy?: Seat;
+  /** First round in which Dinner Call (9) may hit this player again. */
+  readonly skipSafeUntil?: number;
   readonly freeNextRent?: boolean;
   readonly chosenRoll?: boolean;
   readonly character?: number;
@@ -340,12 +365,62 @@ export const WORLD_EVENTS = [
   "free_parking",
   "night_owl",
 ] as const;
+export const VIETNAM_EVENTS = [
+  "police",
+  "victory",
+  "lion",
+  "danang",
+  "race",
+  "tornado",
+] as const;
+export const DISASTERS = ["lightning", "quake", "hail"] as const;
 export type WorldEvent = {
-  readonly kind: (typeof WORLD_EVENTS)[number];
+  readonly racers?: readonly Seat[];
+  readonly kind:
+    | (typeof WORLD_EVENTS)[number]
+    | (typeof VIETNAM_EVENTS)[number]
+    | (typeof DISASTERS)[number];
   readonly tiles: readonly number[];
   readonly transfers: readonly { seat: Seat; amount: number }[];
 };
+export type Wanted = {
+  bribeSpent?: boolean;
+  seat: Seat;
+  stars: number;
+  started: number;
+  expires: number;
+  checkpoint: number;
+  officer: Seat;
+  cause: "wealth" | "land" | "rent" | "streak";
+  funds: readonly { seat: Seat; amount: number }[];
+  defense?: "lawyer" | "disguise" | "bribe";
+  protected?: boolean;
+};
+export type HuntAction = {
+  type: "Hunt";
+  move: typeof import("../board/wanted.js").HUNT_MOVES[number];
+};
+export type HuntResult = {
+  seat: Seat;
+  hunter: Seat | null;
+  stars: number;
+  fine: number;
+  reward: number;
+  method:
+    | "land"
+    | "buyout"
+    | "warrant"
+    | "prison"
+    | "checkpoint"
+    | "expired"
+    | "bankrupt";
+};
 export type PublicState = {
+  readonly wanted?: Wanted | null;
+  readonly huntAfter?: number;
+  readonly rentRun?: { seat: Seat; count: number };
+  readonly turnRents?: Partial<Record<Seat, number>>;
+  readonly topRoll?: { seat: Seat; total: number; round: number };
   readonly nextEventRound?: number;
   readonly worldEvent?: WorldEvent | null;
   readonly gameId: string;
@@ -470,7 +545,7 @@ export type TurnAdvancedEvent = {
 export type SentToIslandEvent = {
   readonly type: "SentToIsland";
   readonly seat: Seat;
-  readonly reason: "tile" | "triple-double" | "card";
+  readonly reason: "tile" | "triple-double" | "card" | "wanted";
 };
 export type IslandEscapeFailedEvent = {
   readonly type: "IslandEscapeFailed";
@@ -490,13 +565,18 @@ export type SkillUsedEvent = {
   /** Set when the card starts resting; absent when only the arming changes. */
   readonly readyRound?: number;
   readonly armed?: boolean;
+  /** Card that Asking for Vibes (10) copied this time. */
+  readonly copied?: number;
 };
 export type PlayerDebuffedEvent = {
   readonly type: "PlayerDebuffed";
   readonly seat: Seat;
+  /** Player whose skill card caused the penalty. */
+  readonly by?: Seat;
   readonly rollPenalty?: number;
   readonly buySurcharge?: boolean;
   readonly skipNextTurn?: boolean;
+  readonly skipSafeUntil?: number;
   readonly freeNextRent?: boolean;
   readonly chosenRoll?: boolean;
 };
@@ -511,6 +591,7 @@ export type PositionsSwappedEvent = {
   readonly b: Seat;
 };
 export type GameEvent =
+  | { type: "WantedChanged"; wanted: Wanted | null; result?: HuntResult }
   | SkillUsedEvent
   | PlayerDebuffedEvent
   | TileSilencedEvent
@@ -681,6 +762,7 @@ export type RollAction = {
   readonly chosenTotal?: number;
 };
 export type Action =
+  | HuntAction
   | { readonly type: "Deposit" }
   | { readonly type: "Borrow" }
   | { readonly type: "Bid" }
@@ -704,7 +786,8 @@ export type Action =
       readonly amount: number;
     }
   | { readonly type: "UseRentCard"; readonly card: RentCard }
-  | { readonly type: "UseSkill" };
+  /** `target` is required exactly when `skillTargets()` lists seats. */
+  | { readonly type: "UseSkill"; readonly target?: Seat };
 export type RuleError = {
   readonly code:
     | "not-active-seat"

@@ -3,7 +3,7 @@ import { bake } from "./Landmarks.js";
 import { tiledRoof } from "./vietnam-houses.js";
 
 // Toy-scale silhouettes, in hundredths of a board unit. Front is +Z.
-export function siteGeometry(place: string) {
+export function siteGeometry(place: string, concertColor?: string) {
   const pieces: Parameters<typeof bake>[0][number][] = [];
   const stone = "#b3aca0",
     white = "#fff3d1",
@@ -501,6 +501,56 @@ export function siteGeometry(place: string) {
         });
       }
       if (place !== "ConcertSinger") {
+        if (concertColor) {
+          // A tiered podium fills the buildable strip. Bake its steps, footlights and
+          // painted fascia into the same draw as the arch, leaving the price strip free.
+          box("#201239", 0, -8, 1, 95, 8, 52);
+          box(concertColor, 0, -6.8, 1, 95.3, 5.5, 52.5);
+          box(gold, 0, -1.4, 1, 95.4, 1.2, 52.8);
+          box("#402071", 0, -0.2, 1, 94, 1, 52);
+          for (const side of [-1, 1]) {
+            box(plum, side * 39, 0, 16, 15, 4, 19);
+            box(cyan, side * 39, 4, 16, 15, 1, 19);
+            box(night, side * 39, 5, 16, 14, 1, 18);
+            for (let j = 0; j < 4; j++)
+              box(j % 2 ? pink : cyan, side * 39, 6, 10 + j * 4, 12, 0.5, 2);
+            for (let j = 0; j < 5; j++)
+              box(
+                j % 2 ? "#ffe7a2" : "#ffffff",
+                side * (22 + j * 5.2),
+                -5.5,
+                27.4,
+                2.8,
+                2.5,
+                0.6,
+              );
+            for (let j = 0; j < 3; j++) {
+              const px = side * (40 + j * 2.8);
+              box("#35205c", px, 0, -15, 2.6, 37 - j * 5, 6);
+              box(j % 2 ? pink : cyan, px, 3, -11.7, 1.5, 34 - j * 5, 0.6);
+            }
+          }
+          for (let j = 0; j < 3; j++) {
+            box(
+              j === 1 ? plum : night,
+              0,
+              -6 + j * 3.2,
+              28 - j * 1.5,
+              39 - j * 3,
+              3.2,
+              3.6,
+            );
+            box(
+              j === 1 ? pink : gold,
+              0,
+              -3.3 + j * 3.2,
+              29.8 - j * 1.5,
+              39 - j * 3,
+              0.65,
+              0.4,
+            );
+          }
+        }
         deck(0, 46, 5, night);
         deck(4, 46.3, 1.5, cyan);
         deck(5.5, 44, 3.5, plum);

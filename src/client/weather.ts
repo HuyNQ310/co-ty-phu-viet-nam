@@ -15,7 +15,12 @@ export type Sky = "clear" | "cloudy" | "rain" | "storm";
 export function skyFor(
   state?: Pick<PublicState, "round" | "worldEvent"> | null,
 ): Sky {
-  if (state?.worldEvent?.kind === "storm") return "storm";
+  if (state?.worldEvent?.kind === "hail") return "rain";
+  if (
+    state?.worldEvent?.kind === "lightning" ||
+    state?.worldEvent?.kind === "storm"
+  )
+    return "storm";
   if (state?.worldEvent?.kind === "flood") return "rain";
   const cycle = ["clear", "cloudy", "rain"] as const;
   return cycle[Math.floor(Math.max(0, (state?.round ?? 1) - 1) / 2) % 3];

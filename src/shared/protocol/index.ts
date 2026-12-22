@@ -44,6 +44,16 @@ export const RoomConfigSchema = z
     botDifficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
     giftCanBankrupt: z.boolean().default(true),
     auctions: z.boolean().default(true),
+    wantedMode: z.boolean().optional(),
+    partyThrows: z.boolean().optional(),
+    vietnamEvents: z.boolean().optional(),
+    partyEffects: z.boolean().optional(),
+    partyCooldown: z
+      .union([z.literal(1), z.literal(3), z.literal(5)])
+      .optional(),
+    partyFrequency: z
+      .union([z.literal(1), z.literal(3), z.literal(5)])
+      .optional(),
     decisionSeconds: z.number().int().min(10).max(60).default(30),
     randomnessMode: z.enum(["secure", "drand"]).default("secure"),
   })
@@ -83,14 +93,17 @@ const seat = z.union([
 export const MemberIdSchema = z.string().regex(/^[a-f0-9]{16}$/);
 const tile = z.number().int().min(0).max(47);
 const level = z.number().int().min(0).max(5);
+
+import { HUNT_MOVES } from "../board/wanted.js";
 export const ActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("Hunt"), move: z.enum(HUNT_MOVES) }).strict(),
   z.object({ type: z.literal("RequestPause") }).strict(),
   z.object({ type: z.literal("VotePause"), accept: z.boolean() }).strict(),
   z.object({ type: z.literal("ResumeGame") }).strict(),
   z.object({ type: z.literal("Bid") }).strict(),
   z.object({ type: z.literal("Deposit") }).strict(),
   z.object({ type: z.literal("Borrow") }).strict(),
-  z.object({ type: z.literal("UseSkill") }).strict(),
+  z.object({ type: z.literal("UseSkill"), target: seat.optional() }).strict(),
   z
     .object({
       type: z.literal("Roll"),
@@ -134,6 +147,14 @@ export const ReactionSchema = z.enum([
   "kiss",
   "flowers",
   "brick",
+  "slipper",
+  "stink",
+  "frog",
+  "bolt",
+  "chickens",
+  "ice",
+  "dance",
+  "shield",
   "tomato",
 ]);
 export type Reaction = z.infer<typeof ReactionSchema>;
@@ -158,6 +179,7 @@ export type ReactionEvent = {
   seat: Seat;
   target: Seat;
   kind: Reaction;
+  reflected?: boolean;
 };
 export const ChatTextSchema = z
   .string()
@@ -333,6 +355,7 @@ export type LobbyState = {
   readonly hotelPurchaseRule: "staged-hotels" | "legacy-lap";
   readonly sellBackPercent: 50 | 100;
   /** Omitted by older servers; those rooms end a forced sale at zero cash. */
+  readonly trollChance?: boolean;
   readonly marketEvents?: boolean;
   readonly sellBeyondDebt?: boolean;
   readonly worldTourRule: WorldTourRule;

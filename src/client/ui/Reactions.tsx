@@ -6,6 +6,7 @@ import {
   ReactionSchema,
 } from "../../shared/protocol/index.js";
 import { translate as t } from "../i18n.js";
+import { partyDuration, partyIcon } from "../party.js";
 import { soundReaction } from "../sound.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import PlayerAvatar from "./PlayerAvatar.js";
@@ -14,6 +15,14 @@ import "./Reactions.css";
 
 function label(kind: Reaction) {
   return {
+    slipper: "Ném dép tổ ong",
+    stink: "Thả bom thối",
+    frog: "Hóa ếch · 10s",
+    bolt: "Thiên lôi",
+    chickens: "Thả gà",
+    ice: "Đóng băng",
+    dance: "Ép nhảy",
+    shield: "Phản đòn · 5s",
     tomato: t("Tomate", "Throw tomato", "Quăng cà chua"),
     bomb: t("Bombe", "Throw bomb", "Ném bom"),
     egg: t("Œuf", "Throw egg", "Chọi trứng"),
@@ -26,6 +35,14 @@ function label(kind: Reaction) {
 }
 
 function Sticker({ kind }: { kind: Reaction }) {
+  if (partyIcon[kind])
+    return (
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <text x="32" y="51" textAnchor="middle" fontSize="49">
+          {partyIcon[kind]}
+        </text>
+      </svg>
+    );
   const heart = "M32 55 9 32C-7 11 20 0 32 18 44 0 71 11 55 32Z";
   return (
     <svg
@@ -181,6 +198,7 @@ function Sticker({ kind }: { kind: Reaction }) {
   );
 }
 export function ReactionPicker({
+  self = false,
   look,
   glbId,
   allowCustom = false,
@@ -189,6 +207,7 @@ export function ReactionPicker({
   disabled,
   send,
 }: {
+  self?: boolean;
   look?: number;
   glbId?: string | null;
   allowCustom?: boolean;
@@ -199,7 +218,9 @@ export function ReactionPicker({
 }) {
   const id = useId(),
     menu = useRef<HTMLDivElement>(null);
-  const title = `${t("Interagir avec", "Interact with", "Tương tác với")} ${name}`;
+  const title = self
+    ? label("shield")
+    : `${t("Interagir avec", "Interact with", "Tương tác với")} ${name}`;
   return (
     <>
       <button
@@ -207,7 +228,8 @@ export function ReactionPicker({
         aria-label={title}
         title={title}
         className="reaction-avatar"
-        popoverTarget={id}
+        popoverTarget={self ? undefined : id}
+        onClick={self ? () => send(seat, "shield") : undefined}
         disabled={disabled}
       >
         <PlayerAvatar
@@ -216,7 +238,7 @@ export function ReactionPicker({
           glbId={glbId}
           allowCustom={allowCustom}
         />
-        <span aria-hidden="true">+</span>
+        <span aria-hidden="true">{self ? "🛡️" : "+"}</span>
       </button>
       <div
         ref={menu}
@@ -227,21 +249,23 @@ export function ReactionPicker({
       >
         <strong>{title}</strong>
         <div>
-          {ReactionSchema.options.map((kind) => (
-            <button
-              type="button"
-              key={kind}
-              data-reaction={kind}
-              disabled={disabled}
-              onClick={() => {
-                menu.current?.hidePopover();
-                send(seat, kind);
-              }}
-            >
-              <Sticker kind={kind} />
-              {label(kind)}
-            </button>
-          ))}
+          {ReactionSchema.options
+            .filter((k) => k !== "shield")
+            .map((kind) => (
+              <button
+                type="button"
+                key={kind}
+                data-reaction={kind}
+                disabled={disabled}
+                onClick={() => {
+                  menu.current?.hidePopover();
+                  send(seat, kind);
+                }}
+              >
+                <Sticker kind={kind} />
+                {label(kind)}
+              </button>
+            ))}
         </div>
       </div>
     </>
@@ -280,7 +304,14 @@ export function ReactionFlight({
       y = a.y + a.height / 2,
       u = b.x + b.width / 2,
       v = b.y + b.height / 2;
-    const playful = ["bomb", "egg", "brick", "tomato"].includes(event.kind);
+    const playful = [
+      "slipper",
+      "stink",
+      "bomb",
+      "egg",
+      "brick",
+      "tomato",
+    ].includes(event.kind);
     const path = Array.from({ length: 25 }, (_, i) => {
       const f = i / 24,
         arc = Math.sin(f * Math.PI);
@@ -299,16 +330,28 @@ export function ReactionFlight({
         transform: `translate(${px}px,${py}px) rotate(${playful ? f * 680 : arc * 18}deg) scale(${0.68 + arc * 0.68 + f * 0.36})`,
       };
     });
-    const duration = reduced
-      ? 0
-      : Math.min(880, 400 + Math.hypot(x - u, y - v) * 0.32);
-    node.style.transform = `translate(${u}px,${v}px)`;
+    if (event.reflected) path.push(...path.slice(0, -1).reverse());
+    const endX = event.reflected ? x : u,
+      endY = event.reflected ? y : v;
+    const recipient = event.reflected ? event.seat : event.target;
+    const victim = event.reflected
+      ? (document.querySelector<HTMLElement>(
+          `.player-card[data-seat="${event.seat}"] .player-avatar`,
+        ) ?? portrait)
+      : portrait;
+    const ms = partyDuration(event.kind);
+    const duration =
+      reduced || event.kind === "shield"
+        ? 0
+        : (event.reflected ? 2 : 1) *
+          Math.min(880, 400 + Math.hypot(x - u, y - v) * 0.32);
+    node.style.transform = `translate(${endX}px,${endY}px)`;
     const animations: Animation[] = [];
     if (!reduced)
       animations.push(
         node.animate(path, {
           duration,
-          easing: "cubic-bezier(.22,.55,.52,.98)",
+          easing: event.reflected ? "linear" : "cubic-bezier(.22,.55,.52,.98)",
         }),
       );
     if (!reduced) {
@@ -316,13 +359,16 @@ export function ReactionFlight({
         animations.push(
           dot.animate(
             path.map((frame, n) => ({
-              transform: `translate(${-u}px,${-v}px) ${frame.transform}`,
-              opacity: Math.sin((n * Math.PI) / 24) * (1 - i / 8),
+              transform: `translate(${-endX}px,${-endY}px) ${frame.transform}`,
+              opacity:
+                Math.sin((n * Math.PI) / (path.length - 1)) * (1 - i / 8),
             })),
             {
               duration,
               delay: 18 * (i + 1),
-              easing: "cubic-bezier(.22,.55,.52,.98)",
+              easing: event.reflected
+                ? "linear"
+                : "cubic-bezier(.22,.55,.52,.98)",
             },
           ),
         );
@@ -338,7 +384,7 @@ export function ReactionFlight({
         },
       ),
     );
-    hit.style.transform = `translate(${u}px,${v}px)`;
+    hit.style.transform = `translate(${endX}px,${endY}px)`;
     const extent = Math.max(60, b.width) * (event.kind === "bomb" ? 1.5 : 1.18);
     mark.style.width = mark.style.height = `${extent}px`;
     mark.style.left = mark.style.top = `${-extent / 2}px`;
@@ -362,13 +408,13 @@ export function ReactionFlight({
                 transform: contact ? "translateY(15px)" : "translateY(-7px)",
               },
             ],
-        { duration: 1750, delay: duration, fill: "both" },
+        { duration: ms, delay: duration, fill: "both" },
       ),
     );
     if (!reduced) {
       const recoil = hard ? 9 : 4;
       animations.push(
-        portrait.animate(
+        victim.animate(
           hard || contact
             ? [
                 "none",
@@ -466,15 +512,80 @@ export function ReactionFlight({
           ),
         );
       }
-    const impactTimer = setTimeout(() => soundReaction(event.kind), duration);
-    const timer = setTimeout(() => finish(event.id), duration + 1780);
+    const reflectionTimer = event.reflected
+      ? setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent("party-hit", { detail: { seat: event.target } }),
+          );
+          if (!reduced)
+            animations.push(
+              portrait.animate(
+                [
+                  { filter: "brightness(1)" },
+                  { filter: "brightness(2) drop-shadow(0 0 10px cyan)" },
+                  { filter: "none" },
+                ],
+                { duration: 420 },
+              ),
+            );
+        }, duration / 2)
+      : undefined;
+    const impactTimer = setTimeout(() => {
+      soundReaction(event.kind);
+      window.dispatchEvent(
+        new CustomEvent("party-hit", {
+          detail: { seat: recipient, kind: event.kind, reduced },
+        }),
+      );
+      if (!reduced && partyIcon[event.kind]) {
+        const frames: Keyframe[] =
+          event.kind === "slipper"
+            ? [
+                { transform: "rotate(0)" },
+                { transform: "rotate(-85deg) translateX(-8px)" },
+                { transform: "rotate(0)" },
+              ]
+            : event.kind === "dance"
+              ? [-20, 20, -20].map((d) => ({
+                  transform: `translateY(${d / 4}px) rotate(${d}deg)`,
+                }))
+              : [
+                  { filter: "none" },
+                  {
+                    filter:
+                      event.kind === "bolt"
+                        ? "brightness(.12)"
+                        : event.kind === "stink"
+                          ? "sepia(1) hue-rotate(55deg)"
+                          : "brightness(1.4)",
+                  },
+                  { filter: "none" },
+                ];
+        animations.push(
+          victim.animate(frames, {
+            duration: event.kind === "dance" ? 400 : ms,
+            iterations: event.kind === "dance" ? 10 : 1,
+          }),
+        );
+      }
+    }, duration);
+    const timer = setTimeout(() => finish(event.id), duration + ms + 30);
     return () => {
+      clearTimeout(reflectionTimer);
       clearTimeout(impactTimer);
       clearTimeout(timer);
       for (const animation of animations) animation.cancel();
     };
   }, [event, finish, reduced]);
   const symbol = {
+    slipper: "✦",
+    stink: "🟢",
+    frog: "✦",
+    bolt: "⚡",
+    chickens: "🐥",
+    ice: "❄",
+    dance: "♫",
+    shield: "✦",
     tomato: "●",
     bomb: "✹",
     egg: "●",
@@ -498,7 +609,7 @@ export function ReactionFlight({
       <div
         className="reaction-impact"
         data-kind={event.kind}
-        data-target={event.target}
+        data-target={event.reflected ? event.seat : event.target}
         ref={impact}
         aria-hidden="true"
       >

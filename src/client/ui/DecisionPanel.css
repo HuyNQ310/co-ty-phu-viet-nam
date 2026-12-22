@@ -129,6 +129,10 @@
   text-align: center;
 }
 .decision-illustration .notice-art {
+  overflow: hidden;
+  border-radius: 20% 16% 17% 15% / 30% 27% 22% 24%;
+  border: 3px solid #fffdf6;
+  box-sizing: border-box;
   display: block;
   width: min(100%, 270px);
   height: auto;
@@ -929,4 +933,362 @@
   color: #fffaf0;
   border-radius: 12px;
   box-shadow: 0 4px 0 #0d242b;
+}
+
+@media (max-width: 899px) {
+  .decision-popup[data-kind="buyout"] .decision-popup-ribbon {
+    width: max-content;
+    min-width: min(230px, calc(100% - 70px));
+    padding: 10px 14px;
+    font-size: clamp(15px, 4.5vw, 18px);
+  }
+}
+
+.decision-popup.decision-panel[data-kind="tai-xiu"] {
+  overflow: visible;
+  width: min(460px, calc(100vw - 24px));
+}
+.decision-popup[data-kind="tai-xiu"] .decision-popup-inner {
+  padding: 30px 18px 16px;
+  max-height: calc(100dvh - 48px) !important;
+}
+.decision-popup[data-kind="tai-xiu"] .decision-popup-ribbon {
+  min-width: 0;
+  width: max-content;
+  padding: 10px 22px;
+  font-size: 19px;
+}
+.decision-popup[data-kind="tai-xiu"] .decision-popup-topline {
+  margin: 0;
+}
+.decision-popup[data-kind="tai-xiu"] #decision-description {
+  margin: 0 auto 6px;
+  font-size: 13px;
+}
+.decision-popup[data-kind="tai-xiu"] .taixiu-bets .button {
+  width: auto;
+  min-width: 70px;
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.decision-popup[data-kind="tai-xiu"] .taixiu-actions-row .button {
+  min-width: 0;
+  padding: 9px 6px;
+  font-size: 14px;
+  white-space: normal;
+}
+.taixiu-wheel-box .taixiu-side-btn {
+  min-height: 46px;
+  padding: 5px;
+}
+.tai-watch {
+  position: fixed;
+  z-index: 32;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  pointer-events: none;
+  width: min(260px, 85vw);
+  box-sizing: border-box;
+  padding: 14px;
+  color: #fff9e2;
+  background: #102d3cf5;
+  border: 3px solid #ffc857;
+  border-radius: 22px;
+  box-shadow: 0 6px 18px #09273544;
+  text-align: center;
+  font:
+    800 16px / 1.25 var(--font-ui),
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.tai-watch small {
+  color: #ffdb81;
+}
+@media (max-height: 550px) and (min-width: 510px) {
+  .decision-popup.decision-panel[data-kind="tai-xiu"] {
+    width: min(620px, 96vw);
+  }
+  .taixiu-wheel-box {
+    display: grid;
+    grid-template-columns: 145px 1fr;
+    gap: 9px;
+  }
+  .taixiu-wheel-stage {
+    grid-row: 1 / 4;
+    grid-column: 1;
+    justify-self: center;
+  }
+  .decision-popup[data-kind="tai-xiu"] .decision-popup-inner {
+    padding: 20px 14px 12px;
+  }
+}
+.taixiu-wheel-stage[data-spin="true"] .taixiu-dice-row {
+  animation: tai-roll-dice 0.68s ease-out;
+}
+.taixiu-wheel-stage[data-spin="true"] .taixiu-result-text {
+  animation: tai-show-total 0.18s 0.62s backwards;
+}
+@keyframes tai-roll-dice {
+  from {
+    transform: rotate(-360deg) scale(0.35);
+    opacity: 0.1;
+  }
+}
+@keyframes tai-show-total {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Keep property choices and confirmation together on touch screens. */
+@media (max-width: 1050px) {
+  .decision-popup.decision-panel:is(
+    [data-kind="buy"],
+    [data-kind="build"],
+    [data-kind="buyout"]
+  ) {
+    overflow: visible;
+    width: min(700px, calc(100vw - 20px));
+    --detail-space: 12px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-popup-inner {
+    padding: 8px var(--detail-space) 0;
+    max-height: calc(
+      100dvh -
+      36px -
+      env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+    );
+    overscroll-behavior: contain;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-popup-ribbon {
+    left: 12px;
+    top: 8px;
+    translate: none;
+    min-width: 0;
+    max-width: calc(100% - 124px);
+    width: max-content;
+    padding: 7px 10px;
+    font-size: 14px;
+    line-height: 1.2;
+    box-shadow: 0 2px 0 #98291a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-popup-topline {
+    gap: 8px;
+    margin: 0;
+    min-height: 32px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-minimize {
+    width: 34px;
+    height: 32px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    h2 {
+    font-size: 22px;
+    margin: 5px 0;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-confirmation {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    padding: 10px 0 12px;
+    margin-top: 4px;
+    gap: 8px;
+    background: #fffaf0;
+  }
+  .decision-popup .decision-confirmation .button {
+    min-height: 42px;
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+  .decision-popup .decision-ledger {
+    gap: 4px;
+  }
+  .decision-popup .decision-ledger > div {
+    gap: 5px;
+  }
+  .decision-popup .decision-ledger dt {
+    font-size: 12px;
+  }
+  .decision-popup .decision-ledger dd {
+    font-size: 15px;
+  }
+  .decision-popup .decision-ledger .ledger-main dd {
+    font-size: 19px;
+  }
+  .decision-popup .decision-ledger .ledger-balance {
+    padding-top: 4px;
+  }
+  .decision-popup .decision-preview-name {
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+  .decision-popup .decision-popup-story {
+    gap: 8px;
+    margin: 8px 0 12px;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .decision-popup-story {
+    grid-template-columns: minmax(0, 33%) minmax(0, 1fr);
+  }
+  .decision-popup .decision-illustration .city-art {
+    width: 100%;
+    height: auto;
+    max-height: 110px;
+  }
+  .decision-popup .decision-property {
+    margin: 2px 0;
+    font-size: 11px;
+  }
+  .decision-popup .construction-choice {
+    gap: 2px;
+    padding: 5px 2px;
+  }
+  .decision-popup .construction-choice .city-art {
+    width: 48px;
+    height: 32px;
+    margin: 0;
+  }
+  .decision-popup .construction-choice .construction-name {
+    font-size: 12px;
+  }
+  .decision-popup .construction-choice .construction-cost {
+    font-size: 15px;
+  }
+  .decision-popup .construction-choice .construction-rent {
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .decision-popup .construction-selected {
+    right: 1px;
+    top: 2px;
+  }
+  .decision-popup .auction-hint {
+    font-size: 11px;
+    margin: 3px auto;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) and (max-height: 500px) {
+  .decision-popup.decision-panel:is(
+    [data-kind="buy"],
+    [data-kind="build"],
+    [data-kind="buyout"]
+  ) {
+    width: min(
+      740px,
+      calc(
+        100vw -
+        28px -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      )
+    );
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-popup-inner {
+    max-height: calc(100dvh - 20px - env(safe-area-inset-bottom));
+    padding-top: 5px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    h2 {
+    margin: -30px auto 8px;
+    font-size: 17px;
+    max-width: 36%;
+    position: relative;
+    left: 4%;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .decision-popup-story {
+    grid-template-columns: 20% 1fr;
+    margin: 3px 0 6px;
+  }
+  .decision-popup:is([data-kind="buy"], [data-kind="build"])
+    .decision-illustration
+    .city-art {
+    max-height: 64px;
+  }
+  .decision-popup .decision-ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  .decision-popup .decision-ledger .ledger-balance {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .decision-popup .decision-ledger dt {
+    font-size: 11px;
+  }
+  .decision-popup .decision-ledger .ledger-main dd {
+    font-size: 15px;
+  }
+  .decision-popup .decision-preview-name {
+    font-size: 13px;
+  }
+  .decision-popup .decision-construction-steps {
+    grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+    gap: 5px;
+  }
+  .decision-popup .construction-choice .city-art {
+    width: 40px;
+    height: 24px;
+  }
+  .decision-popup:is(
+      [data-kind="buy"],
+      [data-kind="build"],
+      [data-kind="buyout"]
+    )
+    .decision-confirmation {
+    padding: 6px 0 9px;
+  }
+  .decision-popup .decision-confirmation .button {
+    min-height: 38px;
+    padding: 7px 12px;
+  }
 }

@@ -30,6 +30,30 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
     )
     .join(" · ");
   switch (event.kind) {
+    case "police":
+      return ["🚔", "CSGT kiểm tra", "Gieo cao nhất vòng trước · " + payouts];
+    case "victory":
+      return ["🇻🇳", "Việt Nam vô địch!", "Cả bàn cùng đi bão!"];
+    case "lion":
+      return ["🧧", "Múa lân đón lộc", payouts];
+    case "danang":
+      return ["🎆", "Festival pháo hoa Đà Nẵng", places + " · Tiền thuê ×2"];
+    case "race":
+      return [
+        "🛵",
+        "Đua xe ôm",
+        event.racers
+          ?.map((s) => state.players.find((p) => p.seat === s)?.name)
+          .join(" vs ") +
+          " · " +
+          payouts,
+      ];
+    case "tornado":
+      return [
+        "🌪️",
+        "Lốc xoáy",
+        "Đổi vị trí người chơi ngoài tù, không tính tiền qua ô xuất phát",
+      ];
     case "tet":
       return [
         "🧧",
@@ -47,6 +71,43 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
         ) +
           " · " +
           payouts,
+      ];
+    case "lightning":
+      return [
+        "⚡",
+        t("Foudre", "Lightning strike", "Sét đánh") + " · " + places,
+        t(
+          "Sans loyer ce tour",
+          "No rent this round",
+          "Mất điện, miễn thuê hết vòng",
+        ) +
+          (payouts
+            ? " · " + t("Réparations", "Repairs", "Sửa điện") + " " + payouts
+            : ""),
+      ];
+    case "quake":
+      return [
+        "🫨",
+        t("Séisme", "Earthquake", "Động đất"),
+        places +
+          " · " +
+          t(
+            "Loyers −75 % ce tour",
+            "Rent −75% this round",
+            "Giảm 75% tiền thuê hết vòng",
+          ),
+      ];
+    case "hail":
+      return [
+        "🧊",
+        t("Grêle", "Hailstorm", "Mưa đá"),
+        places +
+          " · " +
+          t(
+            "Loyers −50 % ce tour",
+            "Rent −50% this round",
+            "Giảm 50% tiền thuê hết vòng",
+          ),
       ];
     case "storm":
       return [

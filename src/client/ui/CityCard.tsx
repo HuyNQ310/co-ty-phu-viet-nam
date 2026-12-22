@@ -362,17 +362,52 @@ function CityDeed({
         ];
   return (
     <div className="city-card-deed">
-      {property && powerCutActive(state, property) && (
+      {state.worldEvent?.tiles.includes(index) &&
+        state.worldEvent.kind === "quake" && (
+          <strong>
+            🫨{" "}
+            {t(
+              "Séisme −75 % ce tour",
+              "Earthquake −75% this round",
+              "Động đất · Giảm 75% tiền thuê hết vòng",
+            )}
+          </strong>
+        )}
+      {state.worldEvent?.tiles.includes(index) &&
+        state.worldEvent.kind === "hail" && (
+          <strong>
+            🧊{" "}
+            {t(
+              "Grêle −50 % ce tour",
+              "Hail −50% this round",
+              "Mưa đá · Giảm 50% tiền thuê hết vòng",
+            )}
+          </strong>
+        )}
+      {state.worldEvent?.tiles.includes(index) &&
+      state.worldEvent.kind === "lightning" ? (
         <strong>
-          ⚡ {t("Coupure", "Power cut", "Cúp điện")} ·{" "}
-          {property.powerCutUntilRound !== undefined
-            ? t("Retour manche", "Restored in round", "Có điện lại ở vòng") +
-              " " +
-              property.powerCutUntilRound
-            : t("Tour", "Lap", "Lượt qua Xuất phát thứ") +
-              " " +
-              property.powerCutUntilLap}
+          ⚡{" "}
+          {t(
+            "Foudre · Sans loyer ce tour",
+            "Lightning · No rent this round",
+            "Sét đánh · Miễn tiền thuê hết vòng",
+          )}
         </strong>
+      ) : (
+        property &&
+        powerCutActive(state, property) && (
+          <strong>
+            ⚡ {t("Coupure", "Power cut", "Cúp điện")} ·{" "}
+            {property.powerCutUntilRound !== undefined
+              ? t("Retour manche", "Restored in round", "Có điện lại ở vòng") +
+                " " +
+                property.powerCutUntilRound
+              : t("Tour", "Lap", "Lượt qua Xuất phát thứ") +
+                " " +
+                property.powerCutUntilLap}
+          </strong>
+        )
       )}
       <Ledger items={items} />
       <table

@@ -450,7 +450,17 @@ export function useRoom(credentials: RoomCredentials | null) {
             }
             break;
           case "reaction":
-            setReactions((list) => [...list.slice(-11), message]);
+            setReactions((list) => [
+              ...list
+                .filter(
+                  (e) =>
+                    !message.reflected ||
+                    e.kind !== "shield" ||
+                    e.seat !== message.target,
+                )
+                .slice(-23),
+              message,
+            ]);
             break;
           case "chat":
             setChat((lines) => [

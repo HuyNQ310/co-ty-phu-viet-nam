@@ -596,6 +596,93 @@ describe("Spectator messages", () => {
   });
 });
 
+describe("Tài Xỉu over multiplayer", () => {
+  it("accepts the public decision on reconnect", () => {
+    const snapshot = createGame(
+      { ...DEFAULT_GAME_CONFIG, taiXiuTile: true },
+      [
+        { playerId: "a", name: "An", control: "human" },
+        { playerId: "b", name: "Bình", control: "human" },
+      ],
+      42,
+      { now: 0 },
+    ).state;
+    const pending = {
+      kind: "tai-xiu",
+      tile: 20,
+      seat: 0,
+      bets: [100000, 200000],
+      round: 1,
+      deadline: 30000,
+    };
+    expect(
+      parseServerMessage(
+        JSON.stringify({ ...welcome, snapshot: { ...snapshot, pending } }),
+      ),
+    ).toMatchObject({ snapshot: { pending } });
+  });
+  it("accepts the shared result and rejects impossible dice", () => {
+    const result = {
+      type: "TaiXiuRolled",
+      seat: 0,
+      tile: 20,
+      dice: [3, 4, 5],
+      side: "tai",
+      amount: 100000,
+      won: true,
+    };
+    const packet = { type: "events", fromSeq: 1, toSeq: 2, events: [result] };
+    expect(parseServerMessage(JSON.stringify(packet))).toEqual(packet);
+    expect(() =>
+      parseServerMessage(
+        JSON.stringify({ ...packet, events: [{ ...result, dice: [1, 2, 7] }] }),
+      ),
+    ).toThrow();
+  });
+});
+it("retains the room's Vietnamese chance deck setting for help before play", () => {
+  const lobby = { ...welcome.lobby, trollChance: true, marketEvents: true };
+  expect(
+    parseServerMessage(JSON.stringify({ type: "lobby", lobby })),
+  ).toMatchObject({ lobby: { trollChance: true, marketEvents: true } });
+});
+
+describe("skill card effects in a snapshot", () => {
+  it("keeps who caused each waiting effect", () => {
+    const snapshot = createGame(
+      { ...DEFAULT_GAME_CONFIG, trollSkills: true, skillTargets: true },
+      ["A", "B"].map((name) => ({
+        playerId: name,
+        name,
+        control: "human" as const,
+        skill: 9,
+      })),
+      1,
+      { now: 0 },
+    ).state;
+    const waiting = {
+      skipSafeUntil: 5,
+      skillCopied: 4,
+      rollPenaltyBy: 1,
+      buySurchargeBy: 1,
+      skipNextTurnBy: 1,
+    };
+    const parsed = parseServerMessage(
+      JSON.stringify({
+        ...welcome,
+        snapshot: {
+          ...snapshot,
+          players: snapshot.players.map((player, index) =>
+            index === 0 ? { ...player, ...waiting } : player,
+          ),
+        },
+      }),
+    );
+    if (parsed?.type !== "welcome") throw new Error("Expected a welcome");
+    expect(parsed.snapshot?.players[0]).toMatchObject(waiting);
+  });
+});
+
 describe("lobby seat glbId parsing", () => {
   it("preserves valid glbId strings, null, and omitted values in welcome and lobby messages", () => {
     const seats = [

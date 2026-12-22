@@ -314,6 +314,7 @@ type Action =
   | { type: "build"; tile: TileId; level: 1 | 2 | 3 | 4 }
   | { type: "buyout"; tile: TileId }
   | { type: "decline" }                               // skip current optional decision
+  | { type: "UseSkill"; target?: Seat }              // before rolling; target is required for a card that hits one chosen opponent
   | { type: "useCard"; card: "angel" | "coupon" }     // only while a rent-card decision is pending
   | { type: "chooseTile"; tile: TileId }              // championship host, travel, card target
   | { type: "leaveIsland"; method: "pay" | "roll" }

@@ -20,6 +20,7 @@ import {
 } from "./board-layout.js";
 import { canvasTexture, labelTexture, mix } from "./board-textures.js";
 import { ConcertLights, StageShow } from "./ConcertLights.js";
+import { DYNAMIC, StaticBatch } from "./StaticBatch.js";
 import { Surface } from "./Surface.js";
 
 import { siteGeometry } from "./vietnam-sites.js";
@@ -1416,7 +1417,7 @@ function HoaLoDecor({
     }
   });
   return (
-    <group>
+    <StaticBatch rebuildKey={String(hasPrisoner)}>
       {/* Stone entrance road extending to front tip and side paths to wing gardens */}
       <mesh position={[0, 0.002, 0.48]} receiveShadow>
         <boxGeometry args={[0.24, 0.004, 0.34]} />
@@ -1453,7 +1454,7 @@ function HoaLoDecor({
         { ref: guard1, z: 0.29 },
         { ref: guard2, z: -0.2 },
       ].map(({ ref, z }) => (
-        <group key={z} ref={ref} position={[0, 0.015, z]}>
+        <group key={z} ref={ref} userData={DYNAMIC} position={[0, 0.015, z]}>
           <mesh position={[0, 0.032, 0]} castShadow>
             <capsuleGeometry args={[0.015, 0.024, 4, 6]} />
             <meshStandardMaterial color="#5d6b3c" roughness={0.8} />
@@ -1482,7 +1483,7 @@ function HoaLoDecor({
           <cylinderGeometry args={[0.004, 0.005, 0.1, 6]} />
           <meshStandardMaterial color="#f4c24f" />
         </mesh>
-        <mesh ref={flag} position={[0.028, 0.078, 0]}>
+        <mesh ref={flag} userData={DYNAMIC} position={[0.028, 0.078, 0]}>
           <boxGeometry args={[0.054, 0.034, 0.004]} />
           <meshStandardMaterial color="#c93b2b" roughness={0.7} />
         </mesh>
@@ -1696,7 +1697,7 @@ function HoaLoDecor({
       {/* Alert beacon and sweeping searchlight when a player is inside */}
       {hasPrisoner && (
         <group position={[0, 0.44, 0.11]}>
-          <mesh ref={beacon}>
+          <mesh ref={beacon} userData={DYNAMIC}>
             <octahedronGeometry args={[0.034, 0]} />
             <meshStandardMaterial
               color="#ff5a4a"
@@ -1704,7 +1705,7 @@ function HoaLoDecor({
               emissiveIntensity={1.35}
             />
           </mesh>
-          <group ref={sweep} position={[0, -0.02, 0.02]}>
+          <group ref={sweep} userData={DYNAMIC} position={[0, -0.02, 0.02]}>
             <mesh position={[0, -0.1, 0.11]} rotation={[0.95, 0, 0]}>
               <coneGeometry args={[0.11, 0.26, 12, 1, true]} />
               <meshBasicMaterial
@@ -1718,7 +1719,7 @@ function HoaLoDecor({
           </group>
         </group>
       )}
-    </group>
+    </StaticBatch>
   );
 }
 
@@ -1852,7 +1853,7 @@ function ConcertDecor({
   });
 
   return (
-    <group>
+    <StaticBatch rebuildKey={accent}>
       {/* Neon VIP carpet runway extending to front tip */}
       <mesh position={[0, 0.002, 0.47]} receiveShadow>
         <boxGeometry args={[0.24, 0.004, 0.26]} />
@@ -1869,7 +1870,7 @@ function ConcertDecor({
         { ref: dancer1, x: -0.24, shirt: "#ff439b", stick: "#44f5ff" },
         { ref: dancer2, x: 0.24, shirt: "#44f5ff", stick: "#ffca38" },
       ].map(({ ref, x, shirt, stick }) => (
-        <group key={x} ref={ref} position={[x, 0.012, 0.4]}>
+        <group key={x} ref={ref} userData={DYNAMIC} position={[x, 0.012, 0.4]}>
           <mesh position={[0, 0.026, 0]} castShadow>
             <capsuleGeometry args={[0.014, 0.022, 4, 6]} />
             <meshStandardMaterial color={shirt} roughness={0.6} />
@@ -1888,7 +1889,11 @@ function ConcertDecor({
         </group>
       ))}
       {/* Floating twinkling festival sparkles */}
-      <instancedMesh ref={sparkles} args={[undefined, undefined, 12]}>
+      <instancedMesh
+        ref={sparkles}
+        userData={DYNAMIC}
+        args={[undefined, undefined, 12]}
+      >
         <octahedronGeometry args={[0.014, 0]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
@@ -1999,7 +2004,7 @@ function ConcertDecor({
         </group>
       ))}
       {/* Sweeping stage laser beams */}
-      <mesh ref={leftBeam} position={[-0.42, 0.31, 0.1]}>
+      <mesh ref={leftBeam} userData={DYNAMIC} position={[-0.42, 0.31, 0.1]}>
         <coneGeometry args={[0.09, 0.42, 10, 1, true]} />
         <meshBasicMaterial
           color="#44f5ff"
@@ -2009,7 +2014,7 @@ function ConcertDecor({
           side={THREE.DoubleSide}
         />
       </mesh>
-      <mesh ref={rightBeam} position={[0.42, 0.31, 0.1]}>
+      <mesh ref={rightBeam} userData={DYNAMIC} position={[0.42, 0.31, 0.1]}>
         <coneGeometry args={[0.09, 0.42, 10, 1, true]} />
         <meshBasicMaterial
           color="#ff439b"
@@ -2045,6 +2050,7 @@ function ConcertDecor({
       {/* Instanced dancing audience and glowing lightsticks */}
       <instancedMesh
         ref={crowd}
+        userData={DYNAMIC}
         args={[undefined, undefined, CONCERT_CROWD_COUNT]}
       >
         <capsuleGeometry args={[0.012, 0.018, 4, 6]} />
@@ -2052,12 +2058,13 @@ function ConcertDecor({
       </instancedMesh>
       <instancedMesh
         ref={sticks}
+        userData={DYNAMIC}
         args={[undefined, undefined, CONCERT_CROWD_COUNT]}
       >
         <cylinderGeometry args={[0.003, 0.003, 0.028, 5]} />
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
-    </group>
+    </StaticBatch>
   );
 }
 

@@ -1,17 +1,18 @@
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { Cheer, CheerEvent } from "../../shared/protocol/index.js";
 import { cheerCue } from "../sound.js";
 import { CHEER_ICON, type CheerGroup, coalesceCheers } from "./cheers.js";
 import "./CheerBurst.css";
+import { useRecent } from "./useRecent.js";
 
 const WINDOW_MS = 600;
-const LIFETIME_MS = 3500;
+const LIFETIME_MS = 2800;
 /** Hard cap on effects on screen; extra cheers only raise intensity. */
 const MAX_BURSTS = 24;
 const CONFETTI = ["#ff5d73", "#ffd166", "#06d6a0", "#4cc9f0", "#b388ff"];
 
-type Burst = { key: string; group: CheerGroup; x: number };
+type Burst = { received: number; key: string; group: CheerGroup; x: number };
 
 /** A steady position from the first cheer's id, so no effect needs a dice roll. */
 function spot(id: string): number {
@@ -22,22 +23,34 @@ function spot(id: string): number {
 
 export function CheerBurst({
   cheers,
+  hidden = false,
   reducedMotion,
 }: {
+  hidden?: boolean;
   cheers: (CheerEvent & { received: number })[];
   reducedMotion: boolean;
 }) {
   const [bursts, setBursts] = useState<Burst[]>([]);
   const seen = useRef(new Set<string>());
   useEffect(() => {
-    const fresh = cheers.filter((cheer) => !seen.current.has(cheer.id));
+    const now = Date.now();
+    const fresh = cheers.filter(
+      (c) => !seen.current.has(c.id) && c.received + LIFETIME_MS > now,
+    );
+    seen.current = new Set(cheers.map((c) => c.id));
+    if (hidden || !cheers.length) {
+      setBursts([]);
+      return;
+    }
     if (!fresh.length) return;
-    for (const cheer of fresh) seen.current.add(cheer.id);
     const groups = coalesceCheers(fresh, WINDOW_MS);
     const added = groups.map((group) => {
-      const first = fresh.find((cheer) => cheer.received === group.at);
+      const first = fresh.find(
+        (cheer) => cheer.received === group.at && cheer.kind === group.kind,
+      );
       return {
-        key: `${first?.id ?? group.at}`,
+        received: group.at,
+        key: `${first?.id ?? group.at}-${group.kind}`,
         group,
         x: spot(first?.id ?? "0"),
       };
@@ -45,28 +58,18 @@ export function CheerBurst({
     for (const burst of added)
       cheerCue(burst.group.kind, Math.min(burst.group.count, 8));
     setBursts((list) => [...list, ...added].slice(-MAX_BURSTS));
-    const timers = added.map((burst) =>
-      setTimeout(
-        () =>
-          setBursts((list) => list.filter((item) => item.key !== burst.key)),
-        LIFETIME_MS,
-      ),
-    );
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [cheers]);
+  }, [cheers, hidden]);
+  const live = useRecent(bursts, LIFETIME_MS);
+  if (hidden || !live.length) return null;
   return (
     <div className="cheer-layer" aria-hidden="true">
-      <AnimatePresence>
-        {bursts.map((burst) => (
-          <BurstView
-            key={burst.key}
-            burst={burst}
-            reducedMotion={reducedMotion}
-          />
-        ))}
-      </AnimatePresence>
+      {live.map((burst) => (
+        <BurstView
+          key={burst.key}
+          burst={burst}
+          reducedMotion={reducedMotion}
+        />
+      ))}
     </div>
   );
 }
@@ -90,8 +93,7 @@ function BurstView({
           opacity: reducedMotion ? 0.35 : [0, 0.55, 0.55, 0],
           ...(reducedMotion ? {} : { rotate: [-12, 12, -8] }),
         }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: reducedMotion ? 0.4 : 3 }}
+        transition={{ duration: reducedMotion ? 0.4 : 2.7 }}
       />
     );
   const pieces =
@@ -107,12 +109,11 @@ function BurstView({
       style={{ left: `${burst.x}%` }}
       initial={{ opacity: 0, y: 24, scale: 0.8 }}
       animate={{
-        opacity: 1,
+        opacity: reducedMotion ? 1 : [0, 1, 1, 1, 0],
         y: reducedMotion ? 0 : -80,
         scale: 1 + Math.min(count, 10) * 0.05,
       }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reducedMotion ? 0.2 : 2.4, ease: "easeOut" }}
+      transition={{ duration: reducedMotion ? 0.2 : 2.75, ease: "easeOut" }}
     >
       <span className="cheer-icon">{CHEER_ICON[kind as Cheer]}</span>
       <small>{label}</small>

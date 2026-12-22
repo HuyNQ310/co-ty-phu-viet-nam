@@ -125,9 +125,11 @@ const LOBBY_LIFETIME = 7_200_000;
  * 20 adds hand-used skill cards 8 to 11 (see GameConfig.activeSkills);
  * 21 replaces skill cards with 12 active troll cards (see GameConfig.trollSkills);
  * 22 scales troll card cash values 50%-400% with average table net worth;
- * 23 adds 20 funny Vietnamese Chance cards (see GameConfig.trollChance).
+ * 23 adds 20 funny Vietnamese Chance cards (see GameConfig.trollChance);
+ * 27 lets players aim their skill cards (see GameConfig.skillTargets) and makes
+ *    copied rent shields work (see GameConfig.copiedShields).
  */
-const RULES_VERSION = 23;
+const RULES_VERSION = 27;
 function frozenRules(version: number | null, capacity = 4) {
   if (
     version !== 2 &&
@@ -151,7 +153,11 @@ function frozenRules(version: number | null, capacity = 4) {
     version !== 20 &&
     version !== 21 &&
     version !== 22 &&
-    version !== 23
+    version !== 23 &&
+    version !== 24 &&
+    version !== 25 &&
+    version !== 26 &&
+    version !== 27
   )
     throw new Error("Unsupported saved rules version");
   return {
@@ -161,7 +167,11 @@ function frozenRules(version: number | null, capacity = 4) {
     activeSkills: version >= 20,
     trollSkills: version >= 21,
     ...(version >= 22 ? { trollScaleRule: "50-400" as const } : {}),
+    ...(version >= 26 ? { disasterRules: true } : {}),
+    ...(version >= 25 ? { huntRules: true } : {}),
+    ...(version >= 24 ? { partyRules: true } : {}),
     ...(version >= 23 ? { trollChance: true } : {}),
+    ...(version >= 27 ? { copiedShields: true, skillTargets: true } : {}),
     auctionRule: version >= 18 ? ("quick" as const) : ("classic" as const),
     boardRule:
       capacity === 8
@@ -214,6 +224,8 @@ async function hashToken(token: string): Promise<string> {
 
 export class GameRoom extends DurableObject<Env> {
   /** Keys are `seat:<n>` or `spectator:<id>`. */
+  private readonly nextThrow = new Map<number, number>();
+  private readonly shields = new Map<number, number>();
   private readonly chatTimes = new Map<string, number[]>();
   private readonly cheerAt = new Map<string, number>();
   private deletingRoom = false;
@@ -402,6 +414,13 @@ export class GameRoom extends DurableObject<Env> {
     if (
       (rulesVersion !== null &&
         (state.config.marketEvents === true) !== frozen.marketEvents) ||
+      (rulesVersion !== null &&
+        state.config.disasterRules !== frozen.disasterRules) ||
+      (rulesVersion !== null && state.config.huntRules !== frozen.huntRules) ||
+      // Saves through version 26 aim skill cards automatically.
+      (rulesVersion !== null &&
+        (state.config.copiedShields !== frozen.copiedShields ||
+          state.config.skillTargets !== frozen.skillTargets)) ||
       // Saves through version 22 have no troll Chance cards.
       (rulesVersion !== null &&
         trollChance !== frozen.trollChance &&
@@ -1273,12 +1292,36 @@ export class GameRoom extends DurableObject<Env> {
       if (
         message.type === "reaction" &&
         seat !== null &&
-        (message.target === seat ||
+        ((message.target === seat) !== (message.kind === "shield") ||
           !seats.some((s) => s.seat === message.target) ||
           this.readState()?.state.status !== "active")
       )
         return;
       if (!viewer && !player) return;
+      let reflected = false;
+      if (message.type === "reaction" && seat !== null) {
+        const cfg = this.readState()?.state.config;
+        if (
+          !cfg ||
+          cfg.partyThrows === false ||
+          now < (this.nextThrow.get(seat) ?? 0)
+        )
+          return;
+        if (message.kind === "shield") {
+          if (now < (this.shields.get(seat) ?? 0)) return;
+          this.shields.set(seat, now + 5000);
+        } else if (
+          now < (this.shields.get(message.target) ?? 0) &&
+          !["flowers", "beer", "kiss"].includes(message.kind)
+        ) {
+          reflected = true;
+          this.shields.delete(message.target);
+        }
+        this.nextThrow.set(
+          seat,
+          now + 1000 * (cfg.partyCooldown ?? (cfg.partyRules ? 3 : 0)),
+        );
+      }
       this.chatTimes.set(key, [...recent, now]);
       const id = crypto.randomUUID();
       for (const peer of this.audience()) {
@@ -1288,6 +1331,7 @@ export class GameRoom extends DurableObject<Env> {
             id,
             seat,
             kind: message.kind,
+            ...(reflected ? { reflected: true } : {}),
             target: message.target,
           });
           continue;
@@ -1814,6 +1858,8 @@ export class GameRoom extends DurableObject<Env> {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const startedAt = Date.now();
     const rulesVersion = this.readMeta<number>("rulesVersion");
+    this.shields.clear();
+    this.nextThrow.clear();
     const result = createGame(
       {
         ...room.config,

@@ -250,15 +250,23 @@ export function soundReaction(kind: Reaction) {
   const ctx = context;
   if (!ctx || !getSettings().sound || document.hidden) return;
   switch (kind) {
+    case "bolt":
+    case "stink":
     case "bomb":
       playSweep(ctx, 160, 38, 0.36, "sawtooth", 0.09);
       playNoise(ctx, 0.34, 420, "lowpass", 0.11);
       return;
+    case "slipper":
+    case "chickens":
+    case "frog":
     case "egg":
     case "tomato":
       playSweep(ctx, kind === "egg" ? 320 : 280, 120, 0.12, "triangle", 0.06);
       playNoise(ctx, 0.13, 1200, "bandpass", 0.075);
       return;
+    case "dance":
+    case "ice":
+    case "shield":
     case "water":
       playNoise(ctx, 0.24, 1800, "highpass", 0.085);
       playSweep(ctx, 420, 960, 0.14, "sine", 0.05);

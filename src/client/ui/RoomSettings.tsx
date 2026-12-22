@@ -16,6 +16,20 @@ export type RoomSettingsProps = {
 
 const TOGGLES = [
   [
+    "wantedMode",
+    "Chasse aux primes",
+    "Bounty hunt",
+    "🚔 Truy nã đại gia · 3 vòng",
+  ],
+  ["partyThrows", "Farces", "Pranks", "Tương tác troll và khiên"],
+  ["vietnamEvents", "Fêtes du Vietnam", "Vietnam events", "Sự kiện Việt Nam"],
+  [
+    "partyEffects",
+    "Effets plein écran",
+    "Fullscreen effects",
+    "Hiệu ứng toàn màn hình",
+  ],
+  [
     "lineMonopoly",
     "Victoire par ligne complète",
     "Win with a full side",
@@ -606,13 +620,35 @@ export function RoomSettings({
           {t("Règles personnalisées", "Custom rules", "Luật tùy chỉnh")}
         </legend>
         <div className="room-settings-toggles">
+          {(["partyCooldown", "partyFrequency"] as const).map((k) => (
+            <label className="room-setting-toggle-row" key={k}>
+              {k === "partyCooldown"
+                ? t("Recharge", "Cooldown", "Hồi tương tác")
+                : t("Événements", "Event interval", "Tần suất sự kiện")}
+              <select
+                disabled={disabled}
+                value={config[k] ?? 3}
+                onChange={(e) =>
+                  onChange({ ...config, [k]: Number(e.target.value) })
+                }
+              >
+                {[1, 3, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {k === "partyCooldown"
+                      ? n + " s"
+                      : n + "–" + (n + 2) + t(" tours", " rounds", " vòng")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
           {TOGGLES.map(([key, fr, en, vi]) => (
             <div className="room-setting-toggle-row" key={key}>
               <label className="room-setting-toggle">
                 <input
                   type="checkbox"
                   disabled={disabled}
-                  checked={config[key]}
+                  checked={config[key] ?? true}
                   onChange={(event) =>
                     update({ [key]: event.currentTarget.checked })
                   }
