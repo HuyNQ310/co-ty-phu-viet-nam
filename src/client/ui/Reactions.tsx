@@ -183,6 +183,7 @@ function Sticker({ kind }: { kind: Reaction }) {
 export function ReactionPicker({
   look,
   glbId,
+  allowCustom = false,
   seat,
   name,
   disabled,
@@ -190,6 +191,7 @@ export function ReactionPicker({
 }: {
   look?: number;
   glbId?: string | null;
+  allowCustom?: boolean;
   seat: Seat;
   name: string;
   disabled: boolean;
@@ -212,7 +214,7 @@ export function ReactionPicker({
           seat={seat}
           look={look}
           glbId={glbId}
-          allowCustom={false}
+          allowCustom={allowCustom}
         />
         <span aria-hidden="true">+</span>
       </button>

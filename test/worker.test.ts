@@ -5588,4 +5588,417 @@ describe("GLB character selection", () => {
     expect(lobby.seats[5].control).toBeNull();
     expect(lobby.seats[5].glbId).toBeUndefined();
   });
+
+  it("migrates legacy members tables missing look and glb_id columns on wake and write", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+    expect(
+      await roomOp(hostSocket, "lock-legacy-members", {
+        type: "lock",
+        locked: true,
+      }),
+    ).toBe("ack");
+    await closeInbox(hostSocket);
+
+    const bo = await join(host.roomCode, "Bo");
+    expect(bo.seat).toBeNull();
+
+    const stub = env.GAME_ROOM.getByName(host.roomCode);
+    await runInDurableObject(stub, (_instance, durableState) => {
+      const sql = durableState.storage.sql;
+      sql.exec("ALTER TABLE members DROP COLUMN look");
+      sql.exec("ALTER TABLE members DROP COLUMN glb_id");
+      const columns = sql
+        .exec<{ name: string }>("PRAGMA table_info(members)")
+        .toArray()
+        .map((column) => column.name);
+      expect(columns).not.toContain("look");
+      expect(columns).not.toContain("glb_id");
+    });
+
+    await evictDurableObject(stub);
+
+    const camRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Cam", look: 77, glbId: "yasuo" }),
+      }),
+    );
+    expect(camRes.status).toBe(200);
+    const cam = await camRes.json<RoomCredentials>();
+    expect(cam.seat).toBeNull();
+
+    const migrated = await runInDurableObject(
+      stub,
+      (_instance, durableState) => {
+        const sql = durableState.storage.sql;
+        const columns = sql
+          .exec<{ name: string }>("PRAGMA table_info(members)")
+          .toArray()
+          .map((column) => column.name);
+        const rows = sql
+          .exec<{
+            name: string;
+            look: number | null;
+            glb_id: string | null;
+          }>("SELECT name,look,glb_id FROM members ORDER BY name")
+          .toArray();
+        return { columns, rows };
+      },
+    );
+    expect(migrated.columns).toContain("look");
+    expect(migrated.columns).toContain("glb_id");
+    expect(migrated.rows).toEqual([
+      { name: "Bo", look: null, glb_id: null },
+      { name: "Cam", look: 77, glb_id: "yasuo" },
+    ]);
+
+    const resumedHost = await connect(host);
+    await resumedHost.next("welcome");
+    const boSocket = await connect(bo);
+    const boWaiting = await boSocket.next("welcome");
+    if (!boWaiting.you.member) throw new Error("Bo member id expected");
+    const camSocket = await connect(cam);
+    const camWaiting = await camSocket.next("welcome");
+    if (!camWaiting.you.member) throw new Error("Cam member id expected");
+
+    expect(
+      await roomOp(resumedHost, "admit-bo-legacy", {
+        type: "admit",
+        member: boWaiting.you.member,
+      }),
+    ).toBe("ack");
+    expect((await boSocket.next("welcome")).you).toEqual({
+      seat: 1,
+      member: null,
+    });
+
+    expect(
+      await roomOp(resumedHost, "admit-cam-migrated", {
+        type: "admit",
+        member: camWaiting.you.member,
+      }),
+    ).toBe("ack");
+    expect((await camSocket.next("welcome")).you).toEqual({
+      seat: 2,
+      member: null,
+    });
+
+    const lobby = await lobbyOf(host.roomCode);
+    expect(lobby.seats[1]).toMatchObject({
+      name: "Bo",
+      control: "human",
+    });
+    expect(lobby.seats[1].glbId).toBeUndefined();
+    expect(lobby.seats[2]).toMatchObject({
+      name: "Cam",
+      control: "human",
+      character: 77,
+      glbId: "yasuo",
+    });
+  });
+
+  it("resets stale bot glbId to null when join replaces a bot seat without glbId", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      config: { capacity: 4 },
+      bots: 3,
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", "yasuo", "ahri-chibi", null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    const initialWelcome = await hostSocket.next("welcome");
+    expect(initialWelcome.lobby.seats[1]).toMatchObject({
+      control: "bot",
+      glbId: "yasuo",
+    });
+
+    const guest = await join(host.roomCode, "Bo");
+    expect(guest.seat).toBe(1);
+
+    const guestSocket = await connect(guest);
+    const guestWelcome = await guestSocket.next("welcome");
+    expect(guestWelcome.lobby.seats[0]).toMatchObject({
+      name: "Alex",
+      control: "human",
+      glbId: "gojo",
+    });
+    expect(guestWelcome.lobby.seats[1]).toMatchObject({
+      name: "Bo",
+      control: "human",
+    });
+    expect(guestWelcome.lobby.seats[1].glbId).toBeUndefined();
+    expect(guestWelcome.lobby.seats[2]).toMatchObject({
+      control: "bot",
+      glbId: "ahri-chibi",
+    });
+
+    const storedGlbIds = await runInDurableObject(
+      env.GAME_ROOM.getByName(host.roomCode),
+      (_instance, durableState) => {
+        const row = durableState.storage.sql
+          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
+          .toArray()[0];
+        return row ? (JSON.parse(row.v) as unknown[]) : null;
+      },
+    );
+    expect(storedGlbIds).toEqual([
+      "gojo",
+      null,
+      "ahri-chibi",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("clears stale glbIds on init for unseeded seats and on add-bot and add-local", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", "yasuo", null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const stub = env.GAME_ROOM.getByName(host.roomCode);
+    const readStoredGlbIds = () =>
+      runInDurableObject(stub, (_instance, durableState) => {
+        const row = durableState.storage.sql
+          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
+          .toArray()[0];
+        return row ? (JSON.parse(row.v) as unknown[]) : null;
+      });
+
+    expect(await readStoredGlbIds()).toEqual([
+      "gojo",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    expect(
+      await roomOp(hostSocket, "add-bot-1", { type: "add-bot", seat: 1 }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[1].glbId).toBeUndefined();
+
+    await runInDurableObject(stub, (_instance, durableState) => {
+      durableState.storage.sql.exec(
+        "INSERT OR REPLACE INTO meta(k,v) VALUES('glbIds',?)",
+        JSON.stringify([
+          "gojo",
+          null,
+          "ahri-chibi",
+          "yasuo",
+          null,
+          null,
+          null,
+          null,
+        ]),
+      );
+    });
+
+    expect(
+      await roomOp(hostSocket, "add-bot-2", { type: "add-bot", seat: 2 }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[2]).toMatchObject({
+      control: "bot",
+    });
+    expect((await lobbyOf(host.roomCode)).seats[2].glbId).toBeUndefined();
+    expect(await readStoredGlbIds()).toEqual([
+      "gojo",
+      null,
+      null,
+      "yasuo",
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    expect(
+      await roomOp(hostSocket, "add-local-3", {
+        type: "add-local",
+        seat: 3,
+        name: "Sam",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[3]).toMatchObject({
+      name: "Sam",
+      control: "human",
+      controller: 0,
+    });
+    expect((await lobbyOf(host.roomCode)).seats[3].glbId).toBeUndefined();
+    expect(await readStoredGlbIds()).toEqual([
+      "gojo",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("compacts remaining seats and glbIds cleanly when remove-local or remove-bot removes a middle seat", async () => {
+    const createRes = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["gojo", null, null, null],
+    });
+    expect(createRes.status).toBe(201);
+    const host = await createRes.json<RoomCredentials>();
+    const stub = env.GAME_ROOM.getByName(host.roomCode);
+    const readStoredGlbIds = () =>
+      runInDurableObject(stub, (_instance, durableState) => {
+        const row = durableState.storage.sql
+          .exec<{ v: string }>("SELECT v FROM meta WHERE k='glbIds'")
+          .toArray()[0];
+        return row ? (JSON.parse(row.v) as unknown[]) : null;
+      });
+
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    expect(
+      await roomOp(hostSocket, "add-local-1", {
+        type: "add-local",
+        seat: 1,
+        name: "Sam",
+      }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "char-local-1", {
+        type: "character",
+        seat: 1,
+        value: 1,
+        glbId: "yasuo",
+      }),
+    ).toBe("ack");
+
+    expect(
+      await roomOp(hostSocket, "add-bot-2", { type: "add-bot", seat: 2 }),
+    ).toBe("ack");
+    expect(
+      await roomOp(hostSocket, "char-bot-2", {
+        type: "character",
+        seat: 2,
+        value: 10,
+        glbId: "ahri-chibi",
+      }),
+    ).toBe("ack");
+
+    const camRes = await exports.default.fetch(
+      new Request(`${origin}/api/rooms/${host.roomCode}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ name: "Cam", look: 15, glbId: "jinx" }),
+      }),
+    );
+    expect(camRes.status).toBe(200);
+    const cam = await camRes.json<RoomCredentials>();
+    expect(cam.seat).toBe(3);
+    const camSocket = await connect(cam);
+    await camSocket.next("welcome");
+
+    // Removing middle local seat 1 shifts bot seat 2 -> 1 and human seat 3 -> 2.
+    expect(
+      await roomOp(hostSocket, "remove-middle-local", {
+        type: "remove-local",
+        seat: 1,
+      }),
+    ).toBe("ack");
+    const camWelcomeAfterLocal = await camSocket.next("welcome");
+    expect(camWelcomeAfterLocal.you).toEqual({ seat: 2, member: null });
+    expect(camWelcomeAfterLocal.lobby.seats[0]).toMatchObject({
+      name: "Alex",
+      control: "human",
+      glbId: "gojo",
+    });
+    expect(camWelcomeAfterLocal.lobby.seats[1]).toMatchObject({
+      control: "bot",
+      glbId: "ahri-chibi",
+    });
+    expect(camWelcomeAfterLocal.lobby.seats[2]).toMatchObject({
+      name: "Cam",
+      control: "human",
+      glbId: "jinx",
+    });
+    expect(camWelcomeAfterLocal.lobby.seats[3].control).toBeNull();
+    expect(camWelcomeAfterLocal.lobby.seats[3].glbId).toBeUndefined();
+    expect(await readStoredGlbIds()).toEqual([
+      "gojo",
+      "ahri-chibi",
+      "jinx",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    // Removing middle bot seat 1 shifts human seat 2 -> 1 without leaking stale glbIds.
+    expect(
+      await roomOp(hostSocket, "remove-middle-bot", {
+        type: "remove-bot",
+        seat: 1,
+      }),
+    ).toBe("ack");
+    const camWelcomeAfterBot = await camSocket.next("welcome");
+    expect(camWelcomeAfterBot.you).toEqual({ seat: 1, member: null });
+    expect(camWelcomeAfterBot.lobby.seats[0]).toMatchObject({
+      name: "Alex",
+      control: "human",
+      glbId: "gojo",
+    });
+    expect(camWelcomeAfterBot.lobby.seats[1]).toMatchObject({
+      name: "Cam",
+      control: "human",
+      glbId: "jinx",
+    });
+    expect(camWelcomeAfterBot.lobby.seats[2].control).toBeNull();
+    expect(camWelcomeAfterBot.lobby.seats[2].glbId).toBeUndefined();
+    expect(camWelcomeAfterBot.lobby.seats[3].control).toBeNull();
+    expect(camWelcomeAfterBot.lobby.seats[3].glbId).toBeUndefined();
+    expect(await readStoredGlbIds()).toEqual([
+      "gojo",
+      "jinx",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    // Adding a new bot at seat 2 must not inherit any stale glbId from earlier occupants.
+    expect(
+      await roomOp(hostSocket, "add-bot-after-compact", {
+        type: "add-bot",
+        seat: 2,
+      }),
+    ).toBe("ack");
+    const finalLobby = await lobbyOf(host.roomCode);
+    expect(finalLobby.seats[2]).toMatchObject({ control: "bot" });
+    expect(finalLobby.seats[2].glbId).toBeUndefined();
+  });
 });

@@ -141,6 +141,16 @@ const PrisonSpeech = lazy(() =>
   import("./ui/PrisonOverlay.js").then((m) => ({ default: m.PrisonSpeech })),
 );
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
+const EMPTY_GLB_IDS: Partial<Record<Seat, string | null>> = {
+  0: null,
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+  6: null,
+  7: null,
+};
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
   { failed: boolean }
@@ -156,6 +166,66 @@ class SceneBoundary extends Component<
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
+  useLocale();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof el.showModal === "function") {
+      if (!el.open) el.showModal();
+    } else {
+      el.setAttribute("open", "");
+    }
+    return () => {
+      if (typeof el.close === "function" && el.open) el.close();
+      else el.removeAttribute("open");
+    };
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
+    <dialog
+      ref={ref}
+      className="welcome-character-dialog"
+      aria-labelledby="welcome-character-error-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="welcome-character-top">
+        <h2 id="welcome-character-error-heading">
+          {t("Choisir un personnage", "Choose a character", "Chọn nhân vật")}
+        </h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("Fermer", "Close", "Đóng")}
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="welcome-character-body">
+        <p role="alert">
+          {t(
+            "Impossible d'afficher l'éditeur de personnage.",
+            "Could not load the character editor.",
+            "Không thể tải trình chỉnh sửa nhân vật.",
+          )}
+        </p>
+      </div>
+      <div className="welcome-character-footer">
+        <button type="button" className="button primary" onClick={onClose}>
+          {t("Fermer", "Close", "Đóng")}
+        </button>
+      </div>
+    </dialog>
+  );
 }
 function Logo({ small = false }: { small?: boolean }) {
   return (
@@ -1815,7 +1885,7 @@ function MatchView({
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
       ) as Partial<Record<Seat, string | null>>)
-    : undefined;
+    : EMPTY_GLB_IDS;
   const [pauseOpen, setPauseOpen] = useState(game.pause?.kind === "paused");
   const [pauseSettingsTab, setPauseSettingsTab] = useState<SettingsTab>();
   const soloMenuPause = useRef(game.pause?.kind === "paused");
@@ -2445,6 +2515,7 @@ function MatchView({
                   <ReactionPicker
                     look={player.character}
                     glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
                     seat={player.seat}
                     name={player.name}
                     disabled={room.chatLimited || room.connection !== "online"}
@@ -3038,10 +3109,10 @@ function App() {
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
       ) as Partial<Record<Seat, string | null>>)
-    : undefined;
+    : EMPTY_GLB_IDS;
   const lobbyCustomGlbSeats = room.lobby
     ? deviceSeats(room.lobby, room.you?.seat ?? null)
-    : undefined;
+    : [];
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3682,6 +3753,7 @@ function App() {
               leader={leader}
               disabled={roomOffline}
               pending={room.pending}
+              error={room.error}
               onAddBot={room.addBot}
               onRemoveBot={room.removeBot}
               onBotDifficulty={room.botDifficulty}
@@ -3963,7 +4035,13 @@ function App() {
         config={game?.config ?? previewConfig}
       />
       {!credentials && welcomeCharacterOpen && (
-        <SceneBoundary fallback={null}>
+        <SceneBoundary
+          fallback={
+            <WelcomeCharacterErrorFallback
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          }
+        >
           <Suspense fallback={null}>
             <WelcomeCharacterDialog
               open={welcomeCharacterOpen}

@@ -80,6 +80,13 @@ export function ChooseLookDialog({
     setStagedCustom(null);
     setClearStoredCustom(false);
   }
+  useEffect(() => {
+    if (isDeviceSeat) return;
+    revokeStagedUrl(stagedUrlRef.current);
+    stagedUrlRef.current = null;
+    setStagedCustom(null);
+    setClearStoredCustom(false);
+  }, [isDeviceSeat]);
   function handleClose() {
     if (closedRef.current) return;
     closedRef.current = true;
@@ -97,6 +104,7 @@ export function ChooseLookDialog({
     };
   }, []);
   function stageCustomFile(file: File) {
+    if (!isDeviceSeat) return;
     revokeStagedUrl(stagedUrlRef.current);
     const url = URL.createObjectURL(file);
     stagedUrlRef.current = url;
@@ -105,6 +113,7 @@ export function ChooseLookDialog({
     setGlbId(null);
   }
   function clearCustomChoice() {
+    if (!isDeviceSeat) return;
     revokeStagedUrl(stagedUrlRef.current);
     stagedUrlRef.current = null;
     setStagedCustom(null);
@@ -385,12 +394,12 @@ export function ChooseLookDialog({
       ) : (
         <>
           <PreviewErrorBoundary
-            resetKey={`${seat}:${glbId ?? ""}:${stagedCustom?.url ?? ""}`}
+            resetKey={`${seat}:${glbId ?? ""}:${isDeviceSeat && stagedCustom ? stagedCustom.url : ""}`}
             fallback={
               <Portrait
                 seat={seat}
                 glbId={glbId}
-                allowCustom={isDeviceSeat}
+                allowCustom={Boolean(isDeviceSeat)}
                 previewColor={PALETTE[color]}
                 {...draftLook}
               />
@@ -403,11 +412,11 @@ export function ChooseLookDialog({
               previewColor={PALETTE[color]}
               glbId={glbId}
               onGlbChange={setGlbId}
-              allowCustom={isDeviceSeat}
-              stagedCustomGlb={stagedCustom}
-              hideStoredCustomGlb={clearStoredCustom}
-              onStageCustomGlb={stageCustomFile}
-              onClearCustomGlb={clearCustomChoice}
+              allowCustom={Boolean(isDeviceSeat)}
+              stagedCustomGlb={isDeviceSeat ? stagedCustom : null}
+              hideStoredCustomGlb={isDeviceSeat ? clearStoredCustom : false}
+              onStageCustomGlb={isDeviceSeat ? stageCustomFile : undefined}
+              onClearCustomGlb={isDeviceSeat ? clearCustomChoice : undefined}
             />
           </PreviewErrorBoundary>
           <fieldset className="ownership-colors">
@@ -459,17 +468,13 @@ export function ChooseLookDialog({
           type="button"
           disabled={disabled || !!owner(color)}
           onClick={() => {
-            if (stagedCustom) {
-              if (isDeviceSeat) {
-                setCustomGlbFile(seat, stagedCustom.file);
-                setSeatGlbId(seat, null);
-              }
+            if (isDeviceSeat && stagedCustom) {
+              setCustomGlbFile(seat, stagedCustom.file);
+              setSeatGlbId(seat, null);
               save(seat, draft, color, skill, null);
-            } else if (clearStoredCustom) {
-              if (isDeviceSeat) {
-                clearCustomGlb(seat);
-                setSeatGlbId(seat, glbId);
-              }
+            } else if (isDeviceSeat && clearStoredCustom) {
+              clearCustomGlb(seat);
+              setSeatGlbId(seat, glbId);
               save(seat, draft, color, skill, glbId);
             } else {
               if (isDeviceSeat) setSeatGlbId(seat, glbId);
@@ -555,8 +560,18 @@ export default function WardrobeEditor({
     effectiveAllowCustom && !hideStoredCustomGlb && !activeGlbId
       ? storedCustomGlb
       : null;
-  const isStagedMode = onStageCustomGlb !== undefined;
-  const customGlb = stagedCustomGlb ?? rawStoredCustom;
+  const effectiveStagedCustomGlb = effectiveAllowCustom
+    ? (stagedCustomGlb ?? null)
+    : null;
+  const isStagedMode = effectiveAllowCustom && onStageCustomGlb !== undefined;
+  const customGlb = effectiveAllowCustom
+    ? (effectiveStagedCustomGlb ?? rawStoredCustom)
+    : null;
+  useEffect(() => {
+    if (!effectiveAllowCustom) {
+      setGlbError(null);
+    }
+  }, [effectiveAllowCustom]);
   const look = useCharacter(seat, value);
   const { kind, hat, mood, outfit, tone, hair } = look;
   const badgeColor = previewColor ?? PLAYER_COLORS[seat];
@@ -565,7 +580,7 @@ export default function WardrobeEditor({
       seat={seat}
       glbId={activeGlbId}
       allowCustom={
-        effectiveAllowCustom && !hideStoredCustomGlb && !stagedCustomGlb
+        effectiveAllowCustom && !hideStoredCustomGlb && !effectiveStagedCustomGlb
       }
       previewColor={badgeColor}
       {...look}
@@ -573,10 +588,12 @@ export default function WardrobeEditor({
   );
   function clearGlbSelection() {
     setGlbError(null);
-    if (isStagedMode) {
-      onClearCustomGlb?.();
-    } else {
-      clearCustomGlb(seat);
+    if (effectiveAllowCustom) {
+      if (isStagedMode) {
+        onClearCustomGlb?.();
+      } else {
+        clearCustomGlb(seat);
+      }
     }
     if (onGlbChange) {
       onGlbChange(null);
@@ -586,10 +603,12 @@ export default function WardrobeEditor({
   }
   function selectGlbEntry(id: string) {
     setGlbError(null);
-    if (isStagedMode) {
-      onClearCustomGlb?.();
-    } else {
-      clearCustomGlb(seat);
+    if (effectiveAllowCustom) {
+      if (isStagedMode) {
+        onClearCustomGlb?.();
+      } else {
+        clearCustomGlb(seat);
+      }
     }
     if (onGlbChange) {
       onGlbChange(id);
@@ -712,14 +731,20 @@ export default function WardrobeEditor({
                 glbId={activeGlbId}
                 allowCustom={effectiveAllowCustom}
                 customGlbUrl={
-                  stagedCustomGlb
-                    ? stagedCustomGlb.url
-                    : isStagedMode
-                      ? (rawStoredCustom?.url ?? null)
-                      : undefined
+                  effectiveAllowCustom
+                    ? effectiveStagedCustomGlb
+                      ? effectiveStagedCustomGlb.url
+                      : isStagedMode || hideStoredCustomGlb
+                        ? (rawStoredCustom?.url ?? null)
+                        : undefined
+                    : null
                 }
                 onGlbError={(failedUrl) => {
-                  if (customGlb && failedUrl === customGlb.url) {
+                  if (
+                    effectiveAllowCustom &&
+                    customGlb &&
+                    failedUrl === customGlb.url
+                  ) {
                     if (isStagedMode) {
                       onClearCustomGlb?.();
                     } else {
@@ -791,80 +816,84 @@ export default function WardrobeEditor({
                 </button>
               );
             })}
-            <input
-              ref={glbFileInputRef}
-              type="file"
-              accept=".glb"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                const validation = validateCustomGlbFile(file);
-                if (!validation.ok) {
-                  setGlbError(
-                    validation.reason === "extension"
-                      ? t(
-                          "Fichier .glb uniquement.",
-                          "Please choose a .glb file.",
-                          "Chỉ hỗ trợ file đuôi .glb.",
-                        )
-                      : t(
-                          "Taille maximale 25 Mo.",
-                          "File must be 25 MB or smaller.",
-                          "Dung lượng tối đa 25 MB.",
-                        ),
-                  );
-                  return;
-                }
-                setGlbError(null);
-                if (onStageCustomGlb) {
-                  onStageCustomGlb(file);
-                } else {
-                  const url = setCustomGlbFile(seat, file);
-                  if (!url) {
-                    setGlbError(
-                      t(
-                        "Impossible de lire ce fichier .glb.",
-                        "Could not load this .glb file.",
-                        "Không thể đọc file .glb này.",
-                      ),
-                    );
-                  }
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="wardrobe-chip"
-              aria-pressed={customGlb !== null}
-              onClick={() => glbFileInputRef.current?.click()}
-            >
-              📦{" "}
-              {t(
-                "Tester un .glb local",
-                "Try local .glb",
-                "Thử file .glb từ máy",
-              )}
-            </button>
-            {customGlb && (
-              <button
-                type="button"
-                className="wardrobe-chip"
-                onClick={() => {
-                  setGlbError(null);
-                  if (isStagedMode) {
-                    onClearCustomGlb?.();
-                  } else {
-                    clearCustomGlb(seat);
-                  }
-                }}
-              >
-                ✕ {customGlb.name}
-              </button>
+            {effectiveAllowCustom && (
+              <>
+                <input
+                  ref={glbFileInputRef}
+                  type="file"
+                  accept=".glb"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file || !effectiveAllowCustom) return;
+                    const validation = validateCustomGlbFile(file);
+                    if (!validation.ok) {
+                      setGlbError(
+                        validation.reason === "extension"
+                          ? t(
+                              "Fichier .glb uniquement.",
+                              "Please choose a .glb file.",
+                              "Chỉ hỗ trợ file đuôi .glb.",
+                            )
+                          : t(
+                              "Taille maximale 25 Mo.",
+                              "File must be 25 MB or smaller.",
+                              "Dung lượng tối đa 25 MB.",
+                            ),
+                      );
+                      return;
+                    }
+                    setGlbError(null);
+                    if (onStageCustomGlb) {
+                      onStageCustomGlb(file);
+                    } else {
+                      const url = setCustomGlbFile(seat, file);
+                      if (!url) {
+                        setGlbError(
+                          t(
+                            "Impossible de lire ce fichier .glb.",
+                            "Could not load this .glb file.",
+                            "Không thể đọc file .glb này.",
+                          ),
+                        );
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="wardrobe-chip"
+                  aria-pressed={customGlb !== null}
+                  onClick={() => glbFileInputRef.current?.click()}
+                >
+                  📦{" "}
+                  {t(
+                    "Tester un .glb local",
+                    "Try local .glb",
+                    "Thử file .glb từ máy",
+                  )}
+                </button>
+                {customGlb && (
+                  <button
+                    type="button"
+                    className="wardrobe-chip"
+                    onClick={() => {
+                      setGlbError(null);
+                      if (isStagedMode) {
+                        onClearCustomGlb?.();
+                      } else {
+                        clearCustomGlb(seat);
+                      }
+                    }}
+                  >
+                    ✕ {customGlb.name}
+                  </button>
+                )}
+              </>
             )}
           </div>
-          {glbError && (
+          {effectiveAllowCustom && glbError && (
             <small role="alert" style={{ color: "#b91c1c", fontWeight: 700 }}>
               {glbError}
             </small>

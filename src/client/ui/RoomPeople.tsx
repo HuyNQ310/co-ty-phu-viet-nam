@@ -5,6 +5,13 @@ import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbyState } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
+import {
+  clearCustomGlb,
+  type CustomGlbEntry,
+  type GlbObjectUrlApi,
+  getCustomGlbInfo,
+  setCustomGlbFile,
+} from "../scene/glb-registry.js";
 import ActionButton from "./ActionButton.js";
 import { PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
@@ -18,6 +25,119 @@ const LazyChooseLookDialog = lazy(() =>
     default: m.ChooseLookDialog,
   })),
 );
+
+const ALL_SEATS: readonly Seat[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+const NOOP_GLB_URL_API: GlbObjectUrlApi = {
+  createObjectURL: () => "",
+  revokeObjectURL: () => {},
+};
+
+function moveCustomGlbEntryToSeat(seat: Seat, entry: CustomGlbEntry): void {
+  // Reuse the surviving blob URL without revoking the previous occupant's URL
+  // while shifting slots down.
+  const file = new File([], entry.name);
+  Object.defineProperty(file, "size", { value: entry.size });
+  setCustomGlbFile(seat, file, {
+    createObjectURL: () => entry.url,
+    revokeObjectURL: () => {},
+  });
+}
+
+/**
+ * Mirrors server `compactLobbySeats()` for client-only custom `.glb` blob slots:
+ * revokes the removed seat's blob URL once, shifts surviving occupied seats down
+ * in ascending seat order without revoking their still-live blob URLs, and
+ * clears vacated trailing slots.
+ */
+function compactCustomGlbSlotsOnSeatRemove(
+  removedSeat: Seat,
+  seats?: LobbyState["seats"],
+): void {
+  const snapshot = ALL_SEATS.map((seat) => getCustomGlbInfo(seat));
+  const surviving = seats
+    ? seats
+        .filter((entry) => entry.control !== null && entry.seat !== removedSeat)
+        .map((entry) => entry.seat)
+        .sort((a, b) => a - b)
+    : ALL_SEATS.filter((seat) => seat !== removedSeat);
+
+  const nextSlots: (CustomGlbEntry | null)[] = Array(ALL_SEATS.length).fill(
+    null,
+  );
+  for (let i = 0; i < surviving.length && i < ALL_SEATS.length; i++) {
+    nextSlots[ALL_SEATS[i]] = snapshot[surviving[i]] ?? null;
+  }
+
+  const survivingUrls = new Set<string>();
+  for (const entry of nextSlots) {
+    if (entry) survivingUrls.add(entry.url);
+  }
+
+  for (const seat of ALL_SEATS) {
+    const prev = snapshot[seat];
+    if (prev && !survivingUrls.has(prev.url)) {
+      clearCustomGlb(seat);
+    }
+  }
+
+  for (const seat of ALL_SEATS) {
+    const next = nextSlots[seat];
+    const current = getCustomGlbInfo(seat);
+    if (current?.url === next?.url) continue;
+    if (next) {
+      moveCustomGlbEntryToSeat(seat, next);
+    } else if (current) {
+      clearCustomGlb(seat, NOOP_GLB_URL_API);
+    }
+  }
+}
+
+function ChooseLookErrorFallback({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof el.showModal === "function") {
+      if (!el.open) el.showModal();
+    } else {
+      el.setAttribute("open", "");
+    }
+    return () => {
+      if (typeof el.close === "function" && el.open) el.close();
+      else el.removeAttribute("open");
+    };
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
+    <dialog
+      ref={ref}
+      className="look-dialog"
+      aria-label={t("Personnage", "Character", "Nhân vật")}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <p role="alert">
+        {t(
+          "Impossible d'afficher l'éditeur de personnage.",
+          "Could not load the character editor.",
+          "Không thể tải trình chỉnh sửa nhân vật.",
+        )}
+      </p>
+      <footer>
+        <button type="button" className="button primary" onClick={onClose}>
+          {t("Fermer", "Close", "Đóng")}
+        </button>
+      </footer>
+    </dialog>
+  );
+}
 
 function ChooseLook({
   seat,
@@ -61,7 +181,9 @@ function ChooseLook({
         {characterLabel} · {t("Couleur", "Color", "Màu")} ✎
       </button>
       {open && (
-        <PreviewErrorBoundary fallback={null}>
+        <PreviewErrorBoundary
+          fallback={<ChooseLookErrorFallback onClose={() => setOpen(false)} />}
+        >
           <Suspense fallback={null}>
             <LazyChooseLookDialog
               seat={seat}
@@ -197,6 +319,12 @@ export function deviceSeats(lobby: LobbyState | null, seat: Seat | null) {
   ];
 }
 
+type PendingSeatRemoval = {
+  seat: Seat;
+  seatsBefore: LobbyState["seats"];
+  sawPending: boolean;
+};
+
 // Four table places, like the cards of a tabletop lobby. The leader seats a
 // bot in an open place or sends it away; any player can seat a friend who
 // shares their screen, and every card shows who leads the room.
@@ -206,6 +334,7 @@ export function LobbySeats({
   leader,
   disabled,
   pending,
+  error = null,
   onAddBot,
   onCharacter,
   onRemoveBot,
@@ -219,6 +348,7 @@ export function LobbySeats({
   leader: boolean;
   disabled: boolean;
   pending: boolean;
+  error?: string | null;
   onCharacter: (
     seat: Seat,
     value: number,
@@ -237,6 +367,28 @@ export function LobbySeats({
   const { reducedMotion } = useDirector();
   const [naming, setNaming] = useState<Seat | null>(null);
   const [localName, setLocalName] = useState("");
+  const pendingRemoveRef = useRef<PendingSeatRemoval | null>(null);
+
+  useEffect(() => {
+    const req = pendingRemoveRef.current;
+    if (!req) return;
+    if (disabled || error) {
+      pendingRemoveRef.current = null;
+      return;
+    }
+    if (pending) {
+      req.sawPending = true;
+      return;
+    }
+    if (!req.sawPending) {
+      pendingRemoveRef.current = null;
+      return;
+    }
+    if (lobby?.seats && lobby.seats !== req.seatsBefore) {
+      compactCustomGlbSlotsOnSeatRemove(req.seat, req.seatsBefore);
+    }
+    pendingRemoveRef.current = null;
+  }, [disabled, error, lobby?.seats, pending]);
   const SEATS = lobby?.seats.map((s) => s.seat) ?? ([0, 1, 2, 3] as const);
   const firstOpen = SEATS.find(
     (seat) => !lobby?.seats.find((entry) => entry.seat === seat)?.control,
@@ -505,7 +657,22 @@ export function LobbySeats({
                   <ActionButton
                     type="button"
                     className="seat-remove"
-                    disabled={disabled}
+                    disabled={disabled || pending}
+                    disabledReason={
+                      pending
+                        ? t(
+                            "En attente de confirmation.",
+                            "Waiting for confirmation.",
+                            "Đang chờ xác nhận.",
+                          )
+                        : disabled
+                          ? t(
+                              "En attente de la connexion au serveur.",
+                              "Waiting for the server connection.",
+                              "Đang chờ kết nối máy chủ.",
+                            )
+                          : undefined
+                    }
                     aria-label={
                       player.control === "bot"
                         ? t(
@@ -519,11 +686,19 @@ export function LobbySeats({
                             `Xóa ${player.name}`,
                           )
                     }
-                    onClick={() =>
-                      player.control === "bot"
-                        ? onRemoveBot(seat)
-                        : onRemoveLocal(seat)
-                    }
+                    onClick={() => {
+                      if (disabled || pending || !lobby?.seats) return;
+                      pendingRemoveRef.current = {
+                        seat,
+                        seatsBefore: lobby.seats,
+                        sawPending: false,
+                      };
+                      if (player.control === "bot") {
+                        onRemoveBot(seat);
+                      } else {
+                        onRemoveLocal(seat);
+                      }
+                    }}
                   >
                     <Icon name="close" size={15} />
                   </ActionButton>

@@ -585,7 +585,9 @@ export class GameRoom extends DurableObject<Env> {
     const skills = seats.map((s) => this.skill(s.seat));
     const looks = seats.map((s) => this.character(s.seat));
     const hasGlbIds = this.readMeta("glbIds") !== null;
-    const glbIds = seats.map((s) => this.glbId(s.seat));
+    const glbIds = SEATS.map((_, index) =>
+      index < seats.length ? this.glbId(seats[index].seat) : null,
+    );
     const host = moved.get(this.hostSeat()) ?? 0;
     this.ctx.storage.transactionSync(() => {
       this.writeMeta("colors", colors);
@@ -659,6 +661,13 @@ export class GameRoom extends DurableObject<Env> {
   private glbId(seat: Seat): string | null {
     return this.readMeta<(string | null)[]>("glbIds")?.[seat] ?? null;
   }
+  private clearGlbIds(...cleared: Seat[]): void {
+    if (this.readMeta("glbIds") !== null)
+      this.writeMeta(
+        "glbIds",
+        SEATS.map((s) => (cleared.includes(s) ? null : this.glbId(s))),
+      );
+  }
   private freeSeat(): Seat | undefined {
     const seats = this.seats();
     return (
@@ -695,17 +704,22 @@ export class GameRoom extends DurableObject<Env> {
         this.writeMeta("rulesVersion", RULES_VERSION);
         // Rooms created before spectators existed have no key and stay closed.
         this.writeMeta("spectators", true);
+        const botCount = Math.max(
+          0,
+          Math.min((config.capacity ?? 4) - 1, bots),
+        );
         if (looks) this.writeMeta("characters", looks);
-        if (glbIds) this.writeMeta("glbIds", glbIds);
+        if (glbIds)
+          this.writeMeta(
+            "glbIds",
+            SEATS.map((s) => (s <= botCount ? (glbIds[s] ?? null) : null)),
+          );
         this.ctx.storage.sql.exec(
           "INSERT INTO seats(seat,name,control,token_hash) VALUES(0,?,'human',?)",
           name,
           tokenHash,
         );
-        for (const seat of SEATS.slice(
-          1,
-          1 + Math.max(0, Math.min((config.capacity ?? 4) - 1, bots)),
-        ))
+        for (const seat of SEATS.slice(1, 1 + botCount))
           this.ctx.storage.sql.exec(
             "INSERT INTO seats(seat,name,control,token_hash) VALUES(?,?,'bot',NULL)",
             seat,
@@ -763,10 +777,13 @@ export class GameRoom extends DurableObject<Env> {
             "characters",
             SEATS.map((s) => (s === seat ? look : this.character(s))),
           );
-        if (glbId !== undefined)
+        if (
+          this.readMeta("glbIds") !== null ||
+          (glbId !== null && glbId !== undefined)
+        )
           this.writeMeta(
             "glbIds",
-            SEATS.map((s) => (s === seat ? glbId : this.glbId(s))),
+            SEATS.map((s) => (s === seat ? (glbId ?? null) : this.glbId(s))),
           );
         if (needsLeader) this.writeMeta("host", seat);
       });
@@ -853,11 +870,7 @@ export class GameRoom extends DurableObject<Env> {
             `takeover:${seat}`,
           );
         }
-        if (this.readMeta("glbIds") !== null)
-          this.writeMeta(
-            "glbIds",
-            SEATS.map((s) => (seats.includes(s) ? null : this.glbId(s))),
-          );
+        this.clearGlbIds(...seats);
         if (seats.includes(this.hostSeat()))
           this.writeMeta("host", nextHost?.seat ?? 0);
         // A locked room cannot wait for approval from a leader who has left.
@@ -1611,6 +1624,7 @@ export class GameRoom extends DurableObject<Env> {
             op.seat,
             seat,
           );
+          this.clearGlbIds(op.seat);
         });
         return finish();
       }
@@ -1625,11 +1639,7 @@ export class GameRoom extends DurableObject<Env> {
           op.seat,
         );
         this.ctx.storage.sql.exec("DELETE FROM commands WHERE seat=?", op.seat);
-        if (this.readMeta("glbIds") !== null)
-          this.writeMeta(
-            "glbIds",
-            SEATS.map((s) => (s === op.seat ? null : this.glbId(s))),
-          );
+        this.clearGlbIds(op.seat);
       });
       this.compactLobbySeats();
       this.seatWaitingMembers();
@@ -1757,12 +1767,8 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
-          if (this.readMeta("glbIds") !== null)
-            this.writeMeta(
-              "glbIds",
-              SEATS.map((s) => (s === target ? null : this.glbId(s))),
-            );
         }
+        this.clearGlbIds(target);
       });
       if (!adding) {
         this.compactLobbySeats();
@@ -1821,14 +1827,15 @@ export class GameRoom extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.ensureBotDifficultyColumn();
       for (const entry of allSeats)
-        if (!seats.some((candidate) => candidate.seat === entry.seat))
+        if (!seats.some((candidate) => candidate.seat === entry.seat)) {
           this.ctx.storage.sql.exec(
             "INSERT INTO seats(seat,name,control,token_hash,bot_difficulty) VALUES(?,?,'bot',NULL,?)",
             entry.seat,
             entry.name,
             entry.botDifficulty ?? "medium",
           );
-        else if (entry.control === "bot")
+          this.clearGlbIds(entry.seat);
+        } else if (entry.control === "bot")
           this.ctx.storage.sql.exec(
             "UPDATE seats SET bot_difficulty=? WHERE seat=?",
             entry.botDifficulty ?? "medium",

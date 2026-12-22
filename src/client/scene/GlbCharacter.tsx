@@ -40,30 +40,86 @@ function loadGltf(url: string): Promise<GLTF> {
   return promise;
 }
 
-const TEXTURE_KEYS = [
-  "map",
-  "alphaMap",
-  "aoMap",
-  "bumpMap",
-  "emissiveMap",
-  "envMap",
-  "lightMap",
-  "metalnessMap",
-  "normalMap",
-  "roughnessMap",
-] as const;
-
 function collectMaterialTextures(
   mat: THREE.Material,
   out: Set<THREE.Texture>,
 ): void {
   const record = mat as unknown as Record<string, unknown>;
-  for (const key of TEXTURE_KEYS) {
-    const value = record[key];
+  for (const value of Object.values(record)) {
     if (value instanceof THREE.Texture) {
       out.add(value);
     }
   }
+}
+
+type DisposableResources = {
+  materials: Iterable<THREE.Material>;
+  geometries: Iterable<THREE.BufferGeometry>;
+  textures: Iterable<THREE.Texture>;
+  skeletons: Iterable<THREE.Skeleton>;
+};
+
+function disposeResources({
+  materials,
+  geometries,
+  textures,
+  skeletons,
+}: DisposableResources): void {
+  for (const mat of materials) {
+    try {
+      mat.dispose();
+    } catch {}
+  }
+  for (const geom of geometries) {
+    try {
+      geom.dispose();
+    } catch {}
+  }
+  for (const tex of textures) {
+    try {
+      tex.dispose();
+    } catch {}
+  }
+  for (const skel of skeletons) {
+    try {
+      skel.dispose();
+    } catch {}
+  }
+}
+
+function disposeObjectResources(root: THREE.Object3D): void {
+  const materials = new Set<THREE.Material>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const textures = new Set<THREE.Texture>();
+  const skeletons = new Set<THREE.Skeleton>();
+
+  root.traverse((obj) => {
+    if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+      skeletons.add(obj.skeleton);
+    }
+    if (
+      obj instanceof THREE.Mesh ||
+      obj instanceof THREE.Line ||
+      obj instanceof THREE.Points
+    ) {
+      if (obj.geometry) {
+        geometries.add(obj.geometry);
+      }
+      const matProp = obj.material;
+      const matList = Array.isArray(matProp)
+        ? matProp
+        : matProp
+          ? [matProp]
+          : [];
+      for (const mat of matList) {
+        if (!mat) continue;
+        materials.add(mat);
+        collectMaterialTextures(mat, textures);
+      }
+    }
+  });
+
+  disposeResources({ materials, geometries, textures, skeletons });
 }
 
 type PreparedGlb = {
@@ -123,7 +179,12 @@ export function GlbCharacter({
 
     void Promise.all([loadGltf(url), loadGltfModules()])
       .then(([gltf, [, SkeletonUtils]]) => {
-        if (cancelled) return;
+        if (cancelled) {
+          if (isBlobUrl) {
+            disposeObjectResources(gltf.scene);
+          }
+          return;
+        }
 
         const cloned = SkeletonUtils.clone(gltf.scene);
         clonedRoot = cloned;
@@ -235,10 +296,12 @@ export function GlbCharacter({
         mixer.stopAllAction();
         mixer.uncacheRoot(clonedRoot);
       }
-      for (const mat of clonedMaterials) mat.dispose();
-      for (const geom of disposableGeometries) geom.dispose();
-      for (const tex of disposableTextures) tex.dispose();
-      for (const skel of disposableSkeletons) skel.dispose();
+      disposeResources({
+        materials: clonedMaterials,
+        geometries: disposableGeometries,
+        textures: disposableTextures,
+        skeletons: disposableSkeletons,
+      });
     };
   }, [url, targetHeight, offsetY, anchorBone, idleClip, invalidate]);
 
