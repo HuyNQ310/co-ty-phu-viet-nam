@@ -364,6 +364,39 @@ function CityDeed({
         ];
   return (
     <div className="city-card-deed">
+      {state.worldEvent?.tiles.includes(index) &&
+        state.worldEvent.kind === "quake" && (
+          <strong>
+            🫨{" "}
+            {t(
+              "Séisme -75 % ce tour",
+              "Earthquake -75% this round",
+              "Động đất · Giảm 75% tiền thuê hết vòng",
+            )}
+          </strong>
+        )}
+      {state.worldEvent?.tiles.includes(index) &&
+        state.worldEvent.kind === "hail" && (
+          <strong>
+            🧊{" "}
+            {t(
+              "Grêle -50 % ce tour",
+              "Hail -50% this round",
+              "Mưa đá · Giảm 50% tiền thuê hết vòng",
+            )}
+          </strong>
+        )}
+      {state.worldEvent?.tiles.includes(index) &&
+        state.worldEvent.kind === "lightning" && (
+          <strong>
+            ⚡{" "}
+            {t(
+              "Foudre · Sans loyer ce tour",
+              "Lightning · No rent this round",
+              "Sét đánh · Miễn tiền thuê hết vòng",
+            )}
+          </strong>
+        )}
       {powerCut && (
         <div className="city-card-power-cut" role="status">
           <strong className="city-card-power-cut-title">

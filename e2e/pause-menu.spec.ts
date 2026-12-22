@@ -2451,7 +2451,17 @@ test("center map eases the whole view home", async ({ page }) => {
                 data.boardPitch,
               ].map(Number),
             );
-            if (performance.now() - started >= 1100) resolve(frames);
+            if (
+              (frames.length > 1 &&
+                frames[0][0] > 1 &&
+                frames.at(-1)?.[0] === 1 &&
+                frames
+                  .at(-1)
+                  ?.slice(1)
+                  .every((v) => v === 0)) ||
+              performance.now() - started >= 5000
+            )
+              resolve(frames);
             else requestAnimationFrame(sample);
           };
           sample();

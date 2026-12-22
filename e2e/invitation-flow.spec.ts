@@ -86,6 +86,7 @@ for (const locale of ["fr", "en"] as const) {
     await expect(page.locator(".welcome-quick-settings")).toHaveCount(0);
     await expect(invitation.getByRole("slider")).toHaveCount(0);
     await expect(invitation.getByRole("button")).toHaveCount(2);
+    const character = invitation.locator(".welcome-character-btn");
     await expect(invitation).not.toContainText(/ABCD23|bots|Créer|Create/);
     // Room codes stay in the link and the request, never in invitation text,
     // tooltips, accessibility labels, hidden fields, or data attributes.
@@ -93,10 +94,11 @@ for (const locale of ["fr", "en"] as const) {
       await invitation.evaluate((element) => element.outerHTML),
     ).not.toContain(invitedRoom);
     await page.keyboard.press("Tab");
-    await expect(invitation.getByRole("button").first()).toBeFocused();
+    await expect(character).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(join).toBeFocused();
     await page.keyboard.press("Shift+Tab");
+    await expect(character).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(name).toBeFocused();
     for (const size of [

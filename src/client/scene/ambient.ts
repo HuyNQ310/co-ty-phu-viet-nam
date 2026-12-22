@@ -9,9 +9,9 @@ const AMBIENT_FRAME_MS = 1000 / 30;
 /**
  * Whether the board's idle life plays: the town's traffic and rides, the
  * stadium, airport and the live Concert preview. Low graphics,
- * reduced motion and hidden tabs keep the board still,
- * so an idle page never keeps rendering. While it plays, this one driver keeps
- * the demand-rendered canvas ticking for every ambient component.
+ * reduced motion, hidden tabs and a canvas scrolled off screen keep the board
+ * still, so an idle page never keeps rendering. While it plays, this one driver
+ * keeps the demand-rendered canvas ticking for every ambient component.
  */
 export function useAmbientMotion({
   state,
@@ -25,21 +25,32 @@ export function useAmbientMotion({
   lowGraphics?: boolean;
 }) {
   const { reducedMotion } = useDirector();
-  const { invalidate } = useThree();
+  const { invalidate, gl } = useThree();
   const [visible, setVisible] = useState(
     () => document.visibilityState !== "hidden",
   );
+  const [onScreen, setOnScreen] = useState(true);
   useEffect(() => {
     const changed = () => setVisible(document.visibilityState !== "hidden");
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) setOnScreen(entry.isIntersecting);
+    });
+    observer.observe(gl.domElement);
+    return () => observer.disconnect();
+  }, [gl]);
   const animated =
     !reducedMotion &&
     !lowGraphics &&
     (concertPreview || (!preview && state?.status === "active")) &&
     state?.pause?.kind !== "paused" &&
-    visible;
+    visible &&
+    onScreen;
   useEffect(() => {
     if (!animated) {
       // One last frame settles everything in its still pose.

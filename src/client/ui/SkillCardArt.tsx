@@ -41,16 +41,13 @@ export function SkillCardArt({ index }: { index: number }) {
           <circle cx="29" cy="17" r="1.3" fill="#fff" />
           <circle cx="32" cy="16" r="1.3" fill="#fff" />
           <circle cx="35" cy="17" r="1.3" fill="#fff" />
-          <text
-            x="32"
-            y="38"
-            textAnchor="middle"
-            fontSize="9"
-            fontWeight="900"
-            fill="#0284c7"
-          >
-            30k
-          </text>
+          <path d="M25 42v-5l4-2 4 1 6-4v10z" fill="#bae6fd" />
+          <path
+            d="M32 25v8m-4-4h8m-7-3 6 6m0-6-6 6"
+            stroke="#0284c7"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </>
       ) : index === 1 ? (
         // 1: Dam cuoi nguoi yeu cu (pink wedding envelope + heart)

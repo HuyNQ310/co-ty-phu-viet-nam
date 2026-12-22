@@ -1,0 +1,147 @@
+.party-show {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 18;
+  font-size: 44px;
+  animation: party-fade 6s forwards;
+}
+.party-show[data-show="police"] {
+  animation-duration: 2.4s;
+}
+.party-show span,
+.party-show i,
+.party-show em,
+.party-show b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-style: normal;
+  filter: drop-shadow(0 3px 4px #16263855);
+}
+.party-show i {
+  offset-path: polygon(50% 11%, 84% 50%, 50% 88%, 16% 50%);
+  offset-rotate: 0deg;
+  animation: parade 4.3s linear both;
+}
+.party-show b {
+  top: 42%;
+  left: 46%;
+  font-size: 10vmin;
+  animation: whirl 2.3s both;
+}
+.party-show em {
+  width: 20vmin;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    currentColor 0deg 2deg,
+    transparent 2deg 15deg
+  );
+  mask: radial-gradient(transparent 34%, black 52%, transparent 70%);
+  animation: burst 1.6s 3 both;
+}
+.party-track {
+  position: absolute;
+  top: 38%;
+  left: 24%;
+  width: 52%;
+  padding: 12px;
+  background: #183448ed;
+  box-shadow: 0 8px 30px #1236;
+  border-radius: 20px;
+  font: 800 16px system-ui;
+  color: white;
+  animation: party-fade 4.4s forwards;
+}
+.party-track div {
+  position: relative;
+  border-bottom: 2px dashed;
+  text-align: right;
+  padding: 12px 0;
+  font-size: 24px;
+}
+.party-track strong {
+  position: absolute;
+  left: 0;
+  padding: 5px 10px;
+  font-size: 15px;
+  max-width: 45%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 18px;
+  animation: race-run ease-in-out both;
+}
+.party-water {
+  position: absolute;
+  bottom: 0;
+  width: 110%;
+  padding: 4vh 0;
+  background: linear-gradient(transparent, #31c9e8ab);
+  text-align: center;
+  animation: surge 1.5s infinite alternate;
+}
+@keyframes race-run {
+  from {
+    left: 0;
+  }
+  to {
+    left: 94%;
+    transform: translateX(-100%);
+  }
+}
+@keyframes surge {
+  to {
+    transform: translate(-10%, 20%);
+  }
+}
+@keyframes parade {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  5%,
+  95% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes party-fade {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes burst {
+  from {
+    transform: scale(0.05);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+@keyframes whirl {
+  from {
+    transform: scale(0.1);
+  }
+  60% {
+    transform: scale(1.7) rotate(900deg);
+  }
+  to {
+    transform: scale(0) rotate(1440deg);
+  }
+}

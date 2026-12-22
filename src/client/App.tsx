@@ -33,7 +33,6 @@ import {
   propertyRefund,
   propertyRent,
   resortFestivals,
-  skillCooldownRemaining,
 } from "../shared/engine/index.js";
 import type {
   RandomnessStatus,
@@ -47,6 +46,7 @@ import {
 } from "../shared/protocol/index.js";
 import { BOARD_ZOOM, clampBoardZoom } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
+import { disasterIcon } from "./disaster.js";
 import { isVietnamBoard, translate as t, useLocale } from "./i18n.js";
 import {
   enterRoom,
@@ -60,7 +60,7 @@ import {
   useCloudflarePing,
 } from "./net/use-cloudflare-ping.js";
 import type { PrisonMoment } from "./scene/BoardScene.js";
-import { initialGlbIds } from "./scene/glb-registry.js";
+import { clearAllCustomGlbs, initialGlbIds } from "./scene/glb-registry.js";
 import { updateSettings, useSettings } from "./settings/store.js";
 import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
@@ -80,17 +80,23 @@ import {
   isBoardPick,
 } from "./ui/board-pick.js";
 import { botDifficultyName } from "./ui/bot-display.js";
+import { WantedPanel } from "./ui/Wanted.js";
 
+const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
 import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
-import { cardName } from "./ui/chance-display.js";
+import { cardName } from "./ui/card-names.js";
 import FlatDice from "./ui/FlatDice.js";
-import HeldCardHand from "./ui/HeldCardHand.js";
+import { FlatHit } from "./ui/FlatHit.js";
+
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
+
 import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
+import { PartyShow } from "./ui/PartyShow.js";
 import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
+import { PlayerStatuses } from "./ui/PlayerStatuses.js";
 import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
 import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
 import {
@@ -105,8 +111,15 @@ import {
 } from "./ui/RoomPeople.js";
 import { QuickSettings } from "./ui/RoomSettings.js";
 import SignatureMoment from "./ui/SignatureMoment.js";
+import { SkillMoment } from "./ui/SkillMoment.js";
+import { SkillSlot } from "./ui/SkillSlot.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
+import {
+  EditorLoadErrorText,
+  handleDialogCancel,
+  useModalDialog,
+} from "./ui/useModalDialog.js";
 import {
   AudienceChat,
   SpectatorControls,
@@ -139,6 +152,16 @@ const PrisonSpeech = lazy(() =>
   import("./ui/PrisonOverlay.js").then((m) => ({ default: m.PrisonSpeech })),
 );
 const DEFAULT_CONFIG = RoomConfigSchema.parse({});
+const EMPTY_GLB_IDS: Partial<Record<Seat, string | null>> = {
+  0: null,
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+  6: null,
+  7: null,
+};
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode; onError?: () => void },
   { failed: boolean }
@@ -155,6 +178,40 @@ class SceneBoundary extends Component<
     return this.state.failed ? this.props.fallback : this.props.children;
   }
 }
+function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
+  useLocale();
+  const ref = useModalDialog(true, onClose);
+  return (
+    <dialog
+      ref={ref}
+      className="welcome-character-dialog"
+      aria-labelledby="welcome-character-error-heading"
+      onCancel={handleDialogCancel(onClose)}
+    >
+      <div className="welcome-character-top">
+        <h2 id="welcome-character-error-heading">
+          {t("Choisir un personnage", "Choose a character", "Chọn nhân vật")}
+        </h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("Fermer", "Close", "Đóng")}
+          onClick={onClose}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="welcome-character-body">
+        <EditorLoadErrorText />
+      </div>
+      <div className="welcome-character-footer">
+        <button type="button" className="button primary" onClick={onClose}>
+          {t("Fermer", "Close", "Đóng")}
+        </button>
+      </div>
+    </dialog>
+  );
+}
 function Logo({ small = false }: { small?: boolean }) {
   return (
     <span className={`brand ${small ? "brand-small" : ""}`}>
@@ -168,211 +225,139 @@ function Logo({ small = false }: { small?: boolean }) {
     </span>
   );
 }
-const TROLL_SKILL_META: Record<
-  number,
-  { icon: string; name: readonly [string, string, string] }
-> = {
-  0: {
-    icon: "🧂",
-    name: ["Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"],
-  },
-  1: {
-    icon: "💌",
-    name: ["Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"],
-  },
-  2: { icon: "🎟️", name: ["Faux jackpot", "Fake Jackpot", "Trúng số (giả)"] },
-  3: { icon: "📦", name: ["Colis COD piégé", "COD Prank", "Shipper bom hàng"] },
-  4: { icon: "🪔", name: ["Offrande", "Ghost Offering", "Cúng cô hồn"] },
-  5: { icon: "🛵", name: ["Course égarée", "Lost Grab Ride", "Grab đi lạc"] },
-  6: {
-    icon: "🩴",
-    name: ["Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"],
-  },
-  7: { icon: "🎤", name: ["Karaoké", "Karaoke", "Karaoke xóm"] },
-  8: { icon: "🏷️", name: ["Contrefaçon", "Fake Goods", "Hàng giả"] },
-  9: { icon: "🍚", name: ["À table !", "Dinner Call", "Mẹ gọi về ăn cơm"] },
-  10: { icon: "✨", name: ["Vol de talent", "Copy Vibe", "Xin vía"] },
-  11: { icon: "🪙", name: ["Faux pauvre", "Play Poor", "Giả nghèo"] },
-};
-
-function SkillMoment() {
-  const { reducedMotion } = useDirector();
-  const [moment, setMoment] = useState<{
-    id: number;
-    actorName: string;
-    actorColor: string;
-    victimName?: string;
-    victimColor?: string;
-    icon: string;
-    cardName: string;
-    fromRect?: { x: number; y: number };
-    toRect?: { x: number; y: number };
-  } | null>(null);
-  const seq = useRef(0);
-  useEffect(() => {
-    let timer = 0;
-    const seatCenter = (s: Seat) => {
-      const el = document.querySelector(`.player-card[data-seat="${s}"]`);
-      if (!el) return undefined;
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    };
-    const unregister = director.registerPresenter({
-      async animate(event, context) {
-        if (event.type !== "SkillUsed" || event.readyRound === undefined)
-          return;
-        const meta = TROLL_SKILL_META[event.skill];
-        if (!meta) return;
-        const actor = context.next.players.find((p) => p.seat === event.seat);
-        let victimSeat: Seat | undefined;
-        for (const u of context.upcoming) {
-          if (
-            u.type === "MoneyTransferred" &&
-            u.from !== null &&
-            u.from !== event.seat
-          ) {
-            victimSeat = u.from;
-            break;
-          }
-          if (u.type === "PlayerDebuffed" && u.seat !== event.seat) {
-            victimSeat = u.seat;
-            break;
-          }
-          if (u.type === "PositionsSwapped") {
-            victimSeat = u.a === event.seat ? u.b : u.a;
-            break;
-          }
-          if (u.type === "TileSilenced") {
-            const owner = context.next.properties.find(
-              (p) => p.tile === u.tile,
-            )?.owner;
-            if (owner !== null && owner !== undefined && owner !== event.seat) {
-              victimSeat = owner;
-              break;
-            }
-          }
-        }
-        const victim =
-          victimSeat === undefined
-            ? undefined
-            : context.next.players.find((p) => p.seat === victimSeat);
-        seq.current += 1;
-        setMoment({
-          id: seq.current,
-          actorName: actor?.name ?? "",
-          actorColor: PLAYER_COLORS[event.seat],
-          victimName: victim?.name,
-          victimColor:
-            victimSeat === undefined ? undefined : PLAYER_COLORS[victimSeat],
-          icon: meta.icon,
-          cardName: t(meta.name[0], meta.name[1], meta.name[2]),
-          fromRect: seatCenter(event.seat),
-          toRect: victimSeat === undefined ? undefined : seatCenter(victimSeat),
-        });
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => setMoment(null), 1500);
-      },
-      snap() {
-        window.clearTimeout(timer);
-        setMoment(null);
-      },
-      cancel() {
-        window.clearTimeout(timer);
-        setMoment(null);
-      },
-    });
-    return () => {
-      window.clearTimeout(timer);
-      unregister();
-    };
-  }, []);
-  if (!moment) return null;
+function TurnStrip({ game, own }: { game: PublicState; own: number | null }) {
+  const { busy } = useDirector();
+  const [motionEvent, setMotionEvent] = useState<Extract<
+    GameEvent,
+    { type: "DiceRolled" | "PlayerMoved" | "CardDrawn" }
+  > | null>(null);
+  useEffect(
+    () =>
+      director.registerPresenter({
+        async animate(event) {
+          setMotionEvent(
+            event.type === "DiceRolled" ||
+              event.type === "PlayerMoved" ||
+              event.type === "CardDrawn"
+              ? event
+              : null,
+          );
+        },
+        cancel() {
+          setMotionEvent(null);
+        },
+        snap() {
+          setMotionEvent(null);
+        },
+      }),
+    [],
+  );
+  const event = busy ? motionEvent : null;
+  const actor = event?.seat ?? game.pending?.seat ?? game.activeSeat;
+  const name = game.players.find((p) => p.seat === actor)?.name ?? "…";
+  const kind = game.pending?.kind;
+  const actions = {
+    buy: "đang chọn mua nhà",
+    build: "đang nâng cấp nhà",
+    buyout: "đang cân nhắc mua lại",
+    auction: "đang đấu giá",
+    island: "đang chọn cách ra tù",
+    travel: "đang chọn điểm đến",
+    host: "đang chọn nơi tổ chức Concert",
+    "card-target": "đang chọn mục tiêu",
+    "rent-card": "đang chọn thẻ tiền thuê",
+    "tai-xiu": "đang chơi Tài Xỉu",
+    sell: "đang chọn đất để bán",
+    roll: "đang chờ gieo xúc xắc",
+  };
+  const vi =
+    game.pause?.kind === "paused"
+      ? "⏸ Tạm dừng"
+      : event?.type === "PlayerMoved"
+        ? "🚶 " + name + " đang di chuyển"
+        : event?.type === "CardDrawn"
+          ? "🎴 " + name + " đang rút thẻ Cơ hội"
+          : event?.type === "DiceRolled"
+            ? "🎲 " + name + " đang gieo xúc xắc"
+            : busy || !kind
+              ? "⏳ Đang xử lý lượt của " + name
+              : kind === "roll"
+                ? actor === own
+                  ? "⏳ Đến lượt của bạn"
+                  : "🎲 Đang chờ " + name + " gieo xúc xắc"
+                : (["buy", "build", "buyout"].includes(kind) ? "🏠 " : "") +
+                  name +
+                  " " +
+                  actions[kind];
+  const start = game.startingTurnOrder.indexOf(game.activeSeat);
+  const order = [
+    ...game.startingTurnOrder.slice(start),
+    ...game.startingTurnOrder.slice(0, start),
+  ];
+  const list = order
+    .map((seat) => game.players.find((p) => p.seat === seat))
+    .filter((p) => p && !p.bankrupt);
+  const remaining = list.filter(
+    (p) =>
+      p &&
+      p.seat !== game.activeSeat &&
+      game.roundSeatsRemaining.includes(p.seat),
+  );
+  const lastRound =
+    game.config.timeLimitMinutes !== null &&
+    game.round >= game.config.roundLimit;
+  const skips = game.config.trollSkills || game.config.trollChance;
+  const upcoming = [
+    ...remaining,
+    ...(lastRound ? [] : list.filter((p) => !remaining.includes(p))),
+  ].find((p) => p && p.seat !== game.activeSeat && !(skips && p.skipNextTurn));
   return (
-    <div className="skill-moment-layer" aria-live="polite">
-      <motion.div
-        key={moment.id}
-        className="skill-moment-banner"
-        initial={reducedMotion ? false : { opacity: 0, y: -16, scale: 0.92 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: "spring", stiffness: 360, damping: 26 }}
+    <div className="turn-strip">
+      <strong role="status">
+        {t("Tour de " + name, name + "'s turn", vi)}
+      </strong>
+      <ol
+        key={game.activeSeat}
+        aria-label={t("Ordre", "Roll order", "Thứ tự gieo xúc xắc")}
       >
-        <span className="skill-moment-icon" aria-hidden="true">
-          {moment.icon}
-        </span>
-        <strong style={{ color: moment.actorColor }}>{moment.actorName}</strong>
-        <span aria-hidden="true">-&gt;</span>
-        <span className="skill-moment-title">{moment.cardName}</span>
-        {moment.victimName && (
-          <>
-            <span aria-hidden="true">-&gt;</span>
-            <strong style={{ color: moment.victimColor }}>
-              {moment.victimName}
-            </strong>
-          </>
+        {list.map(
+          (p) =>
+            p && (
+              <li
+                key={p.seat}
+                aria-current={p.seat === game.activeSeat ? "step" : undefined}
+                title={p.name}
+              >
+                <b>{game.turnOrder.indexOf(p.seat) + 1}</b>{" "}
+                <span>{p.name}</span>
+                {p === upcoming && (
+                  <em className="next-roll">
+                    {t("À suivre", "Up next", "Sắp đến lượt")}
+                  </em>
+                )}
+                {p.skipNextTurn ? " ↷" : ""}
+              </li>
+            ),
         )}
-      </motion.div>
-      {!reducedMotion && moment.fromRect && moment.toRect && (
-        <motion.span
-          key={`fly-${moment.id}`}
-          className="skill-fly-object"
-          aria-hidden="true"
-          initial={{
-            x: moment.fromRect.x,
-            y: moment.fromRect.y,
-            scale: 0.7,
-            opacity: 1,
-          }}
-          animate={{
-            x: moment.toRect.x,
-            y: moment.toRect.y,
-            scale: [0.8, 1.45, 0.9],
-            opacity: [1, 1, 0],
-          }}
-          transition={{ duration: 0.95, ease: "easeInOut" }}
-        >
-          {moment.icon}
-        </motion.span>
-      )}
+      </ol>
     </div>
   );
 }
 
-function YourTurnBanner({
+function YourTurnChime({
   isOwnTurn,
   turnKey,
 }: {
   isOwnTurn: boolean;
   turnKey: string;
 }) {
-  const { reducedMotion } = useDirector();
-  const [visible, setVisible] = useState(false);
   const lastKey = useRef("");
   useEffect(() => {
-    if (!isOwnTurn) {
-      setVisible(false);
-      return;
-    }
-    if (lastKey.current === turnKey) return;
+    if (!isOwnTurn || lastKey.current === turnKey) return;
     lastKey.current = turnKey;
-    setVisible(true);
     playYourTurnChime();
-    const timer = window.setTimeout(() => setVisible(false), 1600);
-    return () => window.clearTimeout(timer);
   }, [isOwnTurn, turnKey]);
-  if (!visible) return null;
-  return (
-    <motion.div
-      key={turnKey}
-      className="your-turn-banner"
-      initial={reducedMotion ? false : { opacity: 0, scale: 0.85, y: 12 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 360, damping: 24 }}
-      role="status"
-      aria-live="polite"
-    >
-      {t("À vous de jouer !", "Your turn!", "Tới lượt bạn!")}
-    </motion.div>
-  );
+  return null;
 }
 
 function RegionalGreeting() {
@@ -614,6 +599,7 @@ function MatchResults({
   onJournal,
   leaving,
   winnerGlbId,
+  winnerAllowCustom,
 }: {
   players: readonly PlayerState[];
   result: NonNullable<PublicState["result"]>;
@@ -626,6 +612,7 @@ function MatchResults({
   onJournal: (button: HTMLButtonElement) => void;
   leaving: boolean;
   winnerGlbId?: string | null;
+  winnerAllowCustom?: boolean;
 }) {
   const winner = players.find((player) => player.seat === result.winner);
   const winnerWealth =
@@ -643,6 +630,7 @@ function MatchResults({
           seat={result.winner}
           look={winner?.character}
           glbId={winnerGlbId}
+          allowCustom={winnerAllowCustom}
         />
         <span className="winner-trophy" aria-hidden="true">
           <Icon name="trophy" size={31} />
@@ -879,12 +867,18 @@ function BoardFallback({
               {
                 ...(large
                   ? {
-                      gridColumn: [1 + offset, side + 1, side + 1 - offset, 1][
-                        edge
-                      ],
-                      gridRow: [side + 1, side + 1 - offset, 1, 1 + offset][
-                        edge
-                      ],
+                      "--route-column": [
+                        1 + offset,
+                        side + 1,
+                        side + 1 - offset,
+                        1,
+                      ][edge],
+                      "--route-row": [
+                        side + 1,
+                        side + 1 - offset,
+                        1,
+                        1 + offset,
+                      ][edge],
                     }
                   : {}),
                 "--tile-color": tileColor(tile.index, boardConfig),
@@ -942,13 +936,18 @@ function BoardFallback({
               </svg>
             )}
             <span>
-              {cut
-                ? "⚡"
-                : concert
-                  ? "🎤"
-                  : state?.festivalTiles.includes(i)
-                    ? "★"
-                    : ""}
+              {state?.worldEvent?.kind !== "lightning" &&
+                state?.worldEvent?.tiles.includes(i) &&
+                disasterIcon(state.worldEvent.kind)}
+              {state?.wanted?.checkpoint === i
+                ? "🚧"
+                : cut
+                  ? "⚡"
+                  : concert
+                    ? "🎤"
+                    : state?.festivalTiles.includes(i)
+                      ? "★"
+                      : ""}
               {tileName(tile.index, boardConfig)}
             </span>
             {state && (
@@ -961,7 +960,14 @@ function BoardFallback({
                       title={p.name}
                       style={{ background: PLAYER_COLORS[p.seat] }}
                     >
-                      {p.seat + 1}
+                      {state.wanted?.seat === p.seat
+                        ? "🚓"
+                        : state.worldEvent?.kind === "flood" &&
+                            state.config.partyEffects !== false &&
+                            state.config.vietnamEvents !== false
+                          ? "🛶"
+                          : p.seat + 1}
+                      <FlatHit seat={p.seat} />
                     </i>
                   ))}
               </div>
@@ -1022,93 +1028,135 @@ function eventText(event: GameEvent, state: PublicState): ReactNode | null {
       <span className="journal-event-text">{content}</span>
     </>
   );
+  const seatEntry = (
+    icon: Parameters<typeof Icon>[0]["name"],
+    seat: PlayerState["seat"],
+    fr: string,
+    en: string,
+    vi: string,
+    tail?: ReactNode,
+  ) =>
+    entry(
+      icon,
+      <>
+        {name(seat)} {t(fr, en, vi)}
+        {tail}
+      </>,
+    );
   switch (event.type) {
-    case "DiceRolled":
+    case "TaiXiuRolled": {
+      const [a, b, c] = event.dice;
+      const side =
+        event.side === "tai"
+          ? t("Grand", "Over", "Tài")
+          : t("Petit", "Under", "Xỉu");
       return entry(
         "dice",
         <>
-          {name(event.seat)}{" "}
-          {t(
-            `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
-            `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-            `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-          )}
+          {name(event.seat)} · {side} · {event.dice.join(" + ")} = {a + b + c}{" "}
+          {a === b && b === c && t("Triple", "Triple", "Bão")} ·{" "}
+          {event.won ? "+" : "-"}
+          {money(event.amount)}
         </>,
       );
+    }
+    case "DiceRolled":
+      return seatEntry(
+        "dice",
+        event.seat,
+        `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
+        `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+        `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+      );
+    case "WantedChanged": {
+      const r = event.result,
+        w = event.wanted;
+      return entry(
+        "bank",
+        r ? (
+          <>
+            {name(r.seat)} ·{" "}
+            {r.method === "expired" || r.method === "bankrupt" ? (
+              "Hết truy nã"
+            ) : (
+              <>
+                Bị bắt · phạt {money(r.fine)}{" "}
+                {r.hunter !== null && (
+                  <>
+                    · {name(r.hunter)} nhận {money(r.reward)}
+                  </>
+                )}
+              </>
+            )}
+          </>
+        ) : w ? (
+          <>
+            🚨 {name(w.seat)} · Truy nã {"★".repeat(w.stars)} · Chốt{" "}
+            {tileName(w.checkpoint, state.config)}
+          </>
+        ) : null,
+      );
+    }
     case "WorldEventChanged":
       return event.event
         ? entry("bank", eventCopy(event.event, state).join(" · "))
         : null;
     case "PropertyBought":
       if (event.auction)
-        return entry(
+        return seatEntry(
           "buy",
+          event.seat,
+          "remporte",
+          "won the auction for",
+          "thắng đấu giá",
           <>
-            {name(event.seat)}{" "}
-            {t("remporte", "won the auction for", "thắng đấu giá")}{" "}
+            {" "}
             {tileName(event.tile, state.config)} · {money(event.amount)}
           </>,
         );
-      return entry(
+      return seatEntry(
         "buy",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "PropertyUpgraded":
-      return entry(
+      return seatEntry(
         "build",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-            `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-          )}
-        </>,
+        event.seat,
+        `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
       );
     case "BoughtOut":
-      return entry(
+      return seatEntry(
         "buy",
+        event.seat,
+        `rachète ${tileName(event.tile, state.config)} à`,
+        `buys out ${tileName(event.tile, state.config)} from`,
+        `mua lại ${tileName(event.tile, state.config)} từ`,
         <>
-          {name(event.seat)}{" "}
-          {t(
-            `rachète ${tileName(event.tile, state.config)} à`,
-            `buys out ${tileName(event.tile, state.config)} from`,
-            `mua lại ${tileName(event.tile, state.config)} từ`,
-          )}{" "}
+          {" "}
           {name(event.previousOwner)} · {money(event.amount)}
         </>,
       );
     case "PropertySold":
-      return entry(
+      return seatEntry(
         "sell",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-            `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-          )}
-        </>,
+        event.seat,
+        `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
       );
     case "RentPaid":
-      return entry(
+      return seatEntry(
         "people",
-        <>
-          {name(event.seat)}{" "}
-          {t(
-            `paie ${money(event.amount)} à`,
-            `pays ${money(event.amount)} to`,
-            `trả ${money(event.amount)} cho`,
-          )}{" "}
-          {name(event.owner)}
-        </>,
+        event.seat,
+        `paie ${money(event.amount)} à`,
+        `pays ${money(event.amount)} to`,
+        `trả ${money(event.amount)} cho`,
+        <> {name(event.owner)}</>,
       );
     case "SalaryPaid":
       return entry(
@@ -1675,7 +1723,7 @@ function MatchView({
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
       ) as Partial<Record<Seat, string | null>>)
-    : undefined;
+    : EMPTY_GLB_IDS;
   const [pauseOpen, setPauseOpen] = useState(game.pause?.kind === "paused");
   const [pauseSettingsTab, setPauseSettingsTab] = useState<SettingsTab>();
   const soloMenuPause = useRef(game.pause?.kind === "paused");
@@ -1701,6 +1749,15 @@ function MatchView({
   // This screen plays its own seat and any local players sharing it. Whoever
   // of them decides now is the seat it acts for; someone waiting acts for none.
   const own = room.you?.seat ?? null;
+  const [cooling, setCooling] = useState(false);
+  useEffect(() => {
+    if (!cooling) return;
+    const timer = setTimeout(
+      () => setCooling(false),
+      (game?.config.partyCooldown ?? 3) * 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [cooling, game?.config.partyCooldown]);
   const mySeats = deviceSeats(room.lobby, own);
   const humans = authoritative.players.filter(
     (player) => player.control === "human" && !player.bankrupt,
@@ -1990,6 +2047,7 @@ function MatchView({
               key={game.config.boardRule}
               state={game}
               glbIds={seatGlbIds}
+              customGlbSeats={mySeats}
               selected={decisionSelected}
               onSelect={selectOnBoard}
               targets={pickTargets}
@@ -2011,7 +2069,6 @@ function MatchView({
           </Suspense>
         </SceneBoundary>
         <BoardAlertFlash />
-        <SkillMoment />
         <RegionalGreeting />
         {prisonMoment && (
           <Suspense fallback={null}>
@@ -2022,7 +2079,7 @@ function MatchView({
             />
           </Suspense>
         )}
-        <YourTurnBanner
+        <YourTurnChime
           isOwnTurn={
             game.status === "active" &&
             own !== null &&
@@ -2070,6 +2127,9 @@ function MatchView({
           )}
         </div>
       )}
+      {game.status === "active" && (
+        <TurnStrip game={game} own={sharedScreen ? null : own} />
+      )}
       <Weather state={game} />
       <WorldNotice state={game} />
       <Suspense fallback={null}>
@@ -2077,6 +2137,20 @@ function MatchView({
       </Suspense>
       <SignatureMoment />
 
+      <SkillMoment />
+      <WantedPanel
+        state={game}
+        seat={controlSeat}
+        blocked={saleBlocked}
+        act={(action) =>
+          room.act(
+            action,
+            controlSeat !== null && controlSeat !== own
+              ? controlSeat
+              : undefined,
+          )
+        }
+      />
       <header className="match-topbar">
         <Logo small />
         <div className="match-time">
@@ -2299,21 +2373,31 @@ function MatchView({
                 className={player.onIsland ? "avatar-prison-wrap" : undefined}
               >
                 {own !== null &&
-                own !== player.seat &&
+                game.config.partyThrows !== false &&
                 game.status === "active" ? (
                   <ReactionPicker
+                    self={own === player.seat}
                     look={player.character}
                     glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
                     seat={player.seat}
                     name={player.name}
-                    disabled={room.chatLimited || room.connection !== "online"}
-                    send={room.reactTo}
+                    disabled={
+                      cooling ||
+                      room.chatLimited ||
+                      room.connection !== "online"
+                    }
+                    send={(target, kind) => {
+                      room.reactTo(target, kind);
+                      setCooling(true);
+                    }}
                   />
                 ) : (
                   <PlayerAvatar
                     seat={player.seat}
                     look={player.character}
                     glbId={seatGlbIds?.[player.seat]}
+                    allowCustom={mySeats.includes(player.seat)}
                   />
                 )}
                 {player.onIsland && (
@@ -2333,11 +2417,13 @@ function MatchView({
                 <div className="player-name-row">
                   <strong title={player.name}>{player.name}</strong>
                   {player.heldCards.length > 0 && (
-                    <HeldCardHand
-                      cards={player.heldCards}
-                      config={game.config}
-                      below={player.seat === 1 || player.seat === 2}
-                    />
+                    <Suspense fallback={null}>
+                      <HeldCardHand
+                        cards={player.heldCards}
+                        config={game.config}
+                        below={player.seat === 1 || player.seat === 2}
+                      />
+                    </Suspense>
                   )}
                   {(mySeats.includes(player.seat) ||
                     player.bankrupt ||
@@ -2376,92 +2462,11 @@ function MatchView({
                   </span>
                   <MoneyCounter value={player.cash} />
                 </div>
-                {(() => {
-                  const skillCooldown = skillCooldownRemaining(game, player);
-                  const hasActiveSkill =
-                    player.skill !== undefined &&
-                    ((game.config.trollSkills === true &&
-                      player.skill >= 0 &&
-                      player.skill <= 11) ||
-                      (game.config.activeSkills === true &&
-                        player.skill >= 8 &&
-                        player.skill <= 11));
-                  const showSkillCooldown =
-                    !player.bankrupt && hasActiveSkill && skillCooldown > 0;
-                  const hasStatuses =
-                    player.skipNextTurn ||
-                    (player.rollPenalty ?? 0) > 0 ||
-                    player.buySurcharge ||
-                    player.freeNextRent ||
-                    player.chosenRoll ||
-                    player.skillArmed ||
-                    showSkillCooldown ||
-                    game.properties.some(
-                      (prop) =>
-                        prop.owner === player.seat &&
-                        prop.silencedUntilRound !== undefined &&
-                        game.round < prop.silencedUntilRound,
-                    );
-                  if (!hasStatuses) return null;
-                  return (
-                    <div className="player-statuses">
-                      {player.skipNextTurn && (
-                        <span className="player-status-pill" data-tone="bad">
-                          🍚 {t("Tour sauté", "Skip turn", "Mất 1 lượt")}
-                        </span>
-                      )}
-                      {(player.rollPenalty ?? 0) > 0 && (
-                        <span className="player-status-pill" data-tone="bad">
-                          🛵 -{player.rollPenalty} {t("pas", "steps", "bước")}
-                        </span>
-                      )}
-                      {player.buySurcharge && (
-                        <span className="player-status-pill" data-tone="bad">
-                          🏷️ +25% {t("achat", "buy", "mua/xây")}
-                        </span>
-                      )}
-                      {game.properties.some(
-                        (prop) =>
-                          prop.owner === player.seat &&
-                          prop.silencedUntilRound !== undefined &&
-                          game.round < prop.silencedUntilRound,
-                      ) && (
-                        <span className="player-status-pill" data-tone="bad">
-                          🎤 {t("Silencié", "Silenced", "Khóa thuê")}
-                        </span>
-                      )}
-                      {player.skillArmed && (
-                        <span className="player-status-pill" data-tone="good">
-                          🛡️ {t("Bouclier", "Shield", "Khiên")}
-                        </span>
-                      )}
-                      {player.freeNextRent && (
-                        <span className="player-status-pill" data-tone="good">
-                          🍽️ {t("Loyer gratuit", "Free rent", "Miễn thuê")}
-                        </span>
-                      )}
-                      {player.chosenRoll && (
-                        <span className="player-status-pill" data-tone="good">
-                          🔮 {t("Dés 2-12", "Pick 2-12", "Chọn 2-12")}
-                        </span>
-                      )}
-                      {showSkillCooldown && (
-                        <span
-                          className="player-status-pill"
-                          data-tone="cooldown"
-                        >
-                          ⏳{" "}
-                          {t(
-                            `Recharge ${skillCooldown}t`,
-                            `CD ${skillCooldown}r`,
-                            `Hồi ${skillCooldown}v`,
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })()}
+                <PlayerStatuses state={game} player={player} />
               </div>
+              {mySeats.includes(player.seat) && !player.bankrupt && (
+                <SkillSlot state={game} player={player} />
+              )}
               {player.heldCards.length > 0 && (
                 <span
                   className="player-held-cards"
@@ -2502,6 +2507,7 @@ function MatchView({
               onJournal={(button) => showTool("journal", button)}
               leaving={room.leaving}
               winnerGlbId={seatGlbIds?.[game.result.winner]}
+              winnerAllowCustom={mySeats.includes(game.result.winner)}
             />
           </motion.section>
         ) : (
@@ -2940,7 +2946,10 @@ function App() {
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
       ) as Partial<Record<Seat, string | null>>)
-    : undefined;
+    : EMPTY_GLB_IDS;
+  const lobbyCustomGlbSeats = room.lobby
+    ? deviceSeats(room.lobby, room.you?.seat ?? null)
+    : [];
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3014,7 +3023,7 @@ function App() {
     })();
     return () => controller.abort();
   }, [watchCode, credentials]);
-  const [portraitDismissed, setPortraitDismissed] = useState(false);
+
   useEffect(() => {
     const resetViewport = () => window.scrollTo(0, 0);
     window.addEventListener("orientationchange", resetViewport);
@@ -3090,6 +3099,7 @@ function App() {
         join && watch ? undefined : initialLooks(),
         join && watch ? undefined : initialGlbIds(),
       );
+      clearAllCustomGlbs();
       try {
         localStorage.setItem("polytour-name", cleanName);
       } catch {
@@ -3125,6 +3135,7 @@ function App() {
   async function leave(): Promise<boolean> {
     const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
+    clearAllCustomGlbs();
     // A viewer never held a seat, so a saved seat in this tab stays.
     if (!watching) forgetCredentials();
     setCredentials(null);
@@ -3189,6 +3200,7 @@ function App() {
     worldTourRule: room.lobby?.worldTourRule ?? "free-and-own",
     fourResortRent: room.lobby?.fourResortRent ?? true,
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
+    trollChance: room.lobby ? room.lobby.trollChance === true : true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
     taiXiuTile: true,
     chanceRule: room.lobby?.chanceRule ?? "reworked",
@@ -3218,48 +3230,19 @@ function App() {
       data-reduced-motion={reducedMotion}
     >
       <StartOrderMoment />
-      {isGame && !portraitDismissed && (
-        <div className="mobile-rotate-gate" role="dialog" aria-modal="false">
-          <div className="mobile-rotate-card">
-            <div className="mobile-rotate-icon" aria-hidden="true">
-              📱↻
-            </div>
-            <h2>
-              {t(
-                "Passez en mode paysage",
-                "Rotate to landscape",
-                "Xoay ngang điện thoại",
-              )}
-            </h2>
-            <p>
-              {t(
-                "Le plateau 3D est optimisé pour jouer à l'horizontale sur mobile.",
-                "The 3D board and controls work best in horizontal landscape mode.",
-                "Bàn cờ 3D và nút điều khiển được thiết kế tối ưu khi cầm ngang máy.",
-              )}
-            </p>
-            <div className="mobile-rotate-actions">
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => void requestLandscape()}
-              >
-                {t(
-                  "Mode paysage (Plein écran)",
-                  "Landscape (Fullscreen)",
-                  "Xoay ngang (Toàn màn hình)",
-                )}
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setPortraitDismissed(true)}
-              >
-                {t("Continuer en portrait", "Keep portrait", "Vẫn chơi dọc")}
-              </button>
-            </div>
-          </div>
-        </div>
+      {isGame && (
+        <button
+          type="button"
+          className="mobile-landscape"
+          aria-label={t(
+            "Plein écran paysage",
+            "Landscape fullscreen",
+            "Xoay ngang toàn màn hình",
+          )}
+          onClick={() => void requestLandscape()}
+        >
+          <Icon name="fullscreen" size={20} />
+        </button>
       )}
       {!isGame && (
         <header className="topbar">
@@ -3579,6 +3562,7 @@ function App() {
               leader={leader}
               disabled={roomOffline}
               pending={room.pending}
+              error={room.error}
               onAddBot={room.addBot}
               onRemoveBot={room.removeBot}
               onBotDifficulty={room.botDifficulty}
@@ -3730,6 +3714,7 @@ function App() {
                   state={null}
                   config={previewConfig}
                   glbIds={lobbyGlbIds}
+                  customGlbSeats={lobbyCustomGlbSeats}
                   selected={null}
                   onSelect={setSelected}
                   preview
@@ -3765,6 +3750,14 @@ function App() {
           cloudflarePing={cloudflarePing}
         />
       )}
+      {game?.status === "active" &&
+        game.worldEvent &&
+        game.config.partyEffects !== false &&
+        !reducedMotion &&
+        (game.worldEvent.kind !== "flood" ||
+          game.config.vietnamEvents !== false) && (
+          <PartyShow key={game.round} game={game} event={game.worldEvent} />
+        )}
       {room.reactions.map((event) => (
         <ReactionFlight
           key={event.id}
@@ -3790,7 +3783,11 @@ function App() {
       )}
       {credentials && (
         <Suspense fallback={null}>
-          <CheerBurst cheers={room.cheers} reducedMotion={reducedMotion} />
+          <CheerBurst
+            hidden={audienceHidden}
+            cheers={room.cheers}
+            reducedMotion={reducedMotion}
+          />
         </Suspense>
       )}
       {credentials && room.you?.spectator && (
@@ -3865,12 +3862,20 @@ function App() {
         </Suspense>
       )}
       {!credentials && welcomeCharacterOpen && (
-        <Suspense fallback={null}>
-          <WelcomeCharacterDialog
-            open={welcomeCharacterOpen}
-            onClose={() => setWelcomeCharacterOpen(false)}
-          />
-        </Suspense>
+        <SceneBoundary
+          fallback={
+            <WelcomeCharacterErrorFallback
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <WelcomeCharacterDialog
+              open={welcomeCharacterOpen}
+              onClose={() => setWelcomeCharacterOpen(false)}
+            />
+          </Suspense>
+        </SceneBoundary>
       )}
       {!isGame && homeSettingsTab !== null && (
         <PauseMenu

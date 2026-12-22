@@ -37,7 +37,9 @@ describe("enterRoom request payloads", () => {
     vi.restoreAllMocks();
   });
 
-  it("omits watch on normal join, sends watch: true when spectating, and sends glbIds when creating", async () => {
+  function stubEnterRoomTransport(
+    seatForCall: (callIndex: number) => number | null,
+  ) {
     const calls: { url: string; body: unknown }[] = [];
     const store = new Map<string, string>();
     vi.stubGlobal("sessionStorage", {
@@ -58,10 +60,17 @@ describe("enterRoom request payloads", () => {
         });
         return Response.json({
           roomCode: "ABCD23",
-          seat: calls.length === 2 ? null : 0,
+          seat: seatForCall(calls.length),
           token: "capability-token-test",
         });
       }),
+    );
+    return calls;
+  }
+
+  it("omits watch on normal join, sends watch: true when spectating, and sends glbIds when creating", async () => {
+    const calls = stubEnterRoomTransport((callIndex) =>
+      callIndex === 2 ? null : 0,
     );
 
     await roomMod.enterRoom("Player", undefined, "ABCD23");
@@ -95,30 +104,8 @@ describe("enterRoom request payloads", () => {
   });
 
   it("sends look and glbId on normal join when provided and omits them when watch is true", async () => {
-    const calls: { url: string; body: unknown }[] = [];
-    const store = new Map<string, string>();
-    vi.stubGlobal("sessionStorage", {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value);
-      },
-      removeItem: (key: string) => {
-        store.delete(key);
-      },
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        calls.push({
-          url: String(input),
-          body: JSON.parse(String(init?.body ?? "null")),
-        });
-        return Response.json({
-          roomCode: "ABCD23",
-          seat: calls.length === 3 ? null : 1,
-          token: "capability-token-test",
-        });
-      }),
+    const calls = stubEnterRoomTransport((callIndex) =>
+      callIndex === 3 ? null : 1,
     );
 
     await roomMod.enterRoom(

@@ -32,6 +32,13 @@ test("a viewer joins by link, chats and cheers without a seat", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Applause" }).click();
   await expect(page.locator(".cheer-burst")).toBeVisible();
+  await expect(page.locator(".cheer-burst")).toHaveCount(0, { timeout: 4500 });
+  await expect(page.locator(".audience-chat")).toHaveCount(0, {
+    timeout: 5000,
+  });
+  await expect(
+    page.locator(".chat-line", { hasText: "Go team!" }),
+  ).toBeVisible();
   // The viewer never took a seat: nothing was saved for a later visit.
   expect(
     await page.evaluate(() => sessionStorage.getItem("polytour-room-v1")),

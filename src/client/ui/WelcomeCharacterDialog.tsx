@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
 import { useLocale } from "../i18n.js";
 import { CharacterPicker } from "./Characters.js";
 import Icon from "./Icon.js";
+import { handleDialogCancel, useModalDialog } from "./useModalDialog.js";
 import "./WelcomeCharacterDialog.css";
 
 export default function WelcomeCharacterDialog({
@@ -12,47 +12,14 @@ export default function WelcomeCharacterDialog({
   onClose: () => void;
 }) {
   const { t } = useLocale();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    if (!open) {
-      if (el.open) el.close();
-      const target = previousFocus.current;
-      previousFocus.current = null;
-      if (target?.isConnected) target.focus();
-      return;
-    }
-    if (
-      !previousFocus.current &&
-      document.activeElement instanceof HTMLElement
-    ) {
-      previousFocus.current = document.activeElement;
-    }
-    if (!el.open) el.showModal();
-    return () => {
-      if (el.open) el.close();
-      const target = previousFocus.current;
-      previousFocus.current = null;
-      if (target?.isConnected) target.focus();
-    };
-  }, [open]);
+  const dialog = useModalDialog(open, onClose, { restoreFocus: true });
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click is a mouse shortcut; Escape and the close button cover the keyboard.
     <dialog
       ref={dialog}
       className="welcome-character-dialog"
       aria-labelledby="welcome-character-heading"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      onCancel={handleDialogCancel(onClose)}
     >
       <div className="welcome-character-top">
         <h2 id="welcome-character-heading">

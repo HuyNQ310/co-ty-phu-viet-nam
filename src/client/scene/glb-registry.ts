@@ -209,7 +209,6 @@ export function loadGlbCatalog(
       const response = await doFetch(GLB_MANIFEST_URL);
       if (!response.ok) {
         catalogCache = EMPTY_CATALOG;
-        catalogLoaded = true;
         return catalogCache;
       }
       const json: unknown = await response.json();
@@ -219,7 +218,6 @@ export function loadGlbCatalog(
       return catalogCache;
     } catch {
       catalogCache = EMPTY_CATALOG;
-      catalogLoaded = true;
       notifyCatalog();
       return catalogCache;
     } finally {
@@ -424,6 +422,25 @@ export function clearCustomGlb(seat: Seat, urlApi?: GlbObjectUrlApi): void {
   }
   customGlbSlots[seat] = null;
   for (const fn of customGlbListeners) fn();
+}
+
+export function clearAllCustomGlbs(urlApi?: GlbObjectUrlApi): void {
+  const api = urlApi ?? defaultUrlApi();
+  let cleared = false;
+  for (let i = 0; i < customGlbSlots.length; i++) {
+    const prev = customGlbSlots[i];
+    if (!prev) continue;
+    if (api) {
+      try {
+        api.revokeObjectURL(prev.url);
+      } catch {}
+    }
+    customGlbSlots[i] = null;
+    cleared = true;
+  }
+  if (cleared) {
+    for (const fn of customGlbListeners) fn();
+  }
 }
 
 export function useCustomGlbUrl(seat: Seat): string | null {

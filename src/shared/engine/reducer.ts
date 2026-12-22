@@ -104,6 +104,18 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
       return {
         ...state,
         lastRoll: { seat: event.seat, dice: event.dice },
+        ...(state.config.partyRules &&
+        event.purpose === "move" &&
+        (state.topRoll?.round !== state.round ||
+          state.topRoll.total <= event.dice[0] + event.dice[1])
+          ? {
+              topRoll: {
+                seat: event.seat,
+                total: event.dice[0] + event.dice[1],
+                round: state.round,
+              },
+            }
+          : {}),
         doublesInTurn:
           event.purpose === "move" && event.isDouble
             ? state.doublesInTurn + 1
@@ -132,10 +144,27 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
         worldEvent: event.event,
         nextEventRound: event.nextEventRound,
       };
+    case "WantedChanged":
+      return {
+        ...state,
+        wanted: event.wanted,
+        ...(event.result
+          ? { huntAfter: state.round + 2, rentRun: undefined, turnRents: {} }
+          : {}),
+      };
     case "TurnAdvanced":
       return {
         ...state,
         activeSeat: event.activeSeat,
+        ...(state.config.huntRules && state.config.wantedMode !== false
+          ? {
+              turnRents: {},
+              ...(state.wanted?.seat === event.activeSeat &&
+              state.wanted.protected
+                ? { wanted: { ...state.wanted, protected: false } }
+                : {}),
+            }
+          : {}),
         round: event.round,
         roundSeatsRemaining: event.roundSeatsRemaining,
         phase: "roll",
@@ -162,19 +191,23 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
           ? {}
           : { skillReadyRound: event.readyRound }),
         ...(event.armed === undefined ? {} : { skillArmed: event.armed }),
+        ...(event.copied === undefined ? {} : { skillCopied: event.copied }),
       }));
     case "PlayerDebuffed":
       return updatePlayer(state, event.seat, (player) => ({
         ...player,
         ...(event.rollPenalty === undefined
           ? {}
-          : { rollPenalty: event.rollPenalty }),
+          : { rollPenalty: event.rollPenalty, rollPenaltyBy: event.by }),
         ...(event.buySurcharge === undefined
           ? {}
-          : { buySurcharge: event.buySurcharge }),
+          : { buySurcharge: event.buySurcharge, buySurchargeBy: event.by }),
         ...(event.skipNextTurn === undefined
           ? {}
-          : { skipNextTurn: event.skipNextTurn }),
+          : { skipNextTurn: event.skipNextTurn, skipNextTurnBy: event.by }),
+        ...(event.skipSafeUntil === undefined
+          ? {}
+          : { skipSafeUntil: event.skipSafeUntil }),
         ...(event.freeNextRent === undefined
           ? {}
           : { freeNextRent: event.freeNextRent }),
@@ -264,6 +297,23 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
     case "PurchaseUnaffordable":
       return state;
     case "RentPaid":
+      if (
+        state.config.huntRules &&
+        state.config.wantedMode !== false &&
+        event.amount > 0
+      )
+        state = {
+          ...state,
+          rentRun: {
+            seat: event.owner,
+            count:
+              state.rentRun?.seat === event.owner ? state.rentRun.count + 1 : 1,
+          },
+          turnRents: {
+            ...state.turnRents,
+            [event.owner]: (state.turnRents?.[event.owner] ?? 0) + event.amount,
+          },
+        };
       return cashChange(
         cashChange(state, event.seat, -event.amount),
         event.owner,
@@ -393,6 +443,7 @@ export function applyEvent(state: PublicState, event: GameEvent): PublicState {
       return {
         ...state,
         status: "finished",
+        ...(state.wanted ? { wanted: null } : {}),
         pending: null,
         pause: null,
         result: {

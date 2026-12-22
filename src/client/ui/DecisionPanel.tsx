@@ -15,6 +15,7 @@ import {
   cashRankedOpponent,
   championshipCost,
   economyRule,
+  type GameEvent,
   getProperty,
   legalActions,
   maxBuildLevel,
@@ -27,10 +28,9 @@ import {
   type Seat,
   skillCooldownRemaining,
   travelSalary,
-  trollScalePercent,
 } from "../../shared/engine/index.js";
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
-import { useDirector } from "../director/director.js";
+import { director, useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
 import { soundTick } from "../sound.js";
 import ActionButton from "./ActionButton.js";
@@ -53,7 +53,7 @@ import CityIllustration from "./CityIllustration.js";
 import { cardName } from "./chance-display.js";
 import Icon from "./Icon.js";
 import { BankOffer, WorldNotice } from "./Market.js";
-import { buyoutScene, NoticeArt } from "./Notice.js";
+import { NoticeArt } from "./Notice.js";
 import RollButton from "./RollButton.js";
 import { SkillButton } from "./SkillButton.js";
 import "./DecisionPanel.css";
@@ -181,6 +181,15 @@ function cardTargetCopy(
   }
 }
 function decisionCopy(kind: keyof typeof COPY): readonly [string, string] {
+  if (kind === "tai-xiu")
+    return [
+      t("Grand ou petit", "Over / Under", "Tài Xỉu"),
+      t(
+        "Un triple fait perdre les deux camps.",
+        "Triples lose on both sides.",
+        "Chọn mức cược và cửa. Ba viên giống nhau thì cả hai cửa đều thua.",
+      ),
+    ];
   if (kind === "auction")
     return [t("Enchères", "Property auction", "Đấu giá đất"), ""];
   const [frTitle, frDescription, enTitle, enDescription] = COPY[kind];
@@ -200,13 +209,15 @@ function settledSale(state: PublicState): boolean {
   );
 }
 function actionKey(action: Action): string {
-  return `${action.type}:${"level" in action ? action.level : "tile" in action ? action.tile : "card" in action ? action.card : "side" in action ? `${action.side}:${action.amount}` : ""}`;
+  return `${action.type}:${"level" in action ? action.level : "tile" in action ? action.tile : "card" in action ? action.card : action.type === "UseSkill" ? (action.target ?? "") : "side" in action ? `${action.side}:${action.amount}` : ""}`;
 }
 function actionLabel(action: Action, state: PublicState): string {
   switch (action.type) {
     case "Buy":
     case "Build":
       return `${levelName(action.level)} · ${money(actionCost(state, action))}`;
+    case "Hunt":
+      return "Truy nã";
     case "Deposit":
       return t("Épargner", "Save", "Gửi tiết kiệm");
     case "Borrow":
@@ -522,6 +533,83 @@ function TaiXiuDie({ value }: { value: number }) {
   );
 }
 
+type TaiResult = Extract<GameEvent, { type: "TaiXiuRolled" }>;
+type RollInfo = Pick<TaiResult, "side" | "amount" | "won" | "dice">;
+function TaiWheel({ last, spin }: { last?: RollInfo; spin: boolean }) {
+  const { reducedMotion } = useDirector();
+  const dice = last?.dice;
+  const total = dice ? dice[0] + dice[1] + dice[2] : 0;
+  const triple = dice && dice[0] === dice[1] && dice[1] === dice[2];
+  const outcome = triple
+    ? t("Triple", "Triple", "Bão")
+    : total >= 11
+      ? t("Grand", "Over", "Tài")
+      : t("Petit", "Under", "Xỉu");
+  const angle = total >= 11 ? 345 : 315;
+  return (
+    <div className="taixiu-wheel-stage" data-spin={spin && !reducedMotion}>
+      {!triple && <span className="taixiu-pointer" aria-hidden="true" />}
+      <motion.div
+        className="taixiu-wheel-ring"
+        initial={spin && !reducedMotion ? { rotate: angle - 720 } : false}
+        animate={{ rotate: angle }}
+        transition={{
+          duration: spin && !reducedMotion ? 0.72 : 0,
+          ease: "easeOut",
+        }}
+      />
+      <div className="taixiu-wheel-core">
+        <div className="taixiu-dice-row">
+          <TaiXiuDie value={dice?.[0] ?? 4} />
+          <TaiXiuDie value={dice?.[1] ?? 5} />
+          <TaiXiuDie value={dice?.[2] ?? 6} />
+        </div>
+        <span className="taixiu-result-text">
+          {last
+            ? outcome + " · " + total
+            : t("Grand / Petit", "Over / Under", "Tài / Xỉu")}
+        </span>
+        {last && (
+          <span className="taixiu-result-text" data-won={last.won}>
+            {last.won ? "+" : "-"}
+            {money(last.amount)}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+function useTaiResult() {
+  const [result, setResult] = useState<TaiResult | null>(null);
+  useEffect(() => {
+    let finish: (() => void) | undefined;
+    function clear() {
+      finish?.();
+    }
+    const off = director.registerPresenter({
+      snap: clear,
+      cancel: clear,
+      async animate(event, ctx) {
+        if (event.type !== "TaiXiuRolled" || ctx.playbackRate > 1) return;
+        setResult(event);
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(clear, 1600);
+          finish = () => {
+            window.clearTimeout(timer);
+            finish = undefined;
+            setResult(null);
+            resolve();
+          };
+        });
+      },
+    });
+    return () => {
+      off();
+      clear();
+    };
+  }, []);
+  return result;
+}
 export default function DecisionPanel({
   state,
   seat: viewer,
@@ -545,6 +633,7 @@ export default function DecisionPanel({
     tile: number | null;
   } | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const taiResult = useTaiResult();
   const [taiXiuBet, setTaiXiuBet] = useState<number | null>(null);
   const [taiXiuSide, setTaiXiuSide] = useState<"tai" | "xiu">("tai");
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -569,7 +658,9 @@ export default function DecisionPanel({
   const saleSettled = settledSale(state);
   const rngBusy = randomness !== null && randomness.status !== "resolved";
   const decisionKey = `${pending?.kind ?? "roll"}:${decisionSeat}:${pending?.deadline ?? 0}:${pending && "tile" in pending ? pending.tile : ""}`;
-  const actions = ownTurn ? legalActions(state, seat) : [];
+  const actions = ownTurn
+    ? legalActions(state, seat).filter((a) => a.type !== "Hunt")
+    : [];
   const constructions = actions.filter(
     (action): action is ConstructionAction =>
       action.type === "Buy" || action.type === "Build",
@@ -1359,6 +1450,43 @@ export default function DecisionPanel({
             `${shownName ?? t("Votre adversaire", "Your opponent", "Đối thủ")} is playing`,
             `${shownName ?? t("Votre adversaire", "Your opponent")} đang chơi`,
           );
+  if (
+    !obscured &&
+    (taiResult || (!ownTurn && !busy && pending?.kind === "tai-xiu"))
+  ) {
+    const last =
+      taiResult ?? (pending?.kind === "tai-xiu" ? pending.lastRoll : undefined);
+    const who = state.players.find(
+      (p) => p.seat === (taiResult?.seat ?? decisionSeat),
+    );
+    return createPortal(
+      <section className="tai-watch" role="status">
+        <strong>
+          {who?.name} · {t("Grand ou petit", "Over / Under", "Tài Xỉu")}
+        </strong>
+        <TaiWheel
+          key={taiResult ? "roll" : "wait"}
+          last={last}
+          spin={!!taiResult}
+        />
+        {last && (
+          <span>
+            {last.side === "tai"
+              ? t("Grand", "Over", "Tài")
+              : t("Petit", "Under", "Xỉu")}{" "}
+            · {money(last.amount)}
+          </span>
+        )}
+        {!taiResult && pending?.kind === "tai-xiu" && (
+          <small>
+            {t("Choix", "Choosing", "Đang chọn cược")} · {pending.round}/3 ·{" "}
+            {countdown}s
+          </small>
+        )}
+      </section>,
+      document.body,
+    );
+  }
   if (pending?.kind === "auction" && !busy && !obscured && active) {
     const location = tileName(pending.tile, state.config);
     const leader = state.players.find(
@@ -1604,7 +1732,11 @@ export default function DecisionPanel({
             {pending?.kind === "roll" &&
               active &&
               (() => {
-                const canUseSkill = actions.some((a) => a.type === "UseSkill");
+                const skillActions = actions.filter(
+                  (a): a is Extract<typeof a, { type: "UseSkill" }> =>
+                    a.type === "UseSkill",
+                );
+                const canUseSkill = skillActions.length > 0;
                 const skillCooldown = skillCooldownRemaining(state, active);
                 const hasActiveSkill =
                   active.skill !== undefined &&
@@ -1619,14 +1751,12 @@ export default function DecisionPanel({
                 if (!canUseSkill && !showSkillCooldown) return null;
                 const button = (
                   <SkillButton
+                    key={`skill:${decisionKey}`}
+                    state={state}
                     skill={active.skill ?? 0}
-                    scalePercent={
-                      state.config.trollSkills === true
-                        ? trollScalePercent(state)
-                        : 100
-                    }
+                    actions={skillActions}
                     blocked={blocked || showSkillCooldown}
-                    onUse={() => act({ type: "UseSkill" })}
+                    onUse={act}
                   />
                 );
                 if (!showSkillCooldown) return button;
@@ -1683,7 +1813,7 @@ export default function DecisionPanel({
       }}
     >
       <div className="decision-popup-ribbon">
-        {pending?.kind === "island" ? (
+        {pending?.kind === "island" || pending?.kind === "tai-xiu" ? (
           <h2 ref={headingRef} tabIndex={-1} id="decision-heading">
             {named(copy[0])}
           </h2>
@@ -1700,7 +1830,6 @@ export default function DecisionPanel({
           ease: "easeOut",
         }}
       >
-        <WorldNotice state={state} />
         <div className="decision-popup-topline">
           {kicker}
           <button
@@ -1716,7 +1845,7 @@ export default function DecisionPanel({
             <Icon name="minimize" size={17} />
           </button>
         </div>
-        {pending?.kind !== "island" && (
+        {pending?.kind !== "island" && pending?.kind !== "tai-xiu" && (
           <h2 ref={headingRef} tabIndex={-1} id="decision-heading">
             {bankruptcy
               ? t(
@@ -1729,6 +1858,7 @@ export default function DecisionPanel({
                 : copy[0]}
           </h2>
         )}
+        <WorldNotice state={state} />
         {pending?.kind === "island" && (
           <div className="prison-cell-graphic" aria-hidden="true">
             <svg viewBox="0 0 180 78" width="180" height="78">
@@ -1816,53 +1946,50 @@ export default function DecisionPanel({
               )}
             </small>
           )}
-        <div className="decision-popup-story">
-          <div className="decision-illustration">
-            {pending?.kind === "island" ? (
-              <CardArt className="decision-island-art" card="Stranded" />
-            ) : pending?.kind === "buyout" && owner ? (
-              <NoticeArt
-                scene={buyoutScene(seat, owner.seat)}
-                price={money(cost)}
-              />
-            ) : (
-              <CityIllustration
-                level={selectedLevel}
-                color={
-                  PLAYER_COLORS[
-                    construction || pending?.kind === "buyout"
-                      ? seat
-                      : (owner?.seat ?? seat)
-                  ]
-                }
-                resort={resort}
-                flag
-              />
-            )}
-            {owner && pending?.kind === "buyout" && active ? (
-              <div className="buyout-transfer">
-                <span style={{ color: PLAYER_COLORS[owner.seat] }}>
-                  {owner.name}
-                </span>
-                <span className="buyout-arrow" aria-hidden="true">
-                  -&gt;
-                </span>
-                <span style={{ color: PLAYER_COLORS[active.seat] }}>
-                  {active.name}
-                </span>
-              </div>
-            ) : (
-              owner && (
-                <span className="decision-property">
+        {pending?.kind !== "tai-xiu" && (
+          <div className="decision-popup-story">
+            <div className="decision-illustration">
+              {pending?.kind === "island" ? (
+                <CardArt className="decision-island-art" card="Stranded" />
+              ) : pending?.kind === "buyout" && owner ? (
+                <NoticeArt compact sign={money(cost)} />
+              ) : (
+                <CityIllustration
+                  level={selectedLevel}
+                  color={
+                    PLAYER_COLORS[
+                      construction || pending?.kind === "buyout"
+                        ? seat
+                        : (owner?.seat ?? seat)
+                    ]
+                  }
+                  resort={resort}
+                  flag
+                />
+              )}
+              {owner && pending?.kind === "buyout" && active ? (
+                <div className="buyout-transfer">
                   <span style={{ color: PLAYER_COLORS[owner.seat] }}>
                     {owner.name}
-                  </span>{" "}
-                  · {levelName(property?.level ?? 0)}
-                </span>
-              )
-            )}
-          </div>
-          {pending?.kind !== "tai-xiu" && (
+                  </span>
+                  <span className="buyout-arrow" aria-hidden="true">
+                    -&gt;
+                  </span>
+                  <span style={{ color: PLAYER_COLORS[active.seat] }}>
+                    {active.name}
+                  </span>
+                </div>
+              ) : (
+                owner && (
+                  <span className="decision-property">
+                    <span style={{ color: PLAYER_COLORS[owner.seat] }}>
+                      {owner.name}
+                    </span>{" "}
+                    · {levelName(property?.level ?? 0)}
+                  </span>
+                )
+              )}
+            </div>
             <div className="decision-preview">
               <span className="decision-preview-name">
                 {bankruptcy
@@ -2013,8 +2140,8 @@ export default function DecisionPanel({
                 )}
               </dl>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="decision-actions">
           {construction && !bankruptcy ? (
@@ -2187,25 +2314,6 @@ export default function DecisionPanel({
                 taiXiuBet !== null && pending.bets.includes(taiXiuBet)
                   ? taiXiuBet
                   : (pending.bets[0] ?? 100_000);
-              const last = pending.lastRoll;
-              const lastTotal = last
-                ? last.dice[0] + last.dice[1] + last.dice[2]
-                : null;
-              const isTai =
-                lastTotal !== null &&
-                last !== undefined &&
-                lastTotal >= 11 &&
-                !(
-                  last.dice[0] === last.dice[1] && last.dice[1] === last.dice[2]
-                );
-              // Red (Tai) segments sit at 0..30deg (center 15deg -> -15deg / 345deg);
-              // Dark slate (Xiu) segments sit at 30..60deg (center 45deg -> -45deg / 315deg).
-              const targetAngle =
-                last && lastTotal !== null
-                  ? 360 * pending.round +
-                    (lastTotal % 6) * 60 +
-                    (isTai ? 345 : 315)
-                  : 15;
               return (
                 <div className="taixiu-wheel-box">
                   <div className="taixiu-top-row">
@@ -2236,57 +2344,7 @@ export default function DecisionPanel({
                       </div>
                     )}
                   </div>
-                  <div className="taixiu-wheel-stage">
-                    <span className="taixiu-pointer" aria-hidden="true" />
-                    <motion.div
-                      key={
-                        last
-                          ? `${pending.round}:${last.dice.join("-")}`
-                          : "idle"
-                      }
-                      className="taixiu-wheel-ring"
-                      initial={
-                        reducedMotion
-                          ? undefined
-                          : { rotate: last ? targetAngle - 360 : 15 }
-                      }
-                      animate={
-                        reducedMotion ? undefined : { rotate: targetAngle }
-                      }
-                      transition={{ duration: 0.75, ease: "easeOut" }}
-                    />
-                    <div className="taixiu-wheel-core">
-                      {last ? (
-                        <>
-                          <div className="taixiu-dice-row">
-                            <TaiXiuDie value={last.dice[0]} />
-                            <TaiXiuDie value={last.dice[1]} />
-                            <TaiXiuDie value={last.dice[2]} />
-                          </div>
-                          <span
-                            className="taixiu-result-text"
-                            data-won={last.won}
-                          >
-                            {lastTotal} ·{" "}
-                            {last.won
-                              ? `+${money(last.amount)}`
-                              : `-${money(last.amount)}`}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <div className="taixiu-dice-row">
-                            <TaiXiuDie value={4} />
-                            <TaiXiuDie value={5} />
-                            <TaiXiuDie value={6} />
-                          </div>
-                          <span className="taixiu-result-text">
-                            {t("Tài / Xỉu", "Over / Under", "Tài / Xỉu")}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                  <TaiWheel last={pending.lastRoll} spin={false} />
                   <div className="taixiu-sides">
                     <ActionButton
                       type="button"

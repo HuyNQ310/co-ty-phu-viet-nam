@@ -276,7 +276,8 @@
     inset: auto;
     width: 100%;
     flex-direction: row;
-    scale: 1;
+    /* "none", not 1: any scale would trap the fixed skill card tooltip. */
+    scale: none;
     min-width: 0;
     zoom: 1;
   }
@@ -336,6 +337,51 @@
   .game-shell .player-held-cards {
     right: 2px;
     bottom: 0;
+  }
+  /* No room beside a phone HUD: the card shrinks to a badge on the portrait. */
+  .game-shell .player-roster .player-card[data-seat] .skill-slot {
+    top: auto;
+    right: auto;
+    bottom: -3px;
+    left: -3px;
+  }
+  .game-shell .skill-slot-card {
+    padding: 0;
+    border-width: 1px;
+    border-radius: 7px;
+  }
+  .game-shell .skill-slot .skill-art {
+    width: 20px;
+    height: 20px;
+  }
+  .game-shell .skill-slot-copy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .game-shell .skill-slot-rest {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  /* One row: a second one would cover the player below. */
+  .game-shell .player-roster .player-card .player-statuses {
+    flex-wrap: nowrap;
+  }
+  .game-shell .player-roster .player-card .player-status-pill {
+    min-width: 0;
+  }
+  .game-shell .player-roster .player-card[data-seat] .skill-slot-tip {
+    position: fixed;
+    inset: auto 12px calc(var(--foot) + 8px);
+    width: auto;
+    max-width: 420px;
+    margin-inline: auto;
   }
   .game-shell .board-stage {
     inset: calc(var(--head) + var(--roster-height)) 0 var(--foot);
@@ -664,5 +710,473 @@
   }
   .game-shell .match-topbar {
     max-width: 110px;
+  }
+}
+
+/* Reserve the bottom row for the active seat. The board may resize or pan independently. */
+@media (max-width: 1050px) {
+  .game-shell {
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --foot: calc(92px + var(--safe-b));
+    --event-space: 0px;
+    --hunt-space: 0px;
+  }
+  .game-shell:has(> .world-notice) {
+    --event-space: 54px;
+  }
+  .game-shell .board-stage {
+    bottom: calc(var(--foot) + var(--event-space));
+  }
+  .game-shell
+    .contextual-action:has(
+      .decision-compact[data-kind="roll"][data-own="true"][data-busy="false"]
+        .roll-control
+    ) {
+    inset: auto auto calc(29px + var(--safe-b)) 50%;
+    width: min(96vw, 540px);
+    translate: -50% 0;
+    overflow: visible;
+  }
+  .game-shell
+    .contextual-action
+    .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"] {
+    width: 100%;
+    padding: 0;
+    zoom: 1;
+  }
+  .game-shell
+    .contextual-action
+    .decision-panel[data-kind="roll"]
+    .decision-actions:has(.roll-control) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(94px, 25vw, 136px) minmax(
+        0,
+        1fr
+      );
+    align-items: center;
+    gap: clamp(5px, 1.7vw, 12px);
+    width: 100%;
+  }
+  .game-shell
+    .decision-panel[data-kind="roll"]
+    .decision-actions
+    .roll-control {
+    grid-area: 1 / 2;
+    margin: 0;
+    transform: none;
+  }
+  .game-shell .contextual-action .decision-panel .roll-control .roll-button {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px;
+    gap: 5px;
+    font-size: 17px;
+  }
+  .game-shell .contextual-action .decision-panel .skill-choice {
+    position: relative;
+    grid-area: 1 / 1;
+    justify-self: end;
+    max-width: 100%;
+  }
+  .game-shell .contextual-action .decision-panel .skill-button {
+    max-width: 100%;
+    min-height: 44px;
+    max-height: 60px;
+    padding: 4px 6px;
+    gap: 2px;
+    font-size: clamp(10px, 2.9vw, 12px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .game-shell .skill-button > span:first-child {
+    display: none;
+  }
+  .game-shell .contextual-action .bank-trigger {
+    grid-area: 1 / 3;
+    justify-self: start;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 6px;
+    font-size: clamp(11px, 3vw, 14px);
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .game-shell .contextual-action .throw-strength {
+    top: calc(100% + 7px);
+    padding: 3px 9px;
+    font-size: 10px;
+  }
+  .game-shell .contextual-action .chosen-roll-picker {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(94vw, 420px);
+    background: #fff9eb;
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 3px 12px #143f5266;
+  }
+  .game-shell .chosen-roll-picker .chosen-roll-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .game-shell:is([data-route], :not([data-route])) > .world-notice {
+    top: auto;
+    bottom: var(--foot);
+    max-width: min(94vw, 460px);
+    max-height: 50px;
+    overflow: auto;
+    padding: 5px 9px;
+    gap: 6px;
+    line-height: 1.2;
+    font-size: 12px;
+    pointer-events: auto;
+  }
+  .game-shell > .world-notice div div {
+    font-size: 11px;
+  }
+  .game-shell > .world-notice > span {
+    font-size: 19px;
+  }
+  .game-shell .board-stage .flat-board {
+    position: absolute;
+    inset: 4px 6px 8px;
+    width: auto;
+    height: auto;
+    transform: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(48px, 1fr);
+    gap: 4px;
+    background: #397e80;
+    padding: 5px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+  .game-shell .board-stage .flat-board button {
+    grid-area: auto;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    border-top-width: 4px;
+    padding: 1px;
+    font: 700 10px / 1.12 system-ui;
+    overflow-wrap: anywhere;
+  }
+  .game-shell
+    .board-stage
+    .flat-board
+    :is(.flat-board-note, .route-art, .route-center) {
+    display: none;
+  }
+  .game-shell .board-stage .flat-board button .route-pawns:not(:empty) {
+    position: static;
+    inset: auto;
+    translate: none;
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    width: auto;
+    gap: 1px;
+    padding: 0;
+    background: transparent;
+    margin: 1px auto;
+  }
+  .game-shell .board-stage .flat-board button .route-pawns i {
+    height: 11px;
+    width: 11px;
+    min-width: 0;
+    font: 800 9px / 11px system-ui;
+    border-radius: 50%;
+    color: white;
+  }
+  .game-shell .wanted-poster:not([open]) summary {
+    display: flex;
+    gap: 4px;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .game-shell .wanted-poster:not([open]) summary > *:first-child {
+    display: none;
+  }
+  .game-shell .wanted-poster:not([open]) summary b {
+    display: inline;
+    margin-left: 5px;
+    font-size: 11px;
+    max-width: 100px;
+  }
+  .game-shell .wanted-poster:not([open]) summary span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .game-shell .wanted-poster:not([open]) strong {
+    white-space: nowrap;
+    padding: 3px;
+  }
+  .game-shell .wanted-poster[open] {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-height: 80dvh;
+    width: min(90vw, 265px);
+    overflow: auto;
+  }
+  .game-shell .player-roster .player-card[data-seat] .player-card-body {
+    padding: 0;
+    min-width: 0;
+    flex: 1;
+  }
+  .game-shell .player-roster .player-name-row strong {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-shell .player-roster .player-card .player-name-row > span {
+    flex-shrink: 0;
+  }
+  .game-shell .player-roster .player-held-cards {
+    top: auto;
+    right: 2px;
+    bottom: 0;
+  }
+}
+@media (max-width: 1050px) and (orientation: portrait) {
+  .game-shell {
+    --head: calc(86px + var(--safe-t));
+  }
+  .game-shell .match-topbar {
+    top: calc(5px + var(--safe-t));
+    padding-left: 40px;
+  }
+  .game-shell .match-topbar .brand {
+    display: none;
+  }
+  .game-shell .mobile-landscape {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    left: calc(50% - 56px);
+    top: calc(3px + var(--safe-t));
+    width: 36px;
+    height: 35px;
+    background: #dcf3f2;
+    border: 0;
+    border-radius: 10px;
+    color: #174461;
+    font-size: 22px;
+    z-index: 8;
+  }
+  .game-shell .game-tools {
+    top: calc(42px + var(--safe-t));
+  }
+  .game-shell .room-chat[data-compact-game="true"] {
+    top: calc(4px + var(--safe-t));
+  }
+  .game-shell .weather-label {
+    top: calc(6px + var(--safe-t));
+    max-width: calc(50% - 62px);
+    font-size: 10px;
+  }
+  .game-shell:has(.wanted-poster) {
+    --hunt-space: 36px;
+  }
+  .game-shell .wanted-poster:not([open]) {
+    top: calc(var(--head) + var(--roster-height) + 1px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+  }
+  .game-shell .board-stage {
+    top: calc(var(--head) + var(--roster-height) + var(--hunt-space));
+  }
+}
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell {
+    --rail: clamp(100px, 17vw, 168px);
+    --foot: calc(84px + var(--safe-b));
+    --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .game-shell .player-roster {
+    inset: 44px var(--edge) calc(40px + var(--safe-b));
+    row-gap: clamp(4px, 2dvh, 10px);
+  }
+  .game-shell .board-stage {
+    left: calc(var(--rail) + var(--edge));
+    right: calc(var(--rail) + var(--edge));
+  }
+  .game-shell .board-stage .flat-board {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: minmax(42px, 1fr);
+  }
+  .game-shell .room-chat[data-compact-game="true"] {
+    right: var(--edge);
+  }
+  .game-shell .match-topbar,
+  .game-shell .weather-label {
+    left: var(--edge);
+  }
+  .game-shell .weather-label {
+    bottom: calc(5px + var(--safe-b));
+    max-width: var(--rail);
+  }
+  .game-shell .wanted-poster:not([open]) {
+    top: auto;
+    left: auto;
+    right: var(--edge);
+    bottom: calc(6px + var(--safe-b));
+    max-width: var(--rail);
+  }
+  .game-shell .wanted-poster:not([open]) summary {
+    display: grid;
+    gap: 1px;
+    padding: 2px 5px;
+  }
+  .game-shell .wanted-poster:not([open]) summary b {
+    display: block;
+    margin: 0;
+  }
+  .game-shell .wanted-poster:not([open]) strong {
+    padding: 1px;
+  }
+  .game-shell
+    .contextual-action:has(
+      .decision-compact[data-kind="roll"][data-own="true"][data-busy="false"]
+        .roll-control
+    ) {
+    width: min(520px, calc(100vw - 2 * (var(--edge) + var(--rail))));
+  }
+  .game-shell:is([data-route], :not([data-route])) > .world-notice {
+    max-width: calc(100vw - 2 * (var(--edge) + var(--rail)));
+  }
+  .game-shell .player-roster .player-name-row > span {
+    display: none;
+  }
+}
+
+.turn-strip {
+  position: absolute;
+  z-index: 5;
+  top: 101px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #103453f2;
+  color: white;
+  border-radius: 14px;
+  padding: 5px 12px;
+  font: 600 13px / 1.35 system-ui;
+  text-align: center;
+  width: max-content;
+  max-width: 52vw;
+  box-shadow: 0 2px 6px #12384a30;
+}
+.turn-strip ol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  list-style: none;
+  padding: 0;
+  margin: 2px 0 0;
+  gap: 6px;
+  font-size: 12px;
+  color: #dcf4ff;
+}
+.turn-strip li {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.turn-strip li + li:before {
+  content: "→ ";
+  color: #89c4d4;
+}
+.turn-strip li[aria-current] {
+  color: #ffdb77;
+  font-weight: 800;
+}
+.turn-strip b {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1050px) {
+  .turn-strip {
+    font-size: 12px;
+    top: 44px;
+    max-width: 60vw;
+    padding: 3px 8px;
+  }
+  .turn-strip ol {
+    font-size: 11px;
+    gap: 3px;
+  }
+}
+@media (max-width: 1050px) and (orientation: portrait) {
+  .game-shell:has(.turn-strip) {
+    --head: calc(130px + var(--safe-t, 0px));
+  }
+  .turn-strip {
+    top: calc(83px + var(--safe-t, 0px));
+    max-width: 96vw;
+  }
+}
+.turn-strip ol {
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.turn-strip li {
+  flex: none;
+  max-width: 46%;
+}
+@media (min-width: 1051px) {
+  .game-shell:has(.turn-strip) > .world-notice {
+    top: max(158px, 19vh);
+  }
+}
+
+.game-shell .player-roster .player-card.active .player-avatar {
+  border-color: white;
+  box-shadow:
+    0 0 0 3px var(--player-color),
+    0 0 13px 4px color-mix(in srgb, var(--player-color) 70%, transparent);
+}
+.turn-strip li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.turn-strip li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.turn-strip li:has(.next-roll) {
+  max-width: max(54%, 130px);
+}
+.turn-strip .next-roll {
+  flex: none;
+  padding: 1px 6px;
+  background: #bff7e6;
+  color: #10443c;
+  font: 750 11px / 1.35 system-ui;
+  border-radius: 10px;
+}
+@media (max-width: 1050px) {
+  .game-shell .player-roster .player-card.active .player-avatar {
+    box-shadow:
+      0 0 0 2px var(--player-color),
+      0 0 8px 2px var(--player-color);
+  }
+  .turn-strip li {
+    max-width: 35%;
+  }
+  .turn-strip .next-roll {
+    font-size: 10px;
+    padding: 1px 4px;
   }
 }

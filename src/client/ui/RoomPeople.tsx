@@ -1,19 +1,256 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { CSSProperties, FormEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
-import type { LobbyState } from "../../shared/protocol/index.js";
+import type { LobbySeat, LobbyState } from "../../shared/protocol/index.js";
 import { useDirector } from "../director/director.js";
 import { useLocale } from "../i18n.js";
-import { setSeatGlbId } from "../scene/glb-registry.js";
+import {
+  type CustomGlbEntry,
+  clearCustomGlb,
+  type GlbObjectUrlApi,
+  getCustomGlbInfo,
+  setCustomGlbFile,
+} from "../scene/glb-registry.js";
 import ActionButton from "./ActionButton.js";
-import { PALETTE, PLAYER_COLORS } from "./board-display.js";
+import { PLAYER_COLORS } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
-import { useSeatCharacterLabel, WardrobeEditor } from "./Characters.js";
+import { PreviewErrorBoundary, useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
+import {
+  EditorLoadErrorText,
+  handleDialogCancel,
+  useModalDialog,
+} from "./useModalDialog.js";
 import "./RoomPeople.css";
-import { SkillCardArt } from "./SkillCardArt.js";
+
+const LazyChooseLookDialog = lazy(() =>
+  import("./WardrobeEditor.js").then((m) => ({
+    default: m.ChooseLookDialog,
+  })),
+);
+
+const ALL_SEATS: readonly Seat[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+const NOOP_GLB_URL_API: GlbObjectUrlApi = {
+  createObjectURL: () => "",
+  revokeObjectURL: () => {},
+};
+
+function moveCustomGlbEntryToSeat(seat: Seat, entry: CustomGlbEntry): void {
+  // Reuse the surviving blob URL without revoking the previous occupant's URL
+  // while shifting slots down.
+  const file = new File([], entry.name);
+  Object.defineProperty(file, "size", { value: entry.size });
+  setCustomGlbFile(seat, file, {
+    createObjectURL: () => entry.url,
+    revokeObjectURL: () => {},
+  });
+}
+
+function applyCustomGlbSlotMapping(
+  sourceByTarget: ReadonlyMap<Seat, Seat>,
+): void {
+  const snapshot = ALL_SEATS.map((seat) => getCustomGlbInfo(seat));
+  const nextSlots: (CustomGlbEntry | null)[] = Array(ALL_SEATS.length).fill(
+    null,
+  );
+  for (const [targetSeat, sourceSeat] of sourceByTarget) {
+    nextSlots[targetSeat] = snapshot[sourceSeat] ?? null;
+  }
+
+  const survivingUrls = new Set<string>();
+  for (const entry of nextSlots) {
+    if (entry) survivingUrls.add(entry.url);
+  }
+
+  for (const seat of ALL_SEATS) {
+    const prev = snapshot[seat];
+    if (prev && !survivingUrls.has(prev.url)) {
+      clearCustomGlb(seat);
+    }
+  }
+
+  for (const seat of ALL_SEATS) {
+    const next = nextSlots[seat];
+    const current = getCustomGlbInfo(seat);
+    if (current?.url === next?.url) continue;
+    if (next) {
+      moveCustomGlbEntryToSeat(seat, next);
+    } else if (current) {
+      clearCustomGlb(seat, NOOP_GLB_URL_API);
+    }
+  }
+}
+
+function pruneCustomGlbSlotsToSeats(allowedSeats: readonly Seat[]): void {
+  const allowed = new Set<Seat>(allowedSeats);
+  for (const seat of ALL_SEATS) {
+    if (!allowed.has(seat) && getCustomGlbInfo(seat)) {
+      clearCustomGlb(seat);
+    }
+  }
+}
+
+function matchLocalSeatsAscending(
+  prevLocals: readonly LobbySeat[],
+  nextLocals: readonly LobbySeat[],
+  requireColor: boolean,
+): { mapping: Map<Seat, Seat>; matchedCount: number } {
+  const mapping = new Map<Seat, Seat>();
+  let prevIndex = 0;
+  for (const nextSeat of nextLocals) {
+    for (let i = prevIndex; i < prevLocals.length; i++) {
+      const candidate = prevLocals[i];
+      const colorMatches =
+        !requireColor ||
+        candidate.color === undefined ||
+        nextSeat.color === undefined ||
+        candidate.color === nextSeat.color;
+      if (
+        candidate.control === nextSeat.control &&
+        candidate.name === nextSeat.name &&
+        colorMatches
+      ) {
+        mapping.set(nextSeat.seat, candidate.seat);
+        prevIndex = i + 1;
+        break;
+      }
+    }
+  }
+  return { mapping, matchedCount: mapping.size };
+}
+
+function resolveLocalSeatMapping(
+  prevLocals: readonly LobbySeat[],
+  nextLocals: readonly LobbySeat[],
+  removedHint: Seat | null,
+): Map<Seat, Seat> {
+  if (nextLocals.length === 0) return new Map();
+  if (
+    prevLocals.length === nextLocals.length &&
+    prevLocals.every(
+      (prevSeat, i) =>
+        prevSeat.control === nextLocals[i].control &&
+        prevSeat.name === nextLocals[i].name,
+    )
+  ) {
+    return new Map(
+      nextLocals.map((nextSeat, i) => [nextSeat.seat, prevLocals[i].seat]),
+    );
+  }
+  if (
+    removedHint !== null &&
+    nextLocals.length < prevLocals.length &&
+    prevLocals.some((seat) => seat.seat === removedHint)
+  ) {
+    const withoutHint = prevLocals.filter((seat) => seat.seat !== removedHint);
+    const hintedWithColor = matchLocalSeatsAscending(
+      withoutHint,
+      nextLocals,
+      true,
+    );
+    if (hintedWithColor.matchedCount === nextLocals.length) {
+      return hintedWithColor.mapping;
+    }
+    const hintedByName = matchLocalSeatsAscending(
+      withoutHint,
+      nextLocals,
+      false,
+    );
+    if (hintedByName.matchedCount === nextLocals.length) {
+      return hintedByName.mapping;
+    }
+  }
+  const byColor = matchLocalSeatsAscending(prevLocals, nextLocals, true);
+  if (byColor.matchedCount === nextLocals.length) {
+    return byColor.mapping;
+  }
+  const byName = matchLocalSeatsAscending(prevLocals, nextLocals, false);
+  return byName.matchedCount > byColor.matchedCount
+    ? byName.mapping
+    : byColor.mapping;
+}
+
+function seatsMatchForCompaction(
+  prevSeats: LobbyState["seats"],
+  nextSeats: LobbyState["seats"],
+): boolean {
+  if (prevSeats.length !== nextSeats.length) return false;
+  for (let i = 0; i < prevSeats.length; i++) {
+    const prev = prevSeats[i];
+    const next = nextSeats[i];
+    if (
+      prev.seat !== next.seat ||
+      prev.control !== next.control ||
+      prev.controller !== next.controller ||
+      prev.name !== next.name
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Keeps client-only custom `.glb` blob slots aligned with server seat
+ * compaction, remote leaves, and seat promotions while in a lobby.
+ */
+function syncCustomGlbSlotsOnLobbyChange(
+  prevSeats: LobbyState["seats"],
+  prevYou: Seat | null,
+  nextSeats: LobbyState["seats"],
+  nextYou: Seat | null,
+  removedHint: Seat | null,
+): void {
+  if (nextYou === null) {
+    pruneCustomGlbSlotsToSeats([]);
+    return;
+  }
+  const nextLocalSeats = nextSeats
+    .filter((entry) => entry.control !== null && entry.controller === nextYou)
+    .sort((a, b) => a.seat - b.seat);
+  const nextAllowed = [nextYou, ...nextLocalSeats.map((entry) => entry.seat)];
+  if (prevYou === null) {
+    pruneCustomGlbSlotsToSeats(nextAllowed);
+    return;
+  }
+  if (prevYou === nextYou && seatsMatchForCompaction(prevSeats, nextSeats)) {
+    pruneCustomGlbSlotsToSeats(nextAllowed);
+    return;
+  }
+  const prevLocalSeats = prevSeats
+    .filter((entry) => entry.control !== null && entry.controller === prevYou)
+    .sort((a, b) => a.seat - b.seat);
+  const sourceByTarget = resolveLocalSeatMapping(
+    prevLocalSeats,
+    nextLocalSeats,
+    removedHint,
+  );
+  sourceByTarget.set(nextYou, prevYou);
+  applyCustomGlbSlotMapping(sourceByTarget);
+}
+
+function ChooseLookErrorFallback({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
+  const ref = useModalDialog(true, onClose);
+  return (
+    <dialog
+      ref={ref}
+      className="look-dialog"
+      aria-label={t("Personnage", "Character", "Nhân vật")}
+      onCancel={handleDialogCancel(onClose)}
+    >
+      <EditorLoadErrorText />
+      <footer>
+        <button type="button" className="button primary" onClick={onClose}>
+          {t("Fermer", "Close", "Đóng")}
+        </button>
+      </footer>
+    </dialog>
+  );
+}
 
 function ChooseLook({
   seat,
@@ -37,360 +274,42 @@ function ChooseLook({
   ) => void;
 }) {
   const { t } = useLocale();
-  const ref = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState(value);
+  const [open, setOpen] = useState(false);
   const currentSeat = seats.find((s) => s.seat === seat);
-  const current = currentSeat?.color ?? seat;
-  const [color, setColor] = useState<number>(current);
   const currentGlb = currentSeat?.glbId ?? null;
-  const [glbId, setGlbId] = useState<string | null>(currentGlb);
-  const characterLabel = useSeatCharacterLabel(seat, value, currentGlb);
-  const owner = (i: number) =>
-    seats.find(
-      (s) => s.control && s.seat !== seat && (s.color ?? s.seat) === i,
-    );
-  const labels = [
-    t("Rouge", "Red", "Đỏ"),
-    t("Bleu", "Blue", "Xanh dương"),
-    t("Violet", "Purple", "Tím"),
-    t("Vert", "Green", "Xanh lá"),
-    t("Orange", "Orange", "Cam"),
-    t("Rose", "Pink", "Hồng"),
-    t("Sarcelle", "Teal", "Xanh cổ vịt"),
-    t("Taupe", "Taupe", "Nâu xám"),
-    t("Or", "Gold", "Vàng"),
-    t("Indigo", "Indigo", "Chàm"),
-    t("Olive", "Olive", "Xanh ô liu"),
-    t("Brique", "Brick", "Đỏ gạch"),
-  ];
-  const selected = seats.find((s) => s.seat === seat)?.skill ?? 0;
-  const [skill, setSkill] = useState(selected);
-  const [cards, setCards] = useState(false);
-  const title = t("Cartes de talent", "Skill cards", "Thẻ kỹ năng");
-  const cd = (n: number, scaled = false) =>
-    scaled
-      ? t(
-          `Repos ${n} tours · selon richesse`,
-          `${n}-round CD · scales with table`,
-          `Hồi ${n} vòng · tăng theo độ giàu bàn`,
-        )
-      : t(`Repos ${n} tours`, `${n}-round CD`, `Hồi ${n} vòng`);
-  const skills: readonly [string, string, string, string][] = [
-    [
-      t("Voisin emprunteur", "Borrowing Neighbor", "Mượn muối"),
-      cd(4, true),
-      t(
-        "Prend 30k (15k-120k selon la table) à un adversaire au hasard.",
-        "Take 30k (15k-120k as the table grows) from a random opponent.",
-        "Lấy 30k của một đối thủ ngẫu nhiên (không phải trả lại).",
-      ),
-      t(
-        "Base 30k, ajustée de 15k à 120k selon le patrimoine moyen de la table.",
-        "Starts at 30k base and automatically adjusts between 15k and 120k.",
-        "Mức lấy tự điều chỉnh từ 15k đến 120k theo độ giàu của cả bàn.",
-      ),
-    ],
-    [
-      t("Mariage de l'ex", "Ex's Wedding", "Đám cưới người yêu cũ"),
-      cd(6, true),
-      t(
-        "Chaque adversaire doit vous offrir 20k.",
-        "Each opponent must gift you 20k.",
-        "Mỗi đối thủ phải mừng bạn 20k.",
-      ),
-      t(
-        "Base 20k par joueur, ajustée entre 10k et 80k selon la richesse de la table.",
-        "Each opponent gifts 10k-80k depending on how rich the table is.",
-        "Mỗi người mừng từ 10k đến 80k tùy độ giàu trung bình của bàn.",
-      ),
-    ],
-    [
-      t("Faux jackpot", "Fake Jackpot", "Trúng số (giả)"),
-      cd(5, true),
-      t(
-        "Pile ou face 50/50 : recevez 80k ou perdez 40k.",
-        "50/50 chance: gain 80k or lose 40k.",
-        "May rủi 50/50: bạn nhận 80k hoặc mất 40k.",
-      ),
-      t(
-        "Gain entre 40k et 320k ou perte entre 20k et 160k selon la table.",
-        "Win 40k-320k or lose 20k-160k automatically scaled to the match.",
-        "Nhận 40k-320k hoặc mất 20k-160k tùy độ giàu hiện tại của bàn.",
-      ),
-    ],
-    [
-      t("Colis COD piégé", "COD Prank", "Shipper bom hàng"),
-      cd(5, true),
-      t(
-        "L'adversaire avec le plus de cash verse 40k à la banque.",
-        "The opponent with the most cash pays 40k to the bank.",
-        "Đối thủ nhiều tiền mặt nhất phải nộp 40k cho ngân hàng.",
-      ),
-      t(
-        "Cible toujours le plus riche en cash (20k-160k selon la table).",
-        "Always hits the richest cash opponent for 20k-160k.",
-        "Luôn trừ đối thủ nhiều tiền mặt nhất từ 20k đến 160k.",
-      ),
-    ],
-    [
-      t("Offrande aux esprits", "Ghost Offering", "Cúng cô hồn"),
-      cd(5, true),
-      t(
-        "Partagez 30k aux adversaires. Prochain loyer réduit de moitié (max 60k).",
-        "Share 30k with opponents. Next rent is halved (max 60k off).",
-        "Bạn chia 30k cho các đối thủ. Lần trả thuê kế tiếp được giảm một nửa.",
-      ),
-      t(
-        "Partage 15k-120k et réduit le prochain loyer de 50% (plafond 30k-240k).",
-        "Share 15k-120k total; your next rent is 50% off (up to 30k-240k off).",
-        "Chia 15k-120k cho mọi người; lần thuê sau giảm 50%, tối đa 30k-240k.",
-      ),
-    ],
-    [
-      t("Course égarée", "Lost Grab Ride", "Grab đi lạc"),
-      cd(5),
-      t(
-        "Le joueur suivant perd 2 cases au prochain lancer (min 1 case).",
-        "The player after you loses 2 steps on their next roll (min 1 step).",
-        "Người đi sau bạn bị bớt 2 bước ở lượt tới (luôn đi ít nhất 1 bước).",
-      ),
-      t(
-        "Réduit son prochain total de dés de 2 pas.",
-        "Subtracts 2 from their next dice movement total.",
-        "Trừ 2 bước vào tổng điểm xúc xắc lượt kế tiếp của họ.",
-      ),
-    ],
-    [
-      t("Sandales échangées", "Wrong Slippers", "Đổi dép nhầm"),
-      cd(7),
-      t(
-        "Échangez votre position avec celle d'un adversaire.",
-        "Swap your board position with an opponent.",
-        "Đổi chỗ đứng của bạn với một đối thủ ngẫu nhiên.",
-      ),
-      t(
-        "Permute immédiatement les cases des deux joueurs.",
-        "Immediately swaps tiles between you and a random opponent.",
-        "Hoán đổi ngay vị trí hiện tại trên bàn cờ giữa hai người.",
-      ),
-    ],
-    [
-      t("Karaoké du quartier", "Neighborhood Karaoke", "Karaoke xóm"),
-      cd(6),
-      t(
-        "La ville la plus haute d'un adversaire ne perçoit aucun loyer pendant 1 tour.",
-        "An opponent's highest-level city collects no rent for 1 round.",
-        "Thành phố cấp cao nhất của đối thủ không thu được tiền thuê trong 1 vòng.",
-      ),
-      t(
-        "Aucun loyer n'est payé sur cette ville jusqu'au tour suivant.",
-        "Anyone landing on that city pays 0 rent for 1 round.",
-        "Tạm khóa thu tiền thuê tại thành phố đó đến hết vòng kế tiếp.",
-      ),
-    ],
-    [
-      t("Contrefaçon", "Fake Goods", "Hàng giả"),
-      cd(6, true),
-      t(
-        "Le prochain achat ou construction du joueur suivant coûte +25% (max 80k).",
-        "Next buy or build by the player after you costs +25% (max 80k).",
-        "Lần mua đất hoặc xây nhà kế tiếp của người đi sau đắt thêm 25%.",
-      ),
-      t(
-        "Surcharge de 25% plafonnée entre 40k et 320k selon la table.",
-        "Adds +25% surcharge, capped between 40k and 320k as the match progresses.",
-        "Phụ thu thêm 25% chi phí, tối đa từ 40k đến 320k tùy độ giàu bàn.",
-      ),
-    ],
-    [
-      t("Maman appelle à table", "Mom Calls for Dinner", "Mẹ gọi về ăn cơm"),
-      cd(10),
-      t(
-        "Le joueur après vous perd un tour.",
-        "The player after you loses one turn.",
-        "Người đi sau bạn mất một lượt.",
-      ),
-      t(
-        "Saute son prochain tour de lancer de dés.",
-        "Skips their next dice roll turn completely.",
-        "Bỏ qua hoàn toàn lượt gieo xúc xắc kế tiếp của người đi sau bạn.",
-      ),
-    ],
-    [
-      t("Vol de talent", "Copy Vibe", "Xin vía"),
-      cd(6),
-      t(
-        "Utilisez immédiatement la carte d'un adversaire au hasard.",
-        "Immediately use the card of a random opponent.",
-        "Dùng ngay thẻ kỹ năng của một đối thủ ngẫu nhiên.",
-      ),
-      t(
-        "Copie et déclenche la carte selon la richesse actuelle de la table.",
-        "Copies and triggers their card using current table amounts.",
-        "Sao chép và kích hoạt ngay thẻ đó với mức tiền hiện tại của bàn.",
-      ),
-    ],
-    [
-      t("Faux pauvre", "Play Poor", "Giả nghèo"),
-      cd(9),
-      t(
-        "Lors du prochain loyer à payer, vous ne payez que 30%.",
-        "On your next rent payment, you only pay 30%.",
-        "Lần trả tiền thuê kế tiếp, bạn chỉ trả 30%.",
-      ),
-      t(
-        "Montant arrondi à l'entier supérieur, sans plafond fixe.",
-        "Rounded up to the nearest integer, with no fixed cap.",
-        "Làm tròn lên số nguyên, áp dụng cho mọi mức tiền thuê.",
-      ),
-    ],
-  ];
+  const characterLabel = useSeatCharacterLabel(
+    seat,
+    value,
+    currentGlb,
+    isDeviceSeat,
+  );
   return (
     <>
       <button
         className="seat-choice"
         type="button"
         disabled={disabled}
-        onClick={() => {
-          setDraft(value);
-          setSkill(selected);
-          setCards(false);
-          setColor(current);
-          setGlbId(currentGlb);
-          ref.current?.showModal();
-        }}
+        onClick={() => setOpen(true)}
       >
         {characterLabel} · {t("Couleur", "Color", "Màu")} ✎
       </button>
-      <dialog
-        className="look-dialog"
-        ref={ref}
-        aria-label={t("Personnage", "Character", "Nhân vật")}
-      >
-        <div className="customize-tabs">
-          <button
-            type="button"
-            aria-pressed={!cards}
-            onClick={() => setCards(false)}
-          >
-            {t("Personnage", "Character", "Nhân vật & màu")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={cards}
-            onClick={() => setCards(true)}
-          >
-            {title}
-          </button>
-        </div>
-        {cards ? (
-          <section className="skill-cards">
-            <h3>
-              {t("Cartes de talent", "Troll Skill Cards", "Thẻ kỹ năng troll")}
-            </h3>
-            <p>
-              {t(
-                "Cliquez sur la carte à votre tour, avant de lancer les dés. Après usage, attendez les tours de repos.",
-                "Press the card on your turn before rolling dice. After use, wait the cooldown rounds to reuse.",
-                "Bấm thẻ trong lượt của bạn, trước khi gieo xúc xắc. Dùng xong phải chờ đủ số vòng mới dùng lại được.",
-              )}
-            </p>
-            <p>
-              {t(
-                "Les montants s'ajustent automatiquement selon la richesse du plateau : de moitié (x0,5) au début jusqu'à 4 fois (x4) quand la table est riche.",
-                "Card cash amounts adjust automatically to the table's wealth: from half (x0.5) early on up to 4x when players build up.",
-                "Số tiền trên thẻ tự động điều chỉnh theo độ giàu của cả bàn: từ một nửa (x0,5) khi bàn ít tiền đến tối đa gấp 4 lần (x4) khi mọi người xây nhiều nhà.",
-              )}
-            </p>
-            {skills.map(([name, kindTag, detail, how], i) => (
-              <button
-                key={name}
-                type="button"
-                className="skill-card-item"
-                aria-pressed={skill === i}
-                onClick={() => setSkill(i)}
-              >
-                <SkillCardArt index={i} />
-                <div className="skill-card-copy">
-                  <div className="skill-card-head">
-                    <b>
-                      {skill === i ? "✓ " : ""}
-                      {name}
-                    </b>
-                    <em className="skill-kind-tag">{kindTag}</em>
-                  </div>
-                  <span className="skill-card-detail">{detail}</span>
-                  <small className="skill-card-how">{how}</small>
-                </div>
-              </button>
-            ))}
-            <p>
-              {t(
-                "Maximum 70 k par passage.",
-                "Up to 70 k per crossing.",
-                "Tối đa 70.000 mỗi lần qua Xuất phát.",
-              )}
-            </p>
-          </section>
-        ) : (
-          <>
-            <WardrobeEditor
+      {open && (
+        <PreviewErrorBoundary
+          fallback={<ChooseLookErrorFallback onClose={() => setOpen(false)} />}
+        >
+          <Suspense fallback={null}>
+            <LazyChooseLookDialog
               seat={seat}
-              value={draft}
-              onChange={setDraft}
-              previewColor={PALETTE[color]}
-              glbId={glbId}
-              onGlbChange={setGlbId}
+              value={value}
+              disabled={disabled}
+              seats={seats}
+              isDeviceSeat={isDeviceSeat}
+              save={save}
+              onClose={() => setOpen(false)}
             />
-            <fieldset className="ownership-colors">
-              <legend>
-                {t("Couleur", "Property color", "Màu sở hữu")} · {labels[color]}
-              </legend>
-              {PALETTE.map((hex, i) => {
-                const taken = owner(i);
-                const label = labels[i] + (taken ? ` · ${taken.name}` : "");
-                return (
-                  <button
-                    key={hex}
-                    type="button"
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={color === i}
-                    disabled={!!taken}
-                    style={{ backgroundColor: hex }}
-                    onClick={() => setColor(i)}
-                  >
-                    {taken ? "×" : color === i ? "✓" : ""}
-                  </button>
-                );
-              })}
-            </fieldset>
-          </>
-        )}
-        {owner(color) && (
-          <p role="alert">
-            {t("Couleur prise", "Color taken", "Màu đã có người chọn")} ·{" "}
-            {owner(color)?.name}
-          </p>
-        )}
-        <footer>
-          <button type="button" onClick={() => ref.current?.close()}>
-            {t("Annuler", "Cancel", "Hủy")}
-          </button>
-          <button
-            className="button primary"
-            type="button"
-            disabled={disabled || !!owner(color)}
-            onClick={() => {
-              save(seat, draft, color, skill, glbId);
-              if (isDeviceSeat) setSeatGlbId(seat, glbId);
-              ref.current?.close();
-            }}
-          >
-            {t("Choisir", "Select", "Chọn")}
-          </button>
-        </footer>
-      </dialog>
+          </Suspense>
+        </PreviewErrorBoundary>
+      )}
     </>
   );
 }
@@ -513,6 +432,17 @@ export function deviceSeats(lobby: LobbyState | null, seat: Seat | null) {
   ];
 }
 
+type PendingSeatRemoval = {
+  seat: Seat;
+  sawPending: boolean;
+};
+
+type LobbySeatSnapshot = {
+  roomCode: string;
+  seats: LobbyState["seats"];
+  you: Seat | null;
+};
+
 // Four table places, like the cards of a tabletop lobby. The leader seats a
 // bot in an open place or sends it away; any player can seat a friend who
 // shares their screen, and every card shows who leads the room.
@@ -522,6 +452,7 @@ export function LobbySeats({
   leader,
   disabled,
   pending,
+  error = null,
   onAddBot,
   onCharacter,
   onRemoveBot,
@@ -536,6 +467,7 @@ export function LobbySeats({
   leader: boolean;
   disabled: boolean;
   pending: boolean;
+  error?: string | null;
   onCharacter: (
     seat: Seat,
     value: number,
@@ -544,10 +476,10 @@ export function LobbySeats({
     glbId?: string | null,
   ) => void;
   onAddBot: (seat: Seat) => void;
-  onRemoveBot: (seat: Seat) => void;
+  onRemoveBot: (seat: Seat) => unknown;
   onBotDifficulty: (seat: Seat, difficulty: BotDifficulty) => void;
   onAddLocal: (seat: Seat, name: string) => void;
-  onRemoveLocal: (seat: Seat) => void;
+  onRemoveLocal: (seat: Seat) => unknown;
   onTransferHost: (seat: Seat) => void;
   onKick?: (seat: Seat) => void;
 }) {
@@ -555,6 +487,52 @@ export function LobbySeats({
   const { reducedMotion } = useDirector();
   const [naming, setNaming] = useState<Seat | null>(null);
   const [localName, setLocalName] = useState("");
+  const pendingRemoveRef = useRef<PendingSeatRemoval | null>(null);
+  const prevLobbyRef = useRef<LobbySeatSnapshot | null>(null);
+
+  useEffect(() => {
+    if (!lobby) {
+      prevLobbyRef.current = null;
+      pendingRemoveRef.current = null;
+      return;
+    }
+    const prev = prevLobbyRef.current;
+    prevLobbyRef.current = {
+      roomCode: lobby.roomCode,
+      seats: lobby.seats,
+      you,
+    };
+    if (!prev || prev.roomCode !== lobby.roomCode) {
+      if (prev && prev.roomCode !== lobby.roomCode) {
+        pendingRemoveRef.current = null;
+      }
+      pruneCustomGlbSlotsToSeats(deviceSeats(lobby, you));
+      return;
+    }
+    if (prev.seats === lobby.seats && prev.you === you) return;
+    if (lobby.status !== "lobby") return;
+    syncCustomGlbSlotsOnLobbyChange(
+      prev.seats,
+      prev.you,
+      lobby.seats,
+      you,
+      pendingRemoveRef.current?.seat ?? null,
+    );
+  }, [lobby, you]);
+
+  useEffect(() => {
+    const req = pendingRemoveRef.current;
+    if (!req) return;
+    if (disabled || error) {
+      pendingRemoveRef.current = null;
+      return;
+    }
+    if (pending) {
+      req.sawPending = true;
+      return;
+    }
+    pendingRemoveRef.current = null;
+  }, [disabled, error, pending]);
   const SEATS = lobby?.seats.map((s) => s.seat) ?? ([0, 1, 2, 3] as const);
   const firstOpen = SEATS.find(
     (seat) => !lobby?.seats.find((entry) => entry.seat === seat)?.control,
@@ -710,6 +688,8 @@ export function LobbySeats({
             </li>
           );
         const local = player.controller !== null;
+        const isDeviceSeat =
+          seat === you || (local && player.controller === you);
         const controllerName = lobby?.seats.find(
           (entry) => entry.seat === player.controller,
         )?.name;
@@ -754,19 +734,16 @@ export function LobbySeats({
                   seat={seat}
                   look={player.character}
                   glbId={player.glbId ?? null}
+                  allowCustom={isDeviceSeat}
                 />
                 {player.character !== undefined &&
-                  (seat === you ||
-                    (local && player.controller === you) ||
-                    (leader && player.control === "bot")) && (
+                  (isDeviceSeat || (leader && player.control === "bot")) && (
                     <ChooseLook
                       seat={seat}
                       value={player.character}
                       disabled={disabled || pending}
                       seats={lobby?.seats ?? []}
-                      isDeviceSeat={
-                        seat === you || (local && player.controller === you)
-                      }
+                      isDeviceSeat={isDeviceSeat}
                       save={onCharacter}
                     />
                   )}
@@ -832,7 +809,22 @@ export function LobbySeats({
                   <ActionButton
                     type="button"
                     className="seat-remove"
-                    disabled={disabled}
+                    disabled={disabled || pending}
+                    disabledReason={
+                      pending
+                        ? t(
+                            "En attente de confirmation.",
+                            "Waiting for confirmation.",
+                            "Đang chờ xác nhận.",
+                          )
+                        : disabled
+                          ? t(
+                              "En attente de la connexion au serveur.",
+                              "Waiting for the server connection.",
+                              "Đang chờ kết nối máy chủ.",
+                            )
+                          : undefined
+                    }
                     aria-label={
                       player.control === "bot"
                         ? t(
@@ -846,11 +838,28 @@ export function LobbySeats({
                             `Xóa ${player.name}`,
                           )
                     }
-                    onClick={() =>
-                      player.control === "bot"
-                        ? onRemoveBot(seat)
-                        : onRemoveLocal(seat)
-                    }
+                    onClick={() => {
+                      if (
+                        disabled ||
+                        pending ||
+                        !lobby?.seats ||
+                        pendingRemoveRef.current !== null
+                      ) {
+                        return;
+                      }
+                      const req: PendingSeatRemoval = {
+                        seat,
+                        sawPending: false,
+                      };
+                      pendingRemoveRef.current = req;
+                      const sent =
+                        player.control === "bot"
+                          ? onRemoveBot(seat)
+                          : onRemoveLocal(seat);
+                      if (sent === false && pendingRemoveRef.current === req) {
+                        pendingRemoveRef.current = null;
+                      }
+                    }}
                   >
                     <Icon name="close" size={15} />
                   </ActionButton>

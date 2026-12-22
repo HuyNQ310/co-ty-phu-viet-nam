@@ -61,6 +61,16 @@ export function boardViewRotation(
     .multiply(yaw);
 }
 
+/** Fit the opening phone view once, independently of subsequent drag gestures. */
+export function openingView(width: number, height: number): BoardOrientation {
+  if (!width || !height || width > 1050) return DEFAULT_BOARD_ORIENTATION;
+  const square = width <= 700 && height > width;
+  const pitch = square
+    ? BOARD_ELEVATION.max - BOARD_ELEVATION.default
+    : THREE.MathUtils.clamp((height / width - 0.7) * 0.8, -0.15, 0.19);
+  return { yaw: square ? Math.PI / 4 : 0, pitch };
+}
+
 export function boardScreenHit(
   camera: THREE.Camera,
   width: number,
@@ -113,6 +123,7 @@ export function frameBoard(
   requestedPan: BoardPan = CENTERED_BOARD,
   ui = 1,
   rotation = new THREE.Quaternion(),
+  openingRotation = new THREE.Quaternion(),
 ) {
   const zoom = Number.isFinite(requestedZoom)
     ? THREE.MathUtils.clamp(requestedZoom, BOARD_ZOOM.min, BOARD_ZOOM.max)
@@ -132,7 +143,10 @@ export function frameBoard(
   const point = new THREE.Vector3();
   const add = (x: number, y: number, z: number) => {
     referenceBounds.expandByPoint(
-      point.set(x, y, z).applyMatrix4(camera.matrixWorldInverse),
+      point
+        .set(x, y, z)
+        .applyQuaternion(openingRotation)
+        .applyMatrix4(camera.matrixWorldInverse),
     );
     bounds.expandByPoint(
       point

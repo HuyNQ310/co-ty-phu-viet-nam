@@ -3,68 +3,54 @@ import { type CSSProperties, type Ref, useId } from "react";
 import type { GameEvent, PublicState } from "../../shared/engine/index.js";
 import { useLocale } from "../i18n.js";
 import { money, PLAYER_COLORS, tileName } from "./board-display.js";
+import chibi from "./notice/chibi-vietnam.png";
 import "./Notice.css";
 
 type Unaffordable = Extract<GameEvent, { type: "PurchaseUnaffordable" }>;
 
-/** The stage window: an irregular cloud over the board. */
-const STAGE =
-  "M118 122C150 62 262 74 332 64C424 50 522 42 612 58C706 70 756 132 738 232C728 300 746 360 690 404C600 444 222 446 120 412C60 382 72 302 80 242C86 182 88 150 118 122Z";
-/**
- * Generated scenes (docs/CARD_ART.md), one per player colour:
- * `buy-<seat>` and `buyout-<buyer seat>-<owner seat>`.
- */
-const SCENES = import.meta.glob<string>("./notice/*.webp", {
-  eager: true,
-  import: "default",
-});
-/**
- * Where each kind of scene holds its blank price sign: centre and width in the
- * 800 x 470 stage, where the image covers the stage.
- */
-const SIGNS = {
-  buy: { x: 532, y: 257, width: 236 },
-  buyout: { x: 530, y: 265, width: 231 },
-} as const;
-
-export function buyoutScene(buyer: number, owner: number) {
-  const b = buyer % 4;
-  const o = owner % 4 === b ? (owner + 1) % 4 : owner % 4;
-  return `buyout-${b}-${o}`;
-}
-
-/** The scene in its cloud, with the real price written on its blank sign. */
-export function NoticeArt({ scene, price }: { scene: string; price: string }) {
-  const sign = SIGNS[scene.startsWith("buyout") ? "buyout" : "buy"];
-  const clipId = useId();
+/** Both dialogs use the same artwork. Only the sign content and crop differ. */
+export function NoticeArt({
+  sign,
+  compact = false,
+}: {
+  sign: string;
+  compact?: boolean;
+}) {
+  const palette = useId();
   return (
-    <svg className="notice-art" viewBox="0 0 800 470" aria-hidden="true">
+    <svg
+      viewBox={compact ? "145 0 1230 596" : "0 0 1536 596"}
+      className={compact ? "notice-art" : "chibi-scene"}
+      aria-hidden="true"
+    >
       <defs>
-        <clipPath id={clipId}>
-          <path d={STAGE} />
-        </clipPath>
+        <radialGradient id={palette}>
+          <stop stopColor="#fff0cd" />
+          <stop offset="1" stopColor="#ffdfaf" />
+        </radialGradient>
       </defs>
-      <path d={STAGE} fill="#fffdf6" stroke="#fffdf6" strokeWidth="14" />
-      <image
-        href={SCENES[`./notice/${scene}.webp`]}
-        width="800"
-        height="470"
-        preserveAspectRatio="xMidYMid slice"
-        clipPath={`url(#${clipId})`}
-      />
-      <text
-        x={sign.x}
-        y={sign.y}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontFamily="var(--font-ui), Trebuchet MS, Segoe UI, sans-serif"
-        // About 0.6 em per character keeps "1,16 M" inside the sign too.
-        fontSize={Math.min(sign.width / 4, (sign.width * 1.3) / price.length)}
-        fontWeight="900"
-        fill="#203c42"
-      >
-        {price}
-      </text>
+      <image href={chibi} width="1536" height="1024" />
+      <g transform="rotate(6 1017 434)">
+        <rect
+          x="876"
+          y="330"
+          width="282"
+          height="208"
+          rx="48"
+          fill={`url(#${palette})`}
+        />
+        <text
+          x="1017"
+          y="439"
+          dominantBaseline="central"
+          textAnchor="middle"
+          fontWeight="1000"
+          fontSize={Math.min(141, (compact ? 445 : 395) / sign.length)}
+          fill="#542613"
+        >
+          {sign}
+        </text>
+      </g>
     </svg>
   );
 }
@@ -88,7 +74,7 @@ export default function PurchaseNotice({
   reducedMotion: boolean;
   onDone: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const name =
     state.players.find((player) => player.seat === event.seat)?.name ??
     t("Joueur", "Player", "Người chơi");
@@ -96,23 +82,29 @@ export default function PurchaseNotice({
     state.players.find((player) => player.seat === event.seat)?.cash ?? 0;
   const city = tileName(event.tile, state.config);
   const buyout = event.purchase === "buyout";
-  const owner =
-    state.properties.find((property) => property.tile === event.tile)?.owner ??
-    null;
   const verbFr = buyout ? "racheter" : "acheter";
   const verbEn = buyout ? "buy out" : "buy";
   const verbVi = buyout ? "mua lại" : "mua";
-  const headline = own
+  const title = own
     ? t(
-        `Vous n’avez pas assez d’argent pour ${verbFr} ${city}`,
-        `You don’t have enough money to ${verbEn} ${city}`,
-        `Bạn không đủ tiền để ${verbVi} ${city}`,
+        "Vous n’avez pas assez d’argent",
+        "You don’t have enough money",
+        "Không đủ tiền",
       )
     : t(
-        `${name} n’a pas assez d’argent pour ${verbFr} ${city}`,
-        `${name} doesn’t have enough money to ${verbEn} ${city}`,
-        `${name} không đủ tiền để ${verbVi} ${city}`,
+        `${name} n’a pas assez d’argent`,
+        `${name} doesn’t have enough money`,
+        `${name} không đủ tiền`,
       );
+  const action = t(
+    `pour ${verbFr} ${city}`,
+    `to ${verbEn} ${city}`,
+    `để ${verbVi} ${city} rồi!`,
+  );
+  const price = money(event.price);
+  const account = locale === "vi" && cash === 0 ? "0 ₫" : money(cash);
+  const sign = account;
+
   return (
     <dialog
       ref={ref}
@@ -135,46 +127,55 @@ export default function PurchaseNotice({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 24 }}
       >
-        <NoticeArt
-          scene={
-            buyout && owner !== null
-              ? `buyout-${event.seat % 4}-${owner % 4 === event.seat % 4 ? (owner + 1) % 4 : owner % 4}`
-              : `buy-${event.seat % 4}`
-          }
-          price={money(event.price)}
-        />
-        <motion.div
-          className="notice-banner"
-          initial={reducedMotion ? false : { opacity: 0, y: 40, rotate: -2 }}
-          animate={{ opacity: 1, y: 0, rotate: 0 }}
-          transition={{
-            delay: 0.12,
-            type: "spring",
-            stiffness: 380,
-            damping: 26,
-          }}
-        >
-          <div className="notice-paper">
-            <h2 id="notice-title">{headline}</h2>
-            <p id="notice-description">
-              {buyout
-                ? t("Rachat", "Buyout", "Mua lại")
-                : t("Prix", "Price", "Giá")}{" "}
-              <strong>{money(event.price)}</strong> ·{" "}
-              {t("Argent", "Cash", "Tiền mặt")} <strong>{money(cash)}</strong>
-            </p>
-            <div className="notice-reading" aria-hidden="true">
-              <motion.i
-                initial={{ scaleX: 1 }}
-                animate={{ scaleX: 0 }}
-                transition={{ duration: readingMs / 1000, ease: "linear" }}
-              />
-            </div>
+        <NoticeArt sign={sign} />
+        <div className="notice-paper">
+          <h2 id="notice-title">
+            <span data-long={title.length > 22}>{title}</span>{" "}
+            <span data-long={action.length > 26}>{action}</span>
+          </h2>
+          <p id="notice-description">
+            {buyout
+              ? t("Rachat", "Buyout", "Mua lại")
+              : t("Prix", "Price", "Giá")}{" "}
+            <strong>{price}</strong> ·{" "}
+            {t("Argent", "Cash", own ? "Bạn còn" : `${name} còn`)}{" "}
+            <strong>{account}</strong>
+          </p>
+          <div className="notice-reading" aria-hidden="true">
+            <motion.i
+              initial={{ scaleX: 1 }}
+              animate={{ scaleX: 0 }}
+              transition={{ duration: readingMs / 1000, ease: "linear" }}
+            />
           </div>
-        </motion.div>
+        </div>
         <button type="button" className="notice-continue" onClick={onDone}>
-          {t("Continuer", "Continue", "Tiếp tục")}{" "}
-          <span aria-hidden="true">↗</span>
+          {t("Continuer", "Continue", "Thôi vậy…")}{" "}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 48 44"
+            width="1em"
+            height="1em"
+            fill="currentColor"
+          >
+            <ellipse
+              cx="7"
+              cy="17"
+              rx="5"
+              ry="7"
+              transform="rotate(-25 7 17)"
+            />
+            <ellipse cx="18" cy="8" rx="5" ry="7" />
+            <ellipse cx="31" cy="8" rx="5" ry="7" />
+            <ellipse
+              cx="41"
+              cy="17"
+              rx="5"
+              ry="7"
+              transform="rotate(25 41 17)"
+            />
+            <path d="M9 34Q10 29 18 21Q24 15 31 21Q45 36 36 40Q32 42 25 39Q19 38 14 41Q6 42 9 34" />
+          </svg>
         </button>
       </motion.div>
     </dialog>

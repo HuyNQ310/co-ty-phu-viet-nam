@@ -30,10 +30,12 @@ import {
   getTileLandPrice,
   isCityTile,
   isResortTile,
+  originalTile,
   PAUSE_TIMING,
   ruleEconomy,
   startLandingSalary,
 } from "../board/index.js";
+import { FINES, HUNT_ROUNDS } from "../board/wanted.js";
 import { selectInitialFestivals } from "./festivals.js";
 import { applyEvent, toPublic } from "./reducer.js";
 import { createEntropySampler, nextRandom, shuffle } from "./rng.js";
@@ -47,6 +49,8 @@ import type {
   GameConfig,
   GameEvent,
   GameState,
+  HuntAction,
+  HuntResult,
   KeepCard,
   PendingDecision,
   PlayerState,
@@ -57,15 +61,18 @@ import type {
   Seat,
   SeatInfo,
   Standing,
+  Wanted,
   WinKind,
 } from "./types.js";
 import {
   BANK_TERMS,
   CHANCE_CARDS,
+  DISASTERS,
   LEGACY_CHANCE_CARDS,
   MARKET_CARDS,
   SHIELDED_CARDS,
   TROLL_CHANCE_CARDS,
+  VIETNAM_EVENTS,
   WORLD_EVENTS,
   type WorldEvent,
 } from "./types.js";
@@ -225,6 +232,17 @@ function scaleTroll(state: PublicState, base: number): number {
     : scaled;
 }
 
+/** The troll rent shield (4 or 11) a player holds, including a copied one. */
+export function armedShield(state: PublicState, seat: Seat): number | null {
+  const player = getPlayer(state, seat);
+  if (state.config.trollSkills !== true || player.skillArmed !== true)
+    return null;
+  const card =
+    player.skill === 10 && state.config.copiedShields === true
+      ? player.skillCopied
+      : player.skill;
+  return card === 4 || card === 11 ? card : null;
+}
 /** Rent after a gossip shield, which halves it up to a cap. */
 export function skillRentRelief(
   state: PublicState,
@@ -236,7 +254,8 @@ export function skillRentRelief(
   if (player.freeNextRent === true) return 0;
   if (player.skillArmed !== true) return amount;
   if (state.config.trollSkills === true) {
-    if (player.skill === 4)
+    const shield = armedShield(state, from);
+    if (shield === 4)
       return (
         amount -
         Math.min(
@@ -244,7 +263,7 @@ export function skillRentRelief(
           Math.floor((amount * TROLL_CARDS.ghostShieldPercent) / 100),
         )
       );
-    if (player.skill === 11)
+    if (shield === 11)
       return Math.ceil((amount * TROLL_CARDS.poorRentPercent) / 100);
     return amount;
   }
@@ -277,6 +296,49 @@ function nextPlayer(state: PublicState, seat: Seat): Seat | null {
   }
   return null;
 }
+/** Troll cards that hit one opponent of the player's choice. */
+const TARGETED_CARDS: readonly number[] = [0, 5, 6, 8, 9];
+/**
+ * Opponents a troll card can hit, in turn order after `seat`, or null when the
+ * card (or the room's rules) offers no choice. Players the card would not
+ * change are left out, so it is never wasted.
+ */
+export function skillTargets(
+  state: PublicState,
+  seat: Seat,
+  card = getPlayer(state, seat).skill,
+): Seat[] | null {
+  if (
+    state.config.trollSkills !== true ||
+    state.config.skillTargets !== true ||
+    card === undefined ||
+    !TARGETED_CARDS.includes(card)
+  )
+    return null;
+  const order = state.turnOrder;
+  const start = order.indexOf(seat);
+  return order
+    .map((_, i) => order[(start + i) % order.length])
+    .filter((candidate) => {
+      const player = getPlayer(state, candidate);
+      if (candidate === seat || player.bankrupt) return false;
+      switch (card) {
+        case 0:
+          return player.cash > 0;
+        case 5:
+          return !player.rollPenalty;
+        case 6:
+          return player.position !== getPlayer(state, seat).position;
+        case 8:
+          return player.buySurcharge !== true;
+        default:
+          return (
+            player.skipNextTurn !== true &&
+            state.round >= (player.skipSafeUntil ?? 0)
+          );
+      }
+    });
+}
 /** Whether a hand-used skill card may be played now, before a roll. */
 export function skillUsable(state: PublicState, seat: Seat): boolean {
   const player = getPlayer(state, seat);
@@ -289,6 +351,8 @@ export function skillUsable(state: PublicState, seat: Seat): boolean {
     return false;
   if (state.config.trollSkills === true) {
     if (player.skill < 0 || player.skill > 11) return false;
+    const targets = skillTargets(state, seat);
+    if (targets) return targets.length > 0;
     const opponents = state.players.filter(
       (p) => p.seat !== seat && !p.bankrupt,
     );
@@ -390,6 +454,11 @@ export function powerCutActive(
   state: PublicState,
   property: PropertyState,
 ): boolean {
+  if (
+    state.worldEvent?.kind === "lightning" &&
+    state.worldEvent.tiles.includes(property.tile)
+  )
+    return true;
   if (
     property.silencedUntilRound !== undefined &&
     state.round < property.silencedUntilRound
@@ -567,8 +636,14 @@ export function propertyRent(state: PublicState, tileIndex: number): number {
   const event = state.worldEvent;
   if (!event?.tiles.includes(tileIndex)) return rent;
   switch (event.kind) {
+    case "lightning":
+      return 0;
+    case "quake":
+      return Math.round(rent / 4);
+    case "hail":
     case "storm":
       return Math.round(rent / 2);
+    case "danang":
     case "boom":
     case "concert":
       return rent * 2;
@@ -908,6 +983,33 @@ export function actionCost(state: PublicState, action: Action): number {
       return 0;
   }
 }
+export function huntActions(state: PublicState, seat: Seat): HuntAction[] {
+  const w = state.wanted;
+  if (
+    !w ||
+    state.status !== "active" ||
+    state.pending?.seat !== seat ||
+    state.pause?.kind === "paused" ||
+    !(state.pending.kind === "roll" || state.pending.kind === "travel")
+  )
+    return [];
+  const moves: HuntAction["move"][] = [];
+  if (w.seat === seat) {
+    if (!w.defense) {
+      if (w.stars > 1) moves.push("lawyer");
+      moves.push("disguise", "bribe");
+    }
+  } else {
+    const cash = getPlayer(state, seat).cash;
+    if (!w.funds.some((f) => f.seat === seat)) {
+      if (cash >= 100000) moves.push("fund100");
+      if (cash >= 200000) moves.push("fund200");
+    }
+    if (w.officer === seat && state.round > w.started && !w.protected)
+      moves.push("arrest");
+  }
+  return moves.map((move) => ({ type: "Hunt", move }));
+}
 export function legalActions(state: PublicState, seat: Seat): Action[] {
   const pending = state.pending;
   if (
@@ -928,8 +1030,14 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
         if (state.config.startSalary >= BANK_TERMS.repayment)
           options.push({ type: "Borrow" });
       }
-      if (skillUsable(state, seat)) options.push({ type: "UseSkill" });
-      return options;
+      if (skillUsable(state, seat)) {
+        const targets = skillTargets(state, seat);
+        if (targets)
+          for (const target of targets)
+            options.push({ type: "UseSkill", target });
+        else options.push({ type: "UseSkill" });
+      }
+      return [...options, ...huntActions(state, seat)];
     }
     case "auction":
       return player.cash >= pending.asking
@@ -944,15 +1052,18 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
           : []),
       ];
     case "travel":
-      return player.cash >= pending.fee
-        ? [
-            { type: "Roll" },
-            ...pending.targets.map((tile) => ({
-              type: "Travel" as const,
-              tile,
-            })),
-          ]
-        : [{ type: "Roll" }];
+      return [
+        ...(player.cash >= pending.fee
+          ? [
+              { type: "Roll" as const },
+              ...pending.targets.map((tile) => ({
+                type: "Travel" as const,
+                tile,
+              })),
+            ]
+          : [{ type: "Roll" as const }]),
+        ...huntActions(state, seat),
+      ];
     case "buy": {
       const actions: Action[] = [{ type: "Decline" }];
       const purchaseCap =
@@ -1040,6 +1151,9 @@ export function legalActions(state: PublicState, seat: Seat): Action[] {
 function sameAction(a: Action, b: Action): boolean {
   return (
     a.type === b.type &&
+    (!("move" in a) || ("move" in b && a.move === b.move)) &&
+    ("target" in a ? a.target : undefined) ===
+      ("target" in b ? b.target : undefined) &&
     (!("tile" in a) || ("tile" in b && a.tile === b.tile)) &&
     (!("level" in a) || ("level" in b && a.level === b.level)) &&
     (!("card" in a) || ("card" in b && a.card === b.card)) &&
@@ -1102,6 +1216,8 @@ function animationBudget(events: readonly GameEvent[]): number {
             ? DECISION_TIMING.startAnimation
             : 0)
         );
+      case "TaiXiuRolled":
+        return total + 1600;
       case "DiceRolled":
         return total + DECISION_TIMING.diceAnimation;
       case "PlayerMoved": {
@@ -1224,7 +1340,11 @@ function resolver(
 ) {
   let state = initial;
   const events: GameEvent[] = [...openingEvents];
-  const emit = (event: GameEvent) => {
+  const emit = (event: GameEvent): void => {
+    if (event.type === "SentToIsland" && state.wanted?.seat === event.seat)
+      settle("prison", null);
+    if (event.type === "PlayerBankrupt" && state.wanted?.seat === event.seat)
+      settle("bankrupt", null);
     state = { ...state, ...applyEvent(toPublic(state), event) };
     events.push(event);
   };
@@ -1280,6 +1400,7 @@ function resolver(
     for (const seat of order) {
       const kind = instantWin(state, seat);
       if (kind) {
+        settle("expired", null);
         emit({
           type: "GameOver",
           winner: seat,
@@ -1376,6 +1497,120 @@ function resolver(
     secrets({ rngState: next.state });
     return Math.floor(next.value * range);
   };
+  function settle(method: HuntResult["method"], hunter: Seat | null) {
+    const w = state.wanted;
+    if (!w) return;
+    const cost = FINES[w.stars - 1];
+    const fine =
+      method === "expired" || method === "bankrupt"
+        ? 0
+        : Math.min(cost, Math.max(0, getPlayer(state, w.seat).cash));
+    const reward =
+      hunter === null ? 0 : cost + w.funds.reduce((n, f) => n + f.amount, 0);
+    emit({
+      type: "WantedChanged",
+      wanted: null,
+      result: { seat: w.seat, stars: w.stars, method, hunter, fine, reward },
+    });
+    if (fine)
+      emit({
+        type: "MoneyTransferred",
+        from: w.seat,
+        to: null,
+        amount: fine,
+        reason: "Wanted fine",
+      });
+    if (hunter !== null)
+      emit({
+        type: "MoneyTransferred",
+        from: null,
+        to: hunter,
+        amount: reward,
+        reason: "Bounty",
+      });
+    else
+      for (const f of w.funds)
+        if (!getPlayer(state, f.seat).bankrupt)
+          emit({
+            type: "MoneyTransferred",
+            from: null,
+            to: f.seat,
+            amount: f.amount,
+            reason: "Bounty refund",
+          });
+    if (
+      w.stars >= 3 &&
+      method !== "expired" &&
+      method !== "prison" &&
+      method !== "bankrupt"
+    )
+      emit({ type: "SentToIsland", seat: w.seat, reason: "wanted" });
+  }
+  function issueHunt() {
+    if (
+      !state.config.huntRules ||
+      state.config.wantedMode === false ||
+      state.wanted ||
+      state.round < (state.huntAfter ?? 0) ||
+      state.turnOrder.length < 2
+    )
+      return;
+    const wealth = state.turnOrder.map((seat) => ({
+      seat,
+      value: netWorth(state, seat),
+    }));
+    const total = wealth.reduce((n, p) => n + p.value, 0);
+    let target: Pick<Wanted, "seat" | "stars" | "cause"> | undefined;
+    for (const { seat, value } of wealth) {
+      const player = getPlayer(state, seat);
+      if (player.bankrupt || player.onIsland) continue;
+      const ratio = value / Math.max(1, (total - value) / (wealth.length - 1));
+      const run = state.rentRun?.seat === seat ? state.rentRun.count : 0;
+      const rent = state.turnRents?.[seat] ?? 0;
+      const land = player.properties.length;
+      if (ratio < 2 && run < 3 && rent <= 1000000 && land < 8) continue;
+      const stars = Math.min(
+        5,
+        Math.max(
+          1,
+          Math.floor((ratio - 1.5) * 2),
+          run - 2,
+          land - 7,
+          Math.floor(rent / 500000),
+        ),
+      );
+      if (!target || stars > target.stars)
+        target = {
+          seat,
+          stars,
+          cause:
+            rent > 1000000
+              ? "rent"
+              : run >= 3
+                ? "streak"
+                : land >= 8
+                  ? "land"
+                  : "wealth",
+        };
+    }
+    if (!target) return;
+    const suspect = target.seat;
+    const others = state.turnOrder.filter((s) => s !== suspect);
+    const tiles = getBoard(state.config).filter(
+      (t) => isCityTile(t) && t.index !== getPlayer(state, suspect).position,
+    );
+    emit({
+      type: "WantedChanged",
+      wanted: {
+        ...target,
+        started: state.round,
+        expires: state.round + HUNT_ROUNDS,
+        checkpoint: tiles[randomIndex(tiles.length)].index,
+        officer: others[randomIndex(others.length)],
+        funds: [],
+      },
+    });
+  }
   const advanceCalendar = () => {
     if (!state.config.marketEvents || state.nextEventRound === undefined)
       return;
@@ -1388,13 +1623,79 @@ function resolver(
         });
       return;
     }
-    const kind = WORLD_EVENTS[randomIndex(WORLD_EVENTS.length)];
+    const regularPool =
+      state.config.partyRules && state.config.vietnamEvents !== false
+        ? [...WORLD_EVENTS, ...VIETNAM_EVENTS].filter(
+            (k) => k !== "police" || state.topRoll?.round === state.round - 1,
+          )
+        : WORLD_EVENTS;
+    const pool = state.config.disasterRules
+      ? [...regularPool, ...DISASTERS]
+      : regularPool;
+    const kind = pool[randomIndex(pool.length)];
+    let racers: Seat[] | undefined;
     const board = getBoard(state.config);
     const cities = board.filter(isCityTile);
     const pick = <T>(items: readonly T[]) => items[randomIndex(items.length)];
     const transfers: { seat: Seat; amount: number }[] = [];
     let tiles: number[] = [];
     switch (kind) {
+      case "lightning":
+      case "quake":
+      case "hail": {
+        const owned = cities.filter(
+          (c) => propertyOwner(state, c.index) !== null,
+        );
+        const center = pick(owned.length ? owned : cities);
+        const count = kind === "lightning" ? 1 : kind === "quake" ? 2 : 3;
+        const first = Math.max(
+          0,
+          Math.min(
+            cities.length - count,
+            cities.indexOf(center) - Math.floor((count - 1) / 2),
+          ),
+        );
+        tiles = cities.slice(first, first + count).map((city) => city.index);
+        const owner = propertyOwner(state, center.index);
+        if (kind === "lightning" && owner !== null) {
+          const amount = Math.min(50000, getPlayer(state, owner).cash);
+          if (amount > 0) transfers.push({ seat: owner, amount: -amount });
+        }
+        break;
+      }
+      case "police": {
+        const seat = state.topRoll?.seat;
+        if (seat !== undefined) {
+          const fine = Math.min(
+            50000,
+            Math.max(0, getPlayer(state, seat).cash),
+          );
+          transfers.push({ seat, amount: -fine });
+        }
+        break;
+      }
+      case "lion":
+        for (const seat of state.turnOrder)
+          transfers.push({ seat, amount: (1 + randomIndex(5)) * 20000 });
+        break;
+      case "danang": {
+        const source = getBoard("country").filter(isCityTile)[11].index;
+        const city = cities.find(
+          (c) => originalTile(c.index, boardRule(state.config)) === source,
+        );
+        if (city) tiles = [city.index];
+        break;
+      }
+      case "race": {
+        const first = pick(state.turnOrder);
+        const second = pick(state.turnOrder.filter((s) => s !== first));
+        racers = [first, second];
+        transfers.push({ seat: pick(racers), amount: 100000 });
+        break;
+      }
+      case "victory":
+      case "tornado":
+        break;
       case "storm": {
         // Coastal cities from Thanh Hóa to Nha Trang in board order.
         const coast = cities.slice(7, 15);
@@ -1533,12 +1834,35 @@ function resolver(
         tiles = board.filter(isResortTile).map((tile) => tile.index);
         break;
     }
-    const event: WorldEvent = { kind, tiles, transfers };
+    const event: WorldEvent = {
+      kind,
+      tiles,
+      transfers,
+      ...(racers ? { racers } : {}),
+    };
     emit({
       type: "WorldEventChanged",
       event,
-      nextEventRound: state.round + 3 + randomIndex(3),
+      nextEventRound:
+        state.round + (state.config.partyFrequency ?? 3) + randomIndex(3),
     });
+    if (kind === "tornado") {
+      const seats = state.turnOrder.filter(
+        (s) => !getPlayer(state, s).onIsland,
+      );
+      if (seats.length > 1) {
+        const shift = 1 + randomIndex(seats.length - 1),
+          positions = seats.map((s) => getPlayer(state, s).position);
+        for (const [i, seat] of seats.entries()) {
+          emit({
+            type: "PlayerMoved",
+            seat,
+            position: positions[(i + shift) % seats.length],
+            laps: getPlayer(state, seat).laps,
+          });
+        }
+      }
+    }
     for (const { seat, amount } of transfers)
       if (amount !== 0)
         emit({
@@ -1551,6 +1875,7 @@ function resolver(
   };
   const endTurn = () => {
     if (checkWins()) return;
+    issueHunt();
     if (
       state.extraRoll &&
       !state.turnEnded &&
@@ -1570,6 +1895,7 @@ function resolver(
       state.config.timeLimitMinutes !== null &&
       state.round >= state.config.roundLimit
     ) {
+      settle("expired", null);
       const standings = rankStandings(state);
       emit({
         type: "GameOver",
@@ -1594,6 +1920,8 @@ function resolver(
       round: state.round + Number(completedRound),
       roundSeatsRemaining: remaining,
     });
+    if (state.wanted && state.round >= state.wanted.expires)
+      settle("expired", null);
     if (completedRound) advanceCalendar();
     secrets({ extraRoll: false, turnEnded: false });
     if (
@@ -1756,6 +2084,22 @@ function resolver(
         dice[0] + dice[1] + (hurry ? SKILL_CARDS.motoSteps : 0) - penalty,
       );
       move(seat, steps);
+      const w = state.wanted;
+      if (w && !w.protected) {
+        const pos = getPlayer(state, seat).position;
+        if (w.seat !== seat && pos === getPlayer(state, w.seat).position)
+          settle("land", seat);
+        else if (w.seat === seat && pos === w.checkpoint) {
+          if (w.defense === "bribe" && !w.bribeSpent)
+            emit({ type: "WantedChanged", wanted: { ...w, bribeSpent: true } });
+          else settle("checkpoint", null);
+          if (getPlayer(state, seat).onIsland) {
+            secrets({ extraRoll: false, turnEnded: true });
+            prepend({ kind: "finish" });
+            return;
+          }
+        }
+      }
       prepend({ kind: "landing", seat }, { kind: "finish" });
     }
   };
@@ -2558,6 +2902,36 @@ function resolver(
   const act = (seat: Seat, action: Action) => {
     const pending = state.pending;
     if (!pending) throw new Error("Action requires a decision");
+    if (action.type === "Hunt") {
+      const w = state.wanted;
+      if (!w) return;
+      const choice = action.move;
+      if (choice === "arrest") settle("warrant", seat);
+      else if (choice === "fund100" || choice === "fund200") {
+        const amount = choice === "fund100" ? 100000 : 200000;
+        emit({
+          type: "MoneyTransferred",
+          from: seat,
+          to: null,
+          amount,
+          reason: "Bounty fund",
+        });
+        emit({
+          type: "WantedChanged",
+          wanted: { ...w, funds: [...w.funds, { seat, amount }] },
+        });
+      } else
+        emit({
+          type: "WantedChanged",
+          wanted: {
+            ...w,
+            defense: choice,
+            protected: choice === "disguise",
+            stars: w.stars - Number(choice === "lawyer"),
+          },
+        });
+      return;
+    }
     emit({ type: "DecisionClosed" });
     switch (action.type) {
       case "Deposit":
@@ -2585,6 +2959,7 @@ function resolver(
             reason: "Skill",
           });
         let armed: boolean | undefined;
+        let copiedCard: number | undefined;
         let rest = 0;
         if (state.config.trollSkills === true) {
           const opponents = state.players.filter(
@@ -2592,9 +2967,22 @@ function resolver(
           );
           const pickIdx = (len: number) =>
             Math.abs(state.round * 31 + seat * 17 + state.bankLedger) % len;
+          // The chosen opponent, or for a card copied by Asking for Vibes (10)
+          // the pick older rooms make, among the players it can still hit.
+          const victimOf = (id: number): Seat | null => {
+            if (action.target !== undefined) return action.target;
+            const able = skillTargets(state, seat, id);
+            if (id === 0 || id === 6) {
+              const pool = able ?? opponents.map((p) => p.seat);
+              return pool.length ? pool[pickIdx(pool.length)] : null;
+            }
+            return able ? (able[0] ?? null) : nextPlayer(state, seat);
+          };
           const runTroll = (id: number): { armed?: boolean; rest: number } => {
-            if (id === 0 && opponents.length) {
-              const victim = opponents[pickIdx(opponents.length)];
+            if (id === 0) {
+              const target = victimOf(id);
+              if (target === null) return { rest: TROLL_CARDS.saltRest };
+              const victim = getPlayer(state, target);
               const take = Math.min(
                 victim.cash,
                 scaleTroll(state, TROLL_CARDS.saltSteal),
@@ -2626,8 +3014,11 @@ function resolver(
             }
             if (id === 2) {
               const win =
-                Math.abs(state.round * 19 + seat * 7 + state.bankLedger) % 2 ===
-                0;
+                state.config.skillTargets === true
+                  ? randomIndex(2) === 0
+                  : Math.abs(state.round * 19 + seat * 7 + state.bankLedger) %
+                      2 ===
+                    0;
               if (win) pay(seat, scaleTroll(state, TROLL_CARDS.lotteryWin));
               else {
                 const lose = Math.min(
@@ -2684,18 +3075,20 @@ function resolver(
               return { armed: true, rest: TROLL_CARDS.ghostRest };
             }
             if (id === 5) {
-              const target = nextPlayer(state, seat);
+              const target = victimOf(id);
               if (target !== null)
                 emit({
                   type: "PlayerDebuffed",
                   seat: target,
+                  by: seat,
                   rollPenalty: TROLL_CARDS.grabPenalty,
                 });
               return { rest: TROLL_CARDS.grabRest };
             }
-            if (id === 6 && opponents.length) {
-              const victim = opponents[pickIdx(opponents.length)];
-              emit({ type: "PositionsSwapped", a: seat, b: victim.seat });
+            if (id === 6) {
+              const target = victimOf(id);
+              if (target !== null)
+                emit({ type: "PositionsSwapped", a: seat, b: target });
               return { rest: TROLL_CARDS.slipperRest };
             }
             if (id === 7) {
@@ -2717,22 +3110,29 @@ function resolver(
               return { rest: TROLL_CARDS.karaokeRest };
             }
             if (id === 8) {
-              const target = nextPlayer(state, seat);
+              const target = victimOf(id);
               if (target !== null)
                 emit({
                   type: "PlayerDebuffed",
                   seat: target,
+                  by: seat,
                   buySurcharge: true,
                 });
               return { rest: TROLL_CARDS.fakeGoodsRest };
             }
             if (id === 9) {
-              const target = nextPlayer(state, seat);
+              const target = victimOf(id);
               if (target !== null)
                 emit({
                   type: "PlayerDebuffed",
                   seat: target,
+                  by: seat,
                   skipNextTurn: true,
+                  ...(state.config.skillTargets === true
+                    ? {
+                        skipSafeUntil: state.round + TROLL_CARDS.momSafeRounds,
+                      }
+                    : {}),
                 });
               return { rest: TROLL_CARDS.momRest };
             }
@@ -2743,6 +3143,7 @@ function resolver(
               const copied = otherSkills.length
                 ? otherSkills[pickIdx(otherSkills.length)]
                 : 0;
+              copiedCard = copied;
               const inner = runTroll(copied);
               return { armed: inner.armed, rest: TROLL_CARDS.vibeRest };
             }
@@ -2790,6 +3191,7 @@ function resolver(
           skill,
           readyRound: state.round + rest,
           ...(armed === undefined ? {} : { armed }),
+          ...(copiedCard === undefined ? {} : { copied: copiedCard }),
         });
         emit({ type: "DecisionOpened", pending });
         break;
@@ -2892,6 +3294,8 @@ function resolver(
             tile: pending.tile,
             amount: pending.price,
           });
+          if (state.wanted?.seat === owner && !state.wanted.protected)
+            settle("buyout", seat);
           prepend(
             { kind: "wins" },
             ...(state.config.buildAfterBuyout === true
@@ -3147,7 +3551,12 @@ function resolver(
     }
     drain();
   };
-  return { act, startDecision, result: () => ({ state, events }) };
+  return {
+    act,
+    startDecision,
+    endHunt: () => settle("expired", null),
+    result: () => ({ state, events }),
+  };
 }
 export function landPrice(state: PublicState, tileIndex: number): number {
   return purchaseCost(state, tileIndex, 0);
@@ -3529,6 +3938,13 @@ function finishOnTime(
     events.push(...result.events);
   }
   if (settled.status === "finished") return { state: settled, events };
+  if (settled.wanted) {
+    const r = resolver(settled, context);
+    r.endHunt();
+    const final = r.result();
+    events.push(...final.events);
+    settled = final.state;
+  }
   const standings = rankStandings(settled);
   const event: GameEvent = {
     type: "GameOver",
@@ -3772,6 +4188,29 @@ function botReserve(state: PublicState, seat: Seat): number {
   );
 }
 
+/** A bot plays its card at once, against the opponent it slows down the most. */
+function botSkillAction(
+  state: PublicState,
+  seat: Seat,
+  actions: readonly Action[],
+): Action | undefined {
+  const card = getPlayer(state, seat).skill;
+  const value = (action: Action): number => {
+    if (action.type !== "UseSkill" || action.target === undefined) return 0;
+    const target = getPlayer(state, action.target);
+    // Salt wants cash and slippers want the longest way round; others, wealth.
+    return card === 0
+      ? target.cash
+      : card === 6
+        ? target.position
+        : netWorth(state, action.target);
+  };
+  let best: Action | undefined;
+  for (const action of actions)
+    if (action.type === "UseSkill" && (!best || value(action) > value(best)))
+      best = action;
+  return best;
+}
 export function botAction(
   state: PublicState,
   seat: Seat,
@@ -3966,7 +4405,7 @@ export function botAction(
             actions[0])
         : timeoutAction(state);
     case "roll":
-      return actions.find((a) => a.type === "UseSkill") ?? actions[0];
+      return botSkillAction(state, seat, actions) ?? actions[0];
   }
 }
 export function createGame(
@@ -4144,6 +4583,7 @@ export function createGame(
         ];
   const deck = shuffle(
     chanceDeck({
+      trollChance: config.trollChance,
       marketEvents: config.marketEvents,
       chanceRule: chances,
       escapeCard: config.escapeCard ?? true,
@@ -4163,7 +4603,11 @@ export function createGame(
   const calendar = config.marketEvents ? nextRandom(festivals.state) : null;
   const publicState: PublicState = {
     ...(calendar
-      ? { nextEventRound: 4 + Math.floor(calendar.value * 3), worldEvent: null }
+      ? {
+          nextEventRound:
+            1 + (config.partyFrequency ?? 3) + Math.floor(calendar.value * 3),
+          worldEvent: null,
+        }
       : {}),
     gameId: config.gameId,
     config: {

@@ -1,0 +1,153 @@
+/* A player's own skill card, docked to the inner edge of their HUD. */
+.skill-slot {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+}
+.player-card:is(
+    [data-seat="2"],
+    [data-seat="3"],
+    [data-seat="5"],
+    [data-seat="7"]
+  )
+  .skill-slot {
+  left: auto;
+  right: 0;
+}
+.player-card:is(
+    [data-seat="0"],
+    [data-seat="3"],
+    [data-seat="6"],
+    [data-seat="7"]
+  )
+  .skill-slot {
+  bottom: calc(100% + 8px);
+}
+.player-card:is(
+    [data-seat="1"],
+    [data-seat="2"],
+    [data-seat="4"],
+    [data-seat="5"]
+  )
+  .skill-slot {
+  top: calc(100% + 8px);
+}
+.skill-slot-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 232px;
+  padding: 4px 12px 4px 4px;
+  border: 2px solid #c9d3d2;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #173b45;
+  font: inherit;
+  text-align: left;
+  cursor: help;
+  box-shadow: 0 3px 0 #173b4533;
+}
+.skill-slot[data-ready="true"] .skill-slot-card {
+  border-color: #f4b740;
+  box-shadow: 0 3px 0 #b87b14;
+}
+.skill-slot-card:focus-visible {
+  outline: 3px solid #287aa7;
+  outline-offset: 2px;
+}
+.skill-slot .skill-art {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.skill-slot:not([data-ready="true"]) .skill-art {
+  opacity: 0.55;
+}
+.skill-slot-copy {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+.skill-slot-copy strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-slot-copy small {
+  color: #52676d;
+  font-size: 12px;
+  font-weight: 700;
+}
+.skill-slot[data-ready="true"] .skill-slot-copy small {
+  color: #166a42;
+}
+.skill-slot-rest {
+  display: none;
+}
+.skill-slot-tip {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  width: 248px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #173b45;
+  color: #fffaf0;
+  font-size: 13px;
+  line-height: 1.4;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 8px 22px #0f2c3a4d;
+}
+.skill-slot-tip p {
+  margin: 4px 0;
+}
+.skill-slot-card:is(:hover, :focus-visible, :focus) + .skill-slot-tip {
+  visibility: visible;
+  opacity: 1;
+}
+.player-card:is(
+    [data-seat="2"],
+    [data-seat="3"],
+    [data-seat="5"],
+    [data-seat="7"]
+  )
+  .skill-slot-tip {
+  left: auto;
+  right: 0;
+}
+.player-card:is(
+    [data-seat="0"],
+    [data-seat="3"],
+    [data-seat="6"],
+    [data-seat="7"]
+  )
+  .skill-slot-tip {
+  bottom: calc(100% + 8px);
+}
+.player-card:is(
+    [data-seat="1"],
+    [data-seat="2"],
+    [data-seat="4"],
+    [data-seat="5"]
+  )
+  .skill-slot-tip {
+  top: calc(100% + 8px);
+}
+/* The chat box sits on this corner's HUD, so the card stands beside it. */
+.player-card[data-seat="3"] .skill-slot {
+  right: calc(100% + 8px);
+  bottom: 0;
+}
+/* Speech leaves room for the card it would otherwise cover. */
+.player-card:has(.skill-slot)[data-seat="0"] .player-speech {
+  bottom: calc(100% + 68px);
+}
+.player-card:has(.skill-slot):is([data-seat="1"], [data-seat="2"])
+  .player-speech {
+  top: calc(100% + 68px);
+}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearAllCustomGlbs,
   clearCustomGlb,
   findGlbCharacter,
   getCustomGlbInfo,
@@ -108,55 +109,23 @@ describe("glb-registry manifest validation", () => {
     );
     expect(getGlbBadgeText(manifest.characters[0])).toBe("YS");
     expect(getGlbBadgeText(manifest.characters[1])).toBe("GJ");
-    expect(
-      getGlbBadgeText({
-        id: "anya",
-        name: { vi: "Anya", en: "Anya", fr: "Anya" },
-        file: "/models/characters/anya.glb",
-      }),
-    ).toBe("AN");
-    expect(
-      getGlbBadgeText({
-        id: "beemo",
-        name: { vi: "Beemo", en: "Beemo", fr: "Beemo" },
-        file: "/models/characters/beemo.glb",
-      }),
-    ).toBe("BM");
-    expect(
-      getGlbBadgeText({
-        id: "frieren",
-        name: { vi: "Frieren", en: "Frieren", fr: "Frieren" },
-        file: "/models/characters/frieren.glb",
-      }),
-    ).toBe("FR");
-    expect(
-      getGlbBadgeText({
-        id: "gojo",
-        name: { vi: "Gojo", en: "Gojo", fr: "Gojo" },
-        file: "/models/characters/gojo.glb",
-      }),
-    ).toBe("GJ");
-    expect(
-      getGlbBadgeText({
-        id: "goku",
-        name: { vi: "Goku", en: "Goku", fr: "Goku" },
-        file: "/models/characters/goku.glb",
-      }),
-    ).toBe("GK");
-    expect(
-      getGlbBadgeText({
-        id: "luffy",
-        name: { vi: "Luffy", en: "Luffy", fr: "Luffy" },
-        file: "/models/characters/luffy.glb",
-      }),
-    ).toBe("LF");
-    expect(
-      getGlbBadgeText({
-        id: "muichiro",
-        name: { vi: "Muichiro", en: "Muichiro", fr: "Muichiro" },
-        file: "/models/characters/muichiro.glb",
-      }),
-    ).toBe("MC");
+    for (const [id, label, expected] of [
+      ["anya", "Anya", "AN"],
+      ["beemo", "Beemo", "BM"],
+      ["frieren", "Frieren", "FR"],
+      ["gojo", "Gojo", "GJ"],
+      ["goku", "Goku", "GK"],
+      ["luffy", "Luffy", "LF"],
+      ["muichiro", "Muichiro", "MC"],
+    ] as const) {
+      expect(
+        getGlbBadgeText({
+          id,
+          name: { vi: label, en: label, fr: label },
+          file: `/models/characters/${id}.glb`,
+        }),
+      ).toBe(expected);
+    }
   });
 
   it("rejects entries with invalid optional numeric fields or wrong version", () => {
@@ -206,11 +175,30 @@ describe("glb-registry catalog loading", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to an empty array on 404 or network errors", async () => {
+  it("falls back to an empty array on 404 or network errors and retries on subsequent calls", async () => {
+    const validResponse = () =>
+      Response.json({
+        version: 1,
+        characters: [
+          {
+            id: "yasuo",
+            name: { vi: "Yasuo", en: "Yasuo", fr: "Yasuo" },
+            file: "/models/characters/yasuo.glb",
+          },
+        ],
+      });
+
     const notFound = vi.fn(async () => new Response(null, { status: 404 }));
     expect(await loadGlbCatalog(notFound as unknown as typeof fetch)).toEqual(
       [],
     );
+
+    const recoverFrom404 = vi.fn(async () => validResponse());
+    const recoveredFrom404 = await loadGlbCatalog(
+      recoverFrom404 as unknown as typeof fetch,
+    );
+    expect(recoveredFrom404.map((c) => c.id)).toEqual(["yasuo"]);
+    expect(recoverFrom404).toHaveBeenCalledTimes(1);
 
     resetGlbRegistryForTest();
     const networkFail = vi.fn(async () => {
@@ -219,6 +207,13 @@ describe("glb-registry catalog loading", () => {
     expect(
       await loadGlbCatalog(networkFail as unknown as typeof fetch),
     ).toEqual([]);
+
+    const recoverFromNetwork = vi.fn(async () => validResponse());
+    const recoveredFromNetwork = await loadGlbCatalog(
+      recoverFromNetwork as unknown as typeof fetch,
+    );
+    expect(recoveredFromNetwork.map((c) => c.id)).toEqual(["yasuo"]);
+    expect(recoverFromNetwork).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -293,5 +288,37 @@ describe("glb-registry seat GLB IDs and custom local files", () => {
     expect(getCustomGlbUrl(1)).toBeNull();
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:test/2");
+  });
+
+  it("revokes all active blob URLs and clears all slots with clearAllCustomGlbs", () => {
+    let nextId = 1;
+    const createObjectURL = vi.fn(() => `blob:test/${nextId++}`);
+    const revokeObjectURL = vi.fn();
+    const urlApi = { createObjectURL, revokeObjectURL };
+
+    const file0 = new File(["glb-0"], "seat0.glb", {
+      type: "model/gltf-binary",
+    });
+    const file2 = new File(["glb-2"], "seat2.glb", {
+      type: "model/gltf-binary",
+    });
+    setCustomGlbFile(0, file0, urlApi);
+    setCustomGlbFile(2, file2, urlApi);
+
+    expect(getCustomGlbUrl(0)).toBe("blob:test/1");
+    expect(getCustomGlbUrl(2)).toBe("blob:test/2");
+
+    clearAllCustomGlbs(urlApi);
+
+    expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test/1");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test/2");
+    expect(getCustomGlbUrl(0)).toBeNull();
+    expect(getCustomGlbUrl(2)).toBeNull();
+    expect(getCustomGlbInfo(0)).toBeNull();
+    expect(getCustomGlbInfo(2)).toBeNull();
+
+    clearAllCustomGlbs(urlApi);
+    expect(revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 });

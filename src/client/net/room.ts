@@ -37,6 +37,43 @@ function storageKey() {
     ? "polytour-viewer-v1"
     : "polytour-room-v1";
 }
+
+const REJECT_REASON_TABLE = `
+not-kickable|Ce joueur ne peut pas être exclu de cette place.|That player cannot be removed from this seat.|Không thể kích người chơi ở ghế này.
+game-paused|La partie est en pause. Reprenez-la depuis le menu pause.|The game is paused. Resume it from the pause menu.
+pause-cooldown|La salle peut demander une pause toutes les 5 minutes. Le menu indique le temps restant.|The room can request a pause every 5 minutes. The menu shows the time remaining.
+decision-expired|Le temps de décision est écoulé. Le jeu applique le choix automatique.|The decision time has expired. The game applies the automatic choice.
+stale-state,stale|La partie a avancé. Vos choix ont été actualisés, réessayez.|The game has moved on. Your choices have been updated; try again.
+randomness-pending|Le lancer attend son signal aléatoire. Patientez un instant.|The roll is waiting for its random result. Wait a moment.
+not-host|Seul l’hôte peut démarrer ou régler la partie.|Only the host can start the game or change its settings.
+host-only|Seul le chef de salle peut faire cela.|Only the room leader can do that.
+not-seated|Vous attendez encore une place dans cette salle.|You are still waiting for a seat in this room.
+not-your-seat|Ce joueur n’est pas sur votre écran.|That player is not on your screen.
+not-local|Ce joueur ne partage plus un écran de la salle.|That player no longer shares a screen in this room.
+not-transferable|Le rôle de chef ne peut aller qu’à une autre personne connectée avec son propre appareil.|The leader role can only go to another person on their own device.
+member-not-found|Cette personne n’attend plus dans la salle.|That person is no longer waiting in this room.
+game-not-started|La partie n’a pas encore commencé. Attendez le départ.|The game has not started yet. Wait for the host to start it.
+game-already-started|La partie a déjà commencé. Les réglages sont fixés.|The game has already started. Its settings are locked.
+players-required|Il faut au moins deux joueurs. Invitez un ami ou ajoutez un bot.|At least two players are needed. Invite a friend or add a bot.
+seat-taken|Cette place vient d’être prise. La salle est à jour.|That seat was just taken. The room is up to date.
+seat-order|Remplissez d’abord la première place libre.|Fill the first open seat first.
+not-a-bot|Cette place n’est plus occupée par un bot.|That seat is no longer held by a bot.
+game-over|La partie est terminée. Revenez à l’accueil pour en créer une autre.|The game has ended. Return to the home screen to create another.
+not-your-turn,not-active-seat|Ce choix appartient à un autre joueur. Attendez votre tour.|This decision belongs to another player. Wait for your turn.
+incompatible-saved-match|Cette partie sauvegardée utilise une version incompatible. Revenez à l’accueil pour créer une partie.|This saved game uses an incompatible version. Return to the home screen to create a game.
+illegal-action|Ce choix n’est plus disponible. Vérifiez les actions proposées.|This choice is no longer available. Check the available actions.
+`.trim();
+
+const REJECT_REASONS: ReadonlyMap<string, readonly [string, string, string?]> =
+  new Map(
+    REJECT_REASON_TABLE.split("\n").flatMap((line) => {
+      const [keys = "", fr = "", en = "", vi] = line.split("|");
+      const entry: readonly [string, string, string?] = vi
+        ? [fr, en, vi]
+        : [fr, en];
+      return keys.split(",").map((key) => [key, entry] as const);
+    }),
+  );
 export type Connection = "connecting" | "online" | "reconnecting" | "offline";
 
 export function readCredentials(): RoomCredentials | null {
@@ -408,113 +445,7 @@ export function useRoom(
               if (requestTimer.current) clearTimeout(requestTimer.current);
             }
             if (message.type === "reject") {
-              const reasons: Record<
-                string,
-                readonly [string, string, string?]
-              > = {
-                "not-kickable": [
-                  "Ce joueur ne peut pas être exclu de cette place.",
-                  "That player cannot be removed from this seat.",
-                  "Không thể kích người chơi ở ghế này.",
-                ],
-                "game-paused": [
-                  "La partie est en pause. Reprenez-la depuis le menu pause.",
-                  "The game is paused. Resume it from the pause menu.",
-                ],
-                "pause-cooldown": [
-                  "La salle peut demander une pause toutes les 5 minutes. Le menu indique le temps restant.",
-                  "The room can request a pause every 5 minutes. The menu shows the time remaining.",
-                ],
-                "decision-expired": [
-                  "Le temps de décision est écoulé. Le jeu applique le choix automatique.",
-                  "The decision time has expired. The game applies the automatic choice.",
-                ],
-                "stale-state": [
-                  "La partie a avancé. Vos choix ont été actualisés, réessayez.",
-                  "The game has moved on. Your choices have been updated; try again.",
-                ],
-                stale: [
-                  "La partie a avancé. Vos choix ont été actualisés, réessayez.",
-                  "The game has moved on. Your choices have been updated; try again.",
-                ],
-                "randomness-pending": [
-                  "Le lancer attend son signal aléatoire. Patientez un instant.",
-                  "The roll is waiting for its random result. Wait a moment.",
-                ],
-                "not-host": [
-                  "Seul l’hôte peut démarrer ou régler la partie.",
-                  "Only the host can start the game or change its settings.",
-                ],
-                "host-only": [
-                  "Seul le chef de salle peut faire cela.",
-                  "Only the room leader can do that.",
-                ],
-                "not-seated": [
-                  "Vous attendez encore une place dans cette salle.",
-                  "You are still waiting for a seat in this room.",
-                ],
-                "not-your-seat": [
-                  "Ce joueur n’est pas sur votre écran.",
-                  "That player is not on your screen.",
-                ],
-                "not-local": [
-                  "Ce joueur ne partage plus un écran de la salle.",
-                  "That player no longer shares a screen in this room.",
-                ],
-                "not-transferable": [
-                  "Le rôle de chef ne peut aller qu’à une autre personne connectée avec son propre appareil.",
-                  "The leader role can only go to another person on their own device.",
-                ],
-                "member-not-found": [
-                  "Cette personne n’attend plus dans la salle.",
-                  "That person is no longer waiting in this room.",
-                ],
-                "game-not-started": [
-                  "La partie n’a pas encore commencé. Attendez le départ.",
-                  "The game has not started yet. Wait for the host to start it.",
-                ],
-                "game-already-started": [
-                  "La partie a déjà commencé. Les réglages sont fixés.",
-                  "The game has already started. Its settings are locked.",
-                ],
-                "players-required": [
-                  "Il faut au moins deux joueurs. Invitez un ami ou ajoutez un bot.",
-                  "At least two players are needed. Invite a friend or add a bot.",
-                ],
-                "seat-taken": [
-                  "Cette place vient d’être prise. La salle est à jour.",
-                  "That seat was just taken. The room is up to date.",
-                ],
-                "seat-order": [
-                  "Remplissez d’abord la première place libre.",
-                  "Fill the first open seat first.",
-                ],
-                "not-a-bot": [
-                  "Cette place n’est plus occupée par un bot.",
-                  "That seat is no longer held by a bot.",
-                ],
-                "game-over": [
-                  "La partie est terminée. Revenez à l’accueil pour en créer une autre.",
-                  "The game has ended. Return to the home screen to create another.",
-                ],
-                "not-your-turn": [
-                  "Ce choix appartient à un autre joueur. Attendez votre tour.",
-                  "This decision belongs to another player. Wait for your turn.",
-                ],
-                "not-active-seat": [
-                  "Ce choix appartient à un autre joueur. Attendez votre tour.",
-                  "This decision belongs to another player. Wait for your turn.",
-                ],
-                "incompatible-saved-match": [
-                  "Cette partie sauvegardée utilise une version incompatible. Revenez à l’accueil pour créer une partie.",
-                  "This saved game uses an incompatible version. Return to the home screen to create a game.",
-                ],
-                "illegal-action": [
-                  "Ce choix n’est plus disponible. Vérifiez les actions proposées.",
-                  "This choice is no longer available. Check the available actions.",
-                ],
-              };
-              const knownReason = reasons[message.reason];
+              const knownReason = REJECT_REASONS.get(message.reason);
               setError(
                 knownReason
                   ? translate(...knownReason)
@@ -528,7 +459,17 @@ export function useRoom(
             }
             break;
           case "reaction":
-            setReactions((list) => [...list.slice(-11), message]);
+            setReactions((list) => [
+              ...list
+                .filter(
+                  (e) =>
+                    !message.reflected ||
+                    e.kind !== "shield" ||
+                    e.seat !== message.target,
+                )
+                .slice(-23),
+              message,
+            ]);
             break;
           case "chat":
             setChat((lines) => [
@@ -684,8 +625,8 @@ export function useRoom(
     }
   }
 
-  function send(message: ClientMessage) {
-    if (leavingRequest.current) return;
+  function send(message: ClientMessage): boolean {
+    if (leavingRequest.current) return false;
     if (
       connection !== "online" ||
       socket.current?.readyState !== WebSocket.OPEN
@@ -697,11 +638,11 @@ export function useRoom(
           "Đang kết nối. Hãy chờ phòng kết nối lại.",
         ),
       );
-      return;
+      return false;
     }
     // React may not have rendered the disabled button yet after the first click.
     // Never send a second command while its predecessor is awaiting confirmation.
-    if ("id" in message && pendingId.current) return;
+    if ("id" in message && pendingId.current) return false;
     setError(null);
     if ("id" in message) {
       pendingId.current = message.id;
@@ -721,8 +662,9 @@ export function useRoom(
       }, 10_000);
     }
     socket.current.send(JSON.stringify(message));
+    return true;
   }
-  const lobbyOp = (op: LobbyOp) =>
+  const lobbyOp = (op: LobbyOp): boolean =>
     send({ type: "lobby", id: crypto.randomUUID(), op });
   return {
     lobby,
