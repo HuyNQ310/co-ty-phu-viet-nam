@@ -373,7 +373,7 @@ describe("reduceKickNotice", () => {
     const shown = roomMod.reduceKickNotice(sent, {
       type: "ack",
       id: "k-host",
-      lobby: { status: "lobby", locked: false, hostSeat: 0 },
+      lobby: { status: "lobby", locked: false },
     });
     expect(shown.visible).toBe(true);
 
@@ -397,7 +397,7 @@ describe("reduceKickNotice", () => {
     const shownAsSeat1 = roomMod.reduceKickNotice(sent, {
       type: "ack",
       id: "k-host",
-      lobby: { status: "lobby", locked: false, hostSeat: 1 },
+      lobby: { status: "lobby", locked: false },
     });
     expect(shownAsSeat1.visible).toBe(true);
     const compactedNonHost = roomMod.reduceKickNotice(shownAsSeat1, {
