@@ -32,6 +32,7 @@ import {
   legalActions,
   netWorth,
   powerCutActive,
+  powerCutRemaining,
   propertyRefund,
   propertyRent,
 } from "../../shared/engine/index.js";
@@ -126,6 +127,7 @@ import {
   lawnTexture,
   lotTexture,
   noteTexture,
+  powerCutTexture,
   roadTexture,
   scoreTexture,
   shieldTexture,
@@ -135,6 +137,7 @@ import { Downtown, type DowntownHandle } from "./Downtown.js";
 import { boardDpr, frameBudget } from "./frame-budget.js";
 import { BeachUmbrella, bake, Landmarks } from "./Landmarks.js";
 import { Fireworks, Transit } from "./Transit.js";
+import { monumentFlagSpot } from "./town-layout.js";
 import { useBoardView } from "./use-board-view.js";
 
 const DEFAULT_BOARD_ROTATION = new THREE.Quaternion();
@@ -738,7 +741,7 @@ const GROWTH_STAGGER = 0.16;
 const GROWTH_SPAN = 0.6;
 const growthEase = gsap.parseEase("back.out(2.2)");
 /** Every small house on the lots, at most three on each of the 32 spaces. */
-const HOUSE_CAPACITY = 144;
+const HOUSE_CAPACITY = 160;
 
 /** A unit triangular prism, base on y = 0 and centered on z. */
 function prism() {
@@ -1203,6 +1206,54 @@ function Towns({
             };
             pennant(-1, roofColor);
             pennant(1, roofColor);
+          } else if (!preview && owner != null) {
+            const { localX, localZ } = monumentFlagSpot(
+              tile.index,
+              resort,
+              hosting,
+            );
+            const [fx, fz] = tilePoint(
+              tile.index,
+              localX + (growing?.shake ?? 0),
+              localZ,
+            );
+            const flagScale = scale[1];
+            const flagColor = PLAYER_COLORS[owner];
+            const pushFlagPart = (
+              bottom: number,
+              dimensions: [number, number, number],
+              hex: string,
+              rotY = angle,
+            ) => {
+              dummy.rotation.set(0, rotY, 0);
+              dummy.position.set(fx, LOT_TOP + bottom + dimensions[1] / 2, fz);
+              dummy.scale.set(...dimensions);
+              dummy.updateMatrix();
+              details.current?.setMatrixAt(detailCount, dummy.matrix);
+              details.current?.setColorAt(detailCount++, color.set(hex));
+            };
+            pushFlagPart(
+              0,
+              [0.08 * scale[0], 0.036 * flagScale, 0.08 * scale[0]],
+              "#fffaf4",
+            );
+            const poleBottom = 0.036 * flagScale;
+            const poleHeight = 0.46 * flagScale;
+            pushFlagPart(poleBottom, [0.02, poleHeight, 0.02], "#5d4c3e");
+            pushFlagPart(
+              poleBottom + poleHeight,
+              [0.038, 0.038, 0.038],
+              "#ffdf70",
+            );
+            const wingY = poleBottom + poleHeight - 0.11 * flagScale;
+            for (const yaw of [-Math.PI / 4, Math.PI / 4]) {
+              pushFlagPart(
+                wingY,
+                [0.16 * scale[0], 0.1 * flagScale, 0.016],
+                flagColor,
+                angle + yaw,
+              );
+            }
           }
         } else if (resort) {
           // A low bungalow under a wide thatch roof, beside the parasol.
@@ -1298,18 +1349,18 @@ function Towns({
       >
         <Surface illuminated vertexColors roughness={0.75} />
       </instancedMesh>
-      <instancedMesh ref={walls} args={[undefined, undefined, 144]} castShadow>
+      <instancedMesh ref={walls} args={[undefined, undefined, 192]} castShadow>
         <boxGeometry />
         <Surface roughness={0.95} />
       </instancedMesh>
       <instancedMesh
         ref={roofs}
-        args={[roofGeometry, undefined, 144]}
+        args={[roofGeometry, undefined, 256]}
         castShadow
       >
         <Surface roughness={0.8} />
       </instancedMesh>
-      <instancedMesh ref={windows} args={[undefined, undefined, 1024]}>
+      <instancedMesh ref={windows} args={[undefined, undefined, 1280]}>
         <boxGeometry />
         <meshBasicMaterial
           color={night ? "#ffdc79" : vietnam ? "#174e4a" : "#35546a"}
@@ -1317,7 +1368,7 @@ function Towns({
       </instancedMesh>
       <instancedMesh
         ref={details}
-        args={[undefined, undefined, 1024]}
+        args={[undefined, undefined, 1536]}
         castShadow
       >
         <boxGeometry />
@@ -1543,6 +1594,78 @@ function ShieldMarkers({ state }: { state: PublicState | null }) {
   );
 }
 
+function PowerCutMarker({
+  tile,
+  remaining,
+  unit,
+  shielded,
+}: {
+  tile: number;
+  remaining: number;
+  unit: "round" | "lap";
+  shielded: boolean;
+}) {
+  const { locale } = useLocale();
+  const texture = useMemo(
+    () => powerCutTexture(remaining, unit, locale),
+    [remaining, unit, locale],
+  );
+  useEffect(() => () => texture.dispose(), [texture]);
+  const [x, z] = tileCenter(tile);
+  return (
+    <sprite
+      position={[x, LOT_TOP + (shielded ? 1.16 : 0.72), z]}
+      scale={[0.58, 0.29, 1]}
+      renderOrder={4}
+    >
+      <spriteMaterial
+        map={texture}
+        transparent
+        depthTest={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
+function PowerCutMarkers({ state }: { state: PublicState | null }) {
+  if (!state) return null;
+  return (
+    <>
+      {state.properties
+        .map((property) => {
+          const status = powerCutRemaining(state, property);
+          if (!status) return null;
+          return {
+            tile: property.tile,
+            remaining: status.remaining,
+            unit: status.unit,
+            shielded: Boolean(property.shielded),
+          };
+        })
+        .filter(
+          (
+            entry,
+          ): entry is {
+            tile: number;
+            remaining: number;
+            unit: "round" | "lap";
+            shielded: boolean;
+          } => entry !== null,
+        )
+        .map(({ tile, remaining, unit, shielded }) => (
+          <PowerCutMarker
+            key={tile}
+            tile={tile}
+            remaining={remaining}
+            unit={unit}
+            shielded={shielded}
+          />
+        ))}
+    </>
+  );
+}
+
 function FestivalMarkers({
   state,
   animated,
@@ -1654,17 +1777,17 @@ function FestivalMarkers({
   }, [festivals, transform, color]);
   return (
     <>
-      <instancedMesh ref={masts} args={[undefined, undefined, 48]} castShadow>
+      <instancedMesh ref={masts} args={[undefined, undefined, 80]} castShadow>
         <cylinderGeometry args={[0.012, 0.014, 1, 6]} />
         <meshStandardMaterial color="#b98a3e" roughness={0.8} />
       </instancedMesh>
-      <instancedMesh ref={cords} args={[undefined, undefined, 48]}>
+      <instancedMesh ref={cords} args={[undefined, undefined, 80]}>
         <boxGeometry args={[1, 0.006, 0.006]} />
         <meshBasicMaterial color="#6d5a3c" />
       </instancedMesh>
       <instancedMesh
         ref={flags}
-        args={[pennant, undefined, 24 * BUNTING_FLAGS]}
+        args={[pennant, undefined, 40 * BUNTING_FLAGS]}
         castShadow
       >
         <meshBasicMaterial side={THREE.DoubleSide} toneMapped={false} />
@@ -3725,6 +3848,7 @@ function SceneContent(
           <ResortProps boardRule={rule} />
           <FestivalMarkers state={state} animated={ambient} />
           {!preview && <ShieldMarkers state={state} />}
+          {!preview && <PowerCutMarkers state={state} />}
           <Landmarks
             boardRule={rule}
             state={state}

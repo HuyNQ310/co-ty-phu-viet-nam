@@ -16,13 +16,17 @@ import {
   type GameState,
   getPlayer,
   getProperty,
+  islandTurnsRemaining,
   landPrice,
   legalActions,
   MARKET_CARDS,
   netWorth,
+  powerCutActive,
+  powerCutRemaining,
   propertyRent,
   type Seat,
   skillBonus,
+  skillCooldownRemaining,
   skillRent,
   skillRentRelief,
   skillTargets,
@@ -31,6 +35,7 @@ import {
   toPublic,
   trollScalePercent,
   WORLD_EVENTS,
+  worldEventTurnsRemaining,
 } from "./index.js";
 
 function game(enabled = true, players = 2) {
@@ -1314,6 +1319,220 @@ describe("troll skill cards", () => {
           (rolled.state.lastRoll?.dice[1] ?? 0),
       ).toBe(11);
       expect(getPlayer(rolled.state, ftSeat).chosenRoll).toBe(false);
+    });
+  });
+
+  describe("effect countdown helpers", () => {
+    it("computes powerCutRemaining across silenced, round power-cut, lap power-cut, and precedence", () => {
+      const base = game(true, 2);
+      const seat = base.activeSeat;
+      const baseState = {
+        ...base,
+        config: { ...base.config, roundPowerCut: true },
+        round: 3,
+        players: base.players.map((p) =>
+          p.seat === seat ? { ...p, laps: 1 } : p,
+        ),
+      };
+      const baseProp = baseState.properties[0];
+      if (!baseProp) throw new Error("Missing property");
+
+      // Silenced only
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 2, reason: "silenced" });
+
+      // Round power-cut with roundPowerCut enabled
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 3, reason: "power-cut" });
+      const roundOnlyCutProp = {
+        ...baseProp,
+        owner: seat,
+        powerCutUntilRound: 6,
+      };
+      expect(powerCutActive(baseState, roundOnlyCutProp)).toBe(true);
+      expect(powerCutRemaining(baseState, roundOnlyCutProp)).toEqual({
+        unit: "round",
+        remaining: 3,
+        reason: "power-cut",
+      });
+
+      // Lap-based power-cut when roundPowerCut is disabled
+      const lapState = {
+        ...baseState,
+        config: { ...baseState.config, roundPowerCut: false },
+      };
+      expect(
+        powerCutRemaining(lapState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilLap: 4,
+        }),
+      ).toEqual({ unit: "lap", remaining: 3, reason: "power-cut" });
+
+      // Both silenced and round power-cut active: longer remaining wins (tie favors silenced)
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 5,
+          powerCutUntilRound: 7,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 4, reason: "power-cut" });
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 8,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 5, reason: "silenced" });
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 6,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 3, reason: "silenced" });
+
+      // Silenced active alongside lap-based power-cut: silenced wins
+      expect(
+        powerCutRemaining(lapState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 4,
+          powerCutUntilLap: 5,
+        }),
+      ).toEqual({ unit: "round", remaining: 1, reason: "silenced" });
+
+      // Cleared when owner completes laps or property has no owner
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 1,
+        }),
+      ).toBeNull();
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: null,
+          powerCutUntilRound: 6,
+          powerCutUntilLap: 5,
+        }),
+      ).toBeNull();
+
+      // Null when expired
+      expect(
+        powerCutRemaining(baseState, {
+          ...baseProp,
+          owner: seat,
+          silencedUntilRound: 3,
+          powerCutUntilRound: 3,
+          powerCutUntilLap: 1,
+        }),
+      ).toBeNull();
+    });
+
+    it("computes worldEventTurnsRemaining for inactive, finished, and active states", () => {
+      const base = game(true, 4);
+      const event = { kind: "boom" as const, tiles: [], transfers: [] };
+      expect(
+        worldEventTurnsRemaining({ ...base, worldEvent: null }),
+      ).toBeNull();
+      expect(
+        worldEventTurnsRemaining({
+          ...base,
+          status: "finished",
+          worldEvent: event,
+        }),
+      ).toBeNull();
+
+      const seats = base.turnOrder;
+      const withBankrupt = {
+        ...base,
+        status: "active" as const,
+        worldEvent: event,
+        roundSeatsRemaining: [seats[0], seats[1], seats[2]],
+        players: base.players.map((p) =>
+          p.seat === seats[1] ? { ...p, bankrupt: true } : p,
+        ),
+      };
+      expect(worldEventTurnsRemaining(withBankrupt)).toBe(2);
+
+      expect(
+        worldEventTurnsRemaining({
+          ...withBankrupt,
+          roundSeatsRemaining: [],
+        }),
+      ).toBe(1);
+    });
+
+    it("computes islandTurnsRemaining for active, free, and bankrupt players", () => {
+      const base = game(true, 2);
+      const player = base.players[0];
+      expect(islandTurnsRemaining(base, player)).toBeNull();
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          bankrupt: true,
+          islandTurns: 1,
+        }),
+      ).toBeNull();
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 0,
+        }),
+      ).toBe(3);
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 2,
+        }),
+      ).toBe(1);
+      expect(
+        islandTurnsRemaining(base, {
+          ...player,
+          onIsland: true,
+          islandTurns: 4,
+        }),
+      ).toBe(0);
+    });
+
+    it("computes skillCooldownRemaining when ready, undefined, or cooling down", () => {
+      const base = { ...game(true, 2), round: 5 };
+      const player = base.players[0];
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: undefined }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 5 }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 3 }),
+      ).toBe(0);
+      expect(
+        skillCooldownRemaining(base, { ...player, skillReadyRound: 9 }),
+      ).toBe(4);
     });
   });
 });

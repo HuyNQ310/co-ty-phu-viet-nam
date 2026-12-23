@@ -26,6 +26,7 @@ import {
   propertyRent,
   rentCardPayment,
   type Seat,
+  skillCooldownRemaining,
   travelSalary,
 } from "../../shared/engine/index.js";
 import type { RandomnessStatus } from "../../shared/protocol/index.js";
@@ -1730,16 +1731,48 @@ export default function DecisionPanel({
               )}
             {pending?.kind === "roll" &&
               active &&
-              actions.some((a) => a.type === "UseSkill") && (
-                <SkillButton
-                  key={`skill:${decisionKey}`}
-                  state={state}
-                  skill={active.skill ?? 0}
-                  actions={actions.filter((a) => a.type === "UseSkill")}
-                  blocked={blocked}
-                  onUse={act}
-                />
-              )}
+              (() => {
+                const skillActions = actions.filter(
+                  (a): a is Extract<typeof a, { type: "UseSkill" }> =>
+                    a.type === "UseSkill",
+                );
+                const canUseSkill = skillActions.length > 0;
+                const skillCooldown = skillCooldownRemaining(state, active);
+                const hasActiveSkill =
+                  active.skill !== undefined &&
+                  ((state.config.trollSkills === true &&
+                    active.skill >= 0 &&
+                    active.skill <= 11) ||
+                    (state.config.activeSkills === true &&
+                      active.skill >= 8 &&
+                      active.skill <= 11));
+                const showSkillCooldown =
+                  !canUseSkill && hasActiveSkill && skillCooldown > 0;
+                if (!canUseSkill && !showSkillCooldown) return null;
+                const button = (
+                  <SkillButton
+                    key={`skill:${decisionKey}`}
+                    state={state}
+                    skill={active.skill ?? 0}
+                    actions={skillActions}
+                    blocked={blocked || showSkillCooldown}
+                    onUse={act}
+                  />
+                );
+                if (!showSkillCooldown) return button;
+                return (
+                  <div className="skill-cooldown-wrap">
+                    {button}
+                    <span className="skill-cooldown-badge" role="status">
+                      {t(
+                        `Recharge : ${skillCooldown} ${skillCooldown === 1 ? "manche" : "manches"}`,
+                        `Cooldown: ${skillCooldown} ${skillCooldown === 1 ? "round" : "rounds"}`,
+                        `Còn ${skillCooldown} vòng`,
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
             {pending?.kind === "roll" &&
               active &&
               state.config.marketEvents && (

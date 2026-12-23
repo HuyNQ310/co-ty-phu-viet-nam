@@ -3,6 +3,7 @@ import {
   type PlayerState,
   type PublicState,
   type Seat,
+  skillCooldownRemaining,
 } from "../../shared/engine/index.js";
 import { translate as t } from "../i18n.js";
 import { tileName } from "./board-display.js";
@@ -21,8 +22,12 @@ export function PlayerStatuses({
       ? ""
       : ` · ${t(`par ${name}`, `by ${name}`, `do ${name}`)}`;
   };
-  const pills: { key: string; tone: "good" | "bad"; text: string }[] = [];
-  const add = (key: string, tone: "good" | "bad", text: string) =>
+  const pills: {
+    key: string;
+    tone: "good" | "bad" | "cooldown";
+    text: string;
+  }[] = [];
+  const add = (key: string, tone: "good" | "bad" | "cooldown", text: string) =>
     pills.push({ key, tone, text });
   if (player.skipNextTurn)
     add(
@@ -71,6 +76,21 @@ export function PlayerStatuses({
     add("free", "good", `🍽️ ${t("Loyer gratuit", "Free rent", "Miễn thuê")}`);
   if (player.chosenRoll)
     add("roll-pick", "good", `🔮 ${t("Dés 2-12", "Pick 2-12", "Chọn 2-12")}`);
+  const skillCooldown = skillCooldownRemaining(state, player);
+  const hasActiveSkill =
+    player.skill !== undefined &&
+    ((state.config.trollSkills === true &&
+      player.skill >= 0 &&
+      player.skill <= 11) ||
+      (state.config.activeSkills === true &&
+        player.skill >= 8 &&
+        player.skill <= 11));
+  if (!player.bankrupt && hasActiveSkill && skillCooldown > 0)
+    add(
+      "cooldown",
+      "cooldown",
+      `⏳ ${t(`Recharge ${skillCooldown}m`, `CD ${skillCooldown}r`, `Hồi ${skillCooldown}v`)}`,
+    );
   if (!pills.length) return null;
   return (
     <div className="player-statuses">
