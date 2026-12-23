@@ -241,9 +241,21 @@ describe("handleRoomSocketClose", () => {
 });
 
 describe("reduceKickNotice", () => {
-  const openLobby = { status: "lobby" as const, locked: false };
-  const lockedLobby = { status: "lobby" as const, locked: true };
-  const playingLobby = { status: "playing" as const, locked: false };
+  const openLobby = {
+    status: "lobby" as const,
+    locked: false,
+    hostSeat: 0 as const,
+  };
+  const lockedLobby = {
+    status: "lobby" as const,
+    locked: true,
+    hostSeat: 0 as const,
+  };
+  const playingLobby = {
+    status: "playing" as const,
+    locked: false,
+    hostSeat: 0 as const,
+  };
 
   it("shows notice only on matching ack for a remote kick in an unlocked lobby", () => {
     const sent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
@@ -275,12 +287,18 @@ describe("reduceKickNotice", () => {
 
     // Lock sent does not hide notice; only lobby update with locked: true hides it.
     expect(
-      roomMod.reduceKickNotice(acked, { type: "lobby", lobby: openLobby })
-        .visible,
+      roomMod.reduceKickNotice(acked, {
+        type: "lobby",
+        lobby: openLobby,
+        ownSeat: 0,
+      }).visible,
     ).toBe(true);
     expect(
-      roomMod.reduceKickNotice(acked, { type: "lobby", lobby: lockedLobby })
-        .visible,
+      roomMod.reduceKickNotice(acked, {
+        type: "lobby",
+        lobby: lockedLobby,
+        ownSeat: 0,
+      }).visible,
     ).toBe(false);
   });
 
@@ -344,5 +362,49 @@ describe("reduceKickNotice", () => {
     expect(roomMod.reduceKickNotice(shown, { type: "dismiss" }).visible).toBe(
       false,
     );
+  });
+
+  it("hides notice when losing host and keeps it hidden if host is returned or seat compacts", () => {
+    const sent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k-host",
+      remote: true,
+    });
+    const shown = roomMod.reduceKickNotice(sent, {
+      type: "ack",
+      id: "k-host",
+      lobby: { status: "lobby", locked: false, hostSeat: 0 },
+    });
+    expect(shown.visible).toBe(true);
+
+    // Host transferred to seat 1 while our seat is 0.
+    const lostHost = roomMod.reduceKickNotice(shown, {
+      type: "lobby",
+      lobby: { status: "lobby", locked: false, hostSeat: 1 },
+      ownSeat: 0,
+    });
+    expect(lostHost.visible).toBe(false);
+
+    // Host transferred back to seat 0: old notice must NOT reappear.
+    const regainedHost = roomMod.reduceKickNotice(lostHost, {
+      type: "lobby",
+      lobby: { status: "lobby", locked: false, hostSeat: 0 },
+      ownSeat: 0,
+    });
+    expect(regainedHost.visible).toBe(false);
+
+    // After seat compaction (welcome updated ownSeat to 0 while hostSeat is 1).
+    const shownAsSeat1 = roomMod.reduceKickNotice(sent, {
+      type: "ack",
+      id: "k-host",
+      lobby: { status: "lobby", locked: false, hostSeat: 1 },
+    });
+    expect(shownAsSeat1.visible).toBe(true);
+    const compactedNonHost = roomMod.reduceKickNotice(shownAsSeat1, {
+      type: "lobby",
+      lobby: { status: "lobby", locked: false, hostSeat: 1 },
+      ownSeat: 0,
+    });
+    expect(compactedNonHost.visible).toBe(false);
   });
 });

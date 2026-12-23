@@ -4,6 +4,7 @@ import {
   ruleEconomy,
   TROLL_CARDS,
 } from "../../shared/board/economy.js";
+import { DECISION_TIMING } from "../../shared/board/timing.js";
 import { FINES, HUNT_ROUNDS } from "../../shared/board/wanted.js";
 import {
   BANK_TERMS,
@@ -87,7 +88,8 @@ export function buildHelpSections(
   const auctionOpeningDeclined = 80;
   const auctionOpeningCard = 60;
   const auctionCap = quickAuction ? 110 : 150;
-  const decisionSeconds = config.decisionSeconds ?? 30;
+  const decisionSeconds =
+    config.decisionSeconds ?? DECISION_TIMING.choice / 1_000;
   const auctionLimit = quickAuction
     ? Math.min(decisionSeconds, 10)
     : decisionSeconds;
@@ -336,7 +338,7 @@ export function buildHelpSections(
           },
         ]
       : []),
-    ...(config.disasterRules === true
+    ...(config.marketEvents === true && config.disasterRules === true
       ? [
           {
             id: "disasters",

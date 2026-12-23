@@ -148,9 +148,9 @@ function cardTargetCopy(
     case "Power Cut":
       return state.config.roundPowerCut
         ? t(
-            `Choisissez la ville adverse privée de loyer pendant 3 manches ou ${CHANCE_AMOUNTS.powerCutLaps} passages de son propriétaire par le Départ (selon la première échéance).`,
-            `Choose the opponent’s city that earns no rent for 3 rounds or until its owner passes Start ${CHANCE_AMOUNTS.powerCutLaps} times (whichever comes first).`,
-            `Chọn thành phố đối thủ để cúp điện tối đa 3 vòng bàn hoặc đến khi chủ qua Xuất phát ${CHANCE_AMOUNTS.powerCutLaps} lần (tùy điều kiện nào đến trước).`,
+            `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} manches ou ${CHANCE_AMOUNTS.powerCutLaps} passages de son propriétaire par le Départ (selon la première échéance).`,
+            `Choose the opponent’s city that earns no rent for ${CHANCE_AMOUNTS.powerCutLaps} rounds or until its owner passes Start ${CHANCE_AMOUNTS.powerCutLaps} times (whichever comes first).`,
+            `Chọn thành phố đối thủ để cúp điện tối đa ${CHANCE_AMOUNTS.powerCutLaps} vòng bàn hoặc đến khi chủ qua Xuất phát ${CHANCE_AMOUNTS.powerCutLaps} lần (tùy điều kiện nào đến trước).`,
           )
         : t(
             `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,

@@ -169,7 +169,8 @@ export type KickNoticeEvent =
   | { type: "reset" }
   | {
       type: "lobby";
-      lobby: Pick<LobbyState, "status" | "locked"> | null;
+      lobby: Pick<LobbyState, "status" | "locked" | "hostSeat"> | null;
+      ownSeat: Seat | null;
     }
   | { type: "dismiss" };
 
@@ -201,7 +202,11 @@ export function reduceKickNotice(
     case "reset":
       return INITIAL_KICK_NOTICE;
     case "lobby":
-      if (event.lobby?.status !== "lobby" || event.lobby.locked)
+      if (
+        event.lobby?.status !== "lobby" ||
+        event.lobby.locked ||
+        event.lobby.hostSeat !== event.ownSeat
+      )
         return { ...state, visible: false };
       return state;
     case "dismiss":
@@ -305,6 +310,7 @@ export function useRoom(
   }, [chatLimited]);
   const [lobby, setLobby] = useState<LobbyState | null>(null);
   const lobbyRef = useRef<LobbyState | null>(null);
+  const youRef = useRef<RoomIdentity | null>(null);
   const kickNoticeRef = useRef<KickNoticeState>(INITIAL_KICK_NOTICE);
   const [kickNotice, setKickNotice] = useState(false);
   const dispatchKickNotice = useCallback((event: KickNoticeEvent) => {
@@ -474,6 +480,7 @@ export function useRoom(
             setLobby(message.lobby);
             // A waiting member can be welcomed again into a seat, and the
             // leader's return to the lobby welcomes everyone without a game.
+            youRef.current = message.you;
             setYou(message.you);
             setRandomness(
               message.snapshot?.status === "finished"
@@ -510,7 +517,11 @@ export function useRoom(
             lobbyRef.current = message.lobby;
             syncColors(message.lobby.seats);
             setLobby(message.lobby);
-            dispatchKickNotice({ type: "lobby", lobby: message.lobby });
+            dispatchKickNotice({
+              type: "lobby",
+              lobby: message.lobby,
+              ownSeat: youRef.current?.seat ?? null,
+            });
             break;
           case "randomness":
             setRandomness(message);
@@ -661,6 +672,8 @@ export function useRoom(
       disconnect.current?.();
       setConnection("offline");
       debugController.setConnection("offline");
+      youRef.current = null;
+      dispatchKickNotice({ type: "reset" });
       return true;
     }
     leavingRequest.current = true;
@@ -691,6 +704,8 @@ export function useRoom(
       debugController.setConnection("offline");
       setPendingOp(null);
       pendingId.current = null;
+      youRef.current = null;
+      dispatchKickNotice({ type: "reset" });
       setError(null);
       return true;
     } catch {

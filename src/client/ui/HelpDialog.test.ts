@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { BOARD_SIZE, getBoard } from "../../shared/board/board.js";
 import { ECONOMY, TROLL_CARDS } from "../../shared/board/economy.js";
+import { DECISION_TIMING } from "../../shared/board/timing.js";
 import { FINES, HUNT_ROUNDS } from "../../shared/board/wanted.js";
 import {
   DEFAULT_GAME_CONFIG,
@@ -256,5 +257,24 @@ describe("buildHelpSections", () => {
     expect(onById.get("pranks-spectators-lobby")?.items?.join(" ")).toContain(
       "5 giây",
     );
+  });
+
+  it("hides disasters without marketEvents and uses DECISION_TIMING.choice as fallback", () => {
+    setLocale("vi");
+    const sections = buildHelpSections({
+      ...DEFAULT_GAME_CONFIG,
+      marketEvents: false,
+      disasterRules: true,
+      auctionRule: "classic",
+      decisionSeconds: undefined,
+    });
+    expect(sections.map((s) => s.id)).not.toContain("disasters");
+    const classicAuctionText =
+      sections.find((s) => s.id === "auctions-settings")?.items?.join(" ") ??
+      "";
+    expect(classicAuctionText).toContain(
+      `${DECISION_TIMING.choice / 1_000} giây`,
+    );
+    expect(classicAuctionText).not.toContain("30 giây");
   });
 });
