@@ -174,6 +174,14 @@ export type KickNoticeEvent =
     }
   | { type: "dismiss" };
 
+export function kickNoticeEventForWelcome(
+  resynced: boolean,
+  lobby: Pick<LobbyState, "status" | "locked" | "hostSeat">,
+  ownSeat: Seat | null,
+): KickNoticeEvent {
+  return resynced ? { type: "reset" } : { type: "lobby", lobby, ownSeat };
+}
+
 export function reduceKickNotice(
   state: KickNoticeState,
   event: KickNoticeEvent,
@@ -377,6 +385,7 @@ export function useRoom(
     if (!credentials) {
       syncColors([]);
       lobbyRef.current = null;
+      youRef.current = null;
       setLobby(null);
       setYou(null);
       debugController.setSocket(null);
@@ -454,7 +463,7 @@ export function useRoom(
         }
         if (!welcomed && message.type !== "welcome") return;
         switch (message.type) {
-          case "welcome":
+          case "welcome": {
             if (message.protocolVersion !== PROTOCOL_VERSION) {
               incompatible = true;
               setError(
@@ -467,6 +476,7 @@ export function useRoom(
               ws.close();
               return;
             }
+            const resynced = !welcomed || syncing;
             welcomed = true;
             syncing = false;
             attempt = 0;
@@ -490,9 +500,16 @@ export function useRoom(
             director.reset(message.snapshot);
             setPendingOp(null);
             pendingId.current = null;
-            dispatchKickNotice({ type: "reset" });
+            dispatchKickNotice(
+              kickNoticeEventForWelcome(
+                resynced,
+                message.lobby,
+                message.you.seat,
+              ),
+            );
             if (requestTimer.current) clearTimeout(requestTimer.current);
             break;
+          }
           case "room-diagnostics":
             debugController.receiveDiagnostics(ws, message.value);
             break;

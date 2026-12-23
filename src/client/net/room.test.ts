@@ -407,4 +407,48 @@ describe("reduceKickNotice", () => {
     });
     expect(compactedNonHost.visible).toBe(false);
   });
+
+  it("preserves pending kick across mid-session welcome compaction and resets on resync welcome", () => {
+    const compactedLobby = {
+      status: "lobby" as const,
+      locked: false,
+      hostSeat: 0 as const,
+    };
+    const sent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k-compact",
+      remote: true,
+    });
+
+    // Mid-session welcome on same socket (welcomed === true && syncing === false -> resynced === false):
+    // host compacted from seat 1 to seat 0 before ack arrives.
+    const afterMidWelcome = roomMod.reduceKickNotice(
+      sent,
+      roomMod.kickNoticeEventForWelcome(false, compactedLobby, 0),
+    );
+    const afterLobby = roomMod.reduceKickNotice(afterMidWelcome, {
+      type: "lobby",
+      lobby: compactedLobby,
+      ownSeat: 0,
+    });
+    const afterAck = roomMod.reduceKickNotice(afterLobby, {
+      type: "ack",
+      id: "k-compact",
+      lobby: { status: "lobby", locked: false },
+    });
+    expect(afterAck.visible).toBe(true);
+
+    // Welcome after reconnect or resync (!welcomed || syncing -> resynced === true):
+    // pending kick is cleared and late ack does not show the notice.
+    const afterResyncWelcome = roomMod.reduceKickNotice(
+      sent,
+      roomMod.kickNoticeEventForWelcome(true, compactedLobby, 0),
+    );
+    const afterResyncAck = roomMod.reduceKickNotice(afterResyncWelcome, {
+      type: "ack",
+      id: "k-compact",
+      lobby: { status: "lobby", locked: false },
+    });
+    expect(afterResyncAck.visible).toBe(false);
+  });
 });
