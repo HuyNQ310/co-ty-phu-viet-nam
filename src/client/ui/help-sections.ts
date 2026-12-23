@@ -7,6 +7,7 @@ import {
 import { FINES, HUNT_ROUNDS } from "../../shared/board/wanted.js";
 import {
   BANK_TERMS,
+  boardRule,
   DISASTERS,
   economyRule,
   type GameConfig,
@@ -82,11 +83,19 @@ export function buildHelpSections(
   const partyCooldown = config.partyCooldown ?? 3;
   const partyFrequency = config.partyFrequency ?? 3;
   const eventWindowText = `${partyFrequency}-${partyFrequency + 2}`;
-  const auctionOpeningQuick = 80;
-  const auctionCapQuick = 110;
+  const quickAuction = config.auctionRule === "quick";
+  const auctionOpeningDeclined = 80;
   const auctionOpeningCard = 60;
-  const auctionCapCard = config.auctionRule === "quick" ? 110 : 150;
-  const quickAuctionLimit = Math.min(config.decisionSeconds ?? 30, 10);
+  const auctionCap = quickAuction ? 110 : 150;
+  const decisionSeconds = config.decisionSeconds ?? 30;
+  const auctionLimit = quickAuction
+    ? Math.min(decisionSeconds, 10)
+    : decisionSeconds;
+  const vietnamEventsEnabled =
+    config.partyRules === true && config.vietnamEvents !== false;
+  const showTaiXiu =
+    config.taiXiuTile === true && boardRule(config) !== "legacy";
+  const showWanted = config.huntRules === true && config.wantedMode !== false;
 
   const skillSection: HelpSection | null =
     config.trollSkills === true
@@ -288,31 +297,45 @@ export function buildHelpSections(
       ],
     },
     ...(skillSection ? [skillSection] : []),
-    {
-      id: "events-vietnam",
-      title: t(
-        `Événements du monde et du Vietnam (${worldEventCount} + ${vietnamEventCount})`,
-        `World and Vietnam events (${worldEventCount} + ${vietnamEventCount})`,
-        `Sự kiện thế giới và Việt Nam (${worldEventCount} + ${vietnamEventCount})`,
-      ),
-      summary: t(
-        `Avec les événements actifs, un événement dure 1 manche toutes les ${eventWindowText} manches. La bannière affiche son effet et le nombre de tours restants.`,
-        `When enabled, an event runs for 1 round every ${eventWindowText} rounds. The banner shows its effect and remaining turns.`,
-        `Khi bật, mỗi ${eventWindowText} vòng sẽ có 1 sự kiện hiệu lực 1 vòng. Thông báo hiển thị hiệu ứng và số lượt còn lại.`,
-      ),
-      items: [
-        t(
-          `${worldEventCount} événements mondiaux (Nouvel An lunaire, Jour des impôts, Tempête, Heure dorée x3, Coupure tournante, Inflation, Flambée foncière x2,5, Plages gratuites...).`,
-          `${worldEventCount} world events (Lunar New Year, Tax day, Central coast storm, Golden hour x3, Rolling blackout, Inflation, Land rush x2.5, Free beaches...).`,
-          `${worldEventCount} sự kiện thế giới (Tết Nguyên Đán, Ngày thu thuế, Bão miền Trung, Giờ vàng x3, Cắt điện luân phiên, Lạm phát, Sốt đất x2,5, Biển đảo miễn phí...).`,
-        ),
-        t(
-          `${vietnamEventCount} fêtes du Vietnam${config.vietnamEvents === false ? " (désactivées)" : " (si la règle est active)"} : contrôle police, Victoire Vietnam, Danse du lion, Festival de Đà Nẵng (loyer x2), Course xe ôm, Tornade.`,
-          `${vietnamEventCount} Vietnam events${config.vietnamEvents === false ? " (disabled)" : " (if enabled)"}: traffic police check, Vietnam victory, lion dance, Da Nang fireworks (x2 rent), motorbike race, tornado swap.`,
-          `${vietnamEventCount} sự kiện Việt Nam${config.vietnamEvents === false ? " (đang tắt)" : " (nếu phòng bật)"}: CSGT kiểm tra, Việt Nam vô địch!, Múa lân đón lộc, Festival pháo hoa Đà Nẵng (thuê x2), Đua xe ôm, Lốc xoáy đổi vị trí.`,
-        ),
-      ],
-    },
+    ...(config.marketEvents === true
+      ? [
+          {
+            id: "events-vietnam",
+            title: vietnamEventsEnabled
+              ? t(
+                  `Événements du monde et du Vietnam (${worldEventCount} + ${vietnamEventCount})`,
+                  `World and Vietnam events (${worldEventCount} + ${vietnamEventCount})`,
+                  `Sự kiện thế giới và Việt Nam (${worldEventCount} + ${vietnamEventCount})`,
+                )
+              : t(
+                  `Événements du monde (${worldEventCount})`,
+                  `World events (${worldEventCount})`,
+                  `Sự kiện thế giới (${worldEventCount})`,
+                ),
+            summary: t(
+              `Un événement dure 1 manche toutes les ${eventWindowText} manches. La bannière affiche son effet et le nombre de tours restants.`,
+              `An event runs for 1 round every ${eventWindowText} rounds. The banner shows its effect and remaining turns.`,
+              `Mỗi ${eventWindowText} vòng sẽ có 1 sự kiện hiệu lực 1 vòng. Thông báo hiển thị hiệu ứng và số lượt còn lại.`,
+            ),
+            items: [
+              t(
+                `${worldEventCount} événements mondiaux (Nouvel An lunaire, Jour des impôts, Tempête, Heure dorée x3, Coupure tournante, Inflation, Flambée foncière x2,5, Plages gratuites...).`,
+                `${worldEventCount} world events (Lunar New Year, Tax day, Central coast storm, Golden hour x3, Rolling blackout, Inflation, Land rush x2.5, Free beaches...).`,
+                `${worldEventCount} sự kiện thế giới (Tết Nguyên Đán, Ngày thu thuế, Bão miền Trung, Giờ vàng x3, Cắt điện luân phiên, Lạm phát, Sốt đất x2,5, Biển đảo miễn phí...).`,
+              ),
+              ...(vietnamEventsEnabled
+                ? [
+                    t(
+                      `${vietnamEventCount} fêtes du Vietnam : contrôle police, Victoire Vietnam, Danse du lion, Festival de Đà Nẵng (loyer x2), Course xe ôm, Tornade.`,
+                      `${vietnamEventCount} Vietnam events: traffic police check, Vietnam victory, lion dance, Da Nang fireworks (x2 rent), motorbike race, tornado swap.`,
+                      `${vietnamEventCount} sự kiện Việt Nam: CSGT kiểm tra, Việt Nam vô địch!, Múa lân đón lộc, Festival pháo hoa Đà Nẵng (thuê x2), Đua xe ôm, Lốc xoáy đổi vị trí.`,
+                    ),
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
     ...(config.disasterRules === true
       ? [
           {
@@ -347,42 +370,46 @@ export function buildHelpSections(
           },
         ]
       : []),
-    {
-      id: "wanted",
-      title: t(
-        `Chasse aux primes (${HUNT_ROUNDS} manches)`,
-        `Bounty hunt (${HUNT_ROUNDS} rounds)`,
-        `Truy nã đại gia (${HUNT_ROUNDS} vòng)`,
-      ),
-      summary: t(
-        `Option de salle${config.wantedMode === false ? " (désactivée)" : " (active si activée)"}. Un joueur devient recherché pendant ${HUNT_ROUNDS} manches.`,
-        `Room option${config.wantedMode === false ? " (off)" : " (when enabled)"}. A leading player becomes wanted for ${HUNT_ROUNDS} rounds.`,
-        `Tùy chọn phòng${config.wantedMode === false ? " (đang tắt)" : " (khi phòng bật)"}. Người dẫn đầu có thể bị truy nã trong ${HUNT_ROUNDS} vòng.`,
-      ),
-      items: [
-        t(
-          "Déclencheurs : patrimoine >= 2x la moyenne adverse, >= 8 terrains, loyer > 1 M en 1 tour, ou 3 loyers encaissés de suite.",
-          "Triggers: net worth >= 2x opponents' average, >= 8 properties, rent > 1 M in one turn, or 3 rents in a row.",
-          "Điều kiện: tài sản >= 2 lần trung bình đối thủ, >= 8 ô đất, thu hơn 1 M trong 1 lượt, hoặc thu thuê 3 lần liên tiếp.",
-        ),
-        t(
-          `Amendes de 1 à 5 étoiles : ${FINES.map((fine) => money(fine)).join(" / ")}.`,
-          `Fines for 1-5 stars: ${FINES.map((fine) => money(fine)).join(" / ")}.`,
-          `Mức phạt từ 1 đến 5 sao: ${FINES.map((fine) => money(fine)).join(" / ")}.`,
-        ),
-        t(
-          "Le joueur recherché choisit 1 défense : Avocat (-1 étoile si > 1), Déguisement (bloque la capture), ou Pot-de-vin (passe 1 barrage sans arrestation).",
-          "The suspect picks 1 defense: Lawyer (-1 star if > 1), Disguise (blocks capture), or Bribe (passes 1 checkpoint without arrest).",
-          "Người bị truy nã chọn 1 cách đối phó: Luật sư (-1 sao nếu > 1), Cải trang (chặn bị bắt), hoặc Hối lộ (qua 1 chốt không bị bắt).",
-        ),
-        t(
-          "Les adversaires peuvent financer la prime (100 k ou 200 k). Le joueur policier peut lancer un mandat d'arrêt après la première manche.",
-          "Opponents can fund the bounty (100 k or 200 k). The assigned officer can use Arrest after the first round.",
-          "Đối thủ có thể góp quỹ thưởng (100 k hoặc 200 k). Người giữ lệnh bắt có thể bắt từ vòng tiếp theo nếu nghi phạm không cải trang.",
-        ),
-      ],
-    },
-    ...(config.taiXiuTile === true
+    ...(showWanted
+      ? [
+          {
+            id: "wanted",
+            title: t(
+              `Chasse aux primes (${HUNT_ROUNDS} manches)`,
+              `Bounty hunt (${HUNT_ROUNDS} rounds)`,
+              `Truy nã đại gia (${HUNT_ROUNDS} vòng)`,
+            ),
+            summary: t(
+              `Un joueur menant la partie devient recherché pendant ${HUNT_ROUNDS} manches.`,
+              `A leading player becomes wanted for ${HUNT_ROUNDS} rounds.`,
+              `Người dẫn đầu có thể bị truy nã trong ${HUNT_ROUNDS} vòng.`,
+            ),
+            items: [
+              t(
+                "Déclencheurs : patrimoine >= 2x la moyenne adverse, >= 8 terrains, loyer > 1 M en 1 tour, ou 3 loyers encaissés de suite.",
+                "Triggers: net worth >= 2x opponents' average, >= 8 properties, rent > 1 M in one turn, or 3 rents in a row.",
+                "Điều kiện: tài sản >= 2 lần trung bình đối thủ, >= 8 ô đất, thu hơn 1 M trong 1 lượt, hoặc thu thuê 3 lần liên tiếp.",
+              ),
+              t(
+                `Amendes de 1 à 5 étoiles : ${FINES.map((fine) => money(fine)).join(" / ")}.`,
+                `Fines for 1-5 stars: ${FINES.map((fine) => money(fine)).join(" / ")}.`,
+                `Mức phạt từ 1 đến 5 sao: ${FINES.map((fine) => money(fine)).join(" / ")}.`,
+              ),
+              t(
+                "Le joueur recherché choisit 1 défense : Avocat (-1 étoile si > 1), Déguisement (bloque la capture), ou Pot-de-vin (passe 1 barrage sans arrestation).",
+                "The suspect picks 1 defense: Lawyer (-1 star if > 1), Disguise (blocks capture), or Bribe (passes 1 checkpoint without arrest).",
+                "Người bị truy nã chọn 1 cách đối phó: Luật sư (-1 sao nếu > 1), Cải trang (chặn bị bắt), hoặc Hối lộ (qua 1 chốt không bị bắt).",
+              ),
+              t(
+                "Les adversaires peuvent financer la prime (100 k ou 200 k). Le joueur policier peut lancer un mandat d'arrêt après la première manche.",
+                "Opponents can fund the bounty (100 k or 200 k). The assigned officer can use Arrest after the first round.",
+                "Đối thủ có thể góp quỹ thưởng (100 k hoặc 200 k). Người giữ lệnh bắt có thể bắt từ vòng tiếp theo nếu nghi phạm không cải trang.",
+              ),
+            ],
+          },
+        ]
+      : []),
+    ...(showTaiXiu
       ? [
           {
             id: "taixiu",
@@ -415,9 +442,9 @@ export function buildHelpSections(
       ),
       items: [
         t(
-          `Enchères de terrain refusé${config.auctions === false ? " (désactivées)" : " (si activées)"} : départ à ${auctionOpeningQuick} %, pas de +10 %, plafond ${auctionCapQuick} %, limite ${quickAuctionLimit} s, sans le joueur qui a refusé. Les cartes Enchère vont de ${auctionOpeningCard} % à ${auctionCapCard} %.`,
-          `Declined-land auctions${config.auctions === false ? " (off)" : " (if enabled)"}: start at ${auctionOpeningQuick}%, +10% steps, ${auctionCapQuick}% cap, ${quickAuctionLimit} s limit, excluding the declining player. Auction cards run ${auctionOpeningCard}%-${auctionCapCard}%.`,
-          `Đấu giá đất bị bỏ qua${config.auctions === false ? " (đang tắt)" : " (nếu phòng bật)"}: khởi điểm ${auctionOpeningQuick}%, bước giá +10%, trần ${auctionCapQuick}%, tối đa ${quickAuctionLimit} giây/lượt và người từ chối không tham gia. Thẻ Đấu giá chạy từ ${auctionOpeningCard}% đến ${auctionCapCard}%.`,
+          `Enchères de terrain refusé${config.auctions === false ? " (désactivées)" : " (si activées)"} : départ à ${auctionOpeningDeclined} %, pas de +10 %, plafond ${auctionCap} %, limite ${auctionLimit} s, ${quickAuction ? "sans le joueur qui a refusé" : "le joueur qui a refusé peut participer"}. Les cartes Enchère vont de ${auctionOpeningCard} % à ${auctionCap} %.`,
+          `Declined-land auctions${config.auctions === false ? " (off)" : " (if enabled)"}: start at ${auctionOpeningDeclined}%, +10% steps, ${auctionCap}% cap, ${auctionLimit} s limit, ${quickAuction ? "excluding the declining player" : "the declining player may still bid"}. Auction cards run ${auctionOpeningCard}%-${auctionCap}%.`,
+          `Đấu giá đất bị bỏ qua${config.auctions === false ? " (đang tắt)" : " (nếu phòng bật)"}: khởi điểm ${auctionOpeningDeclined}%, bước giá +10%, trần ${auctionCap}%, tối đa ${auctionLimit} giây/lượt, ${quickAuction ? "người từ chối không tham gia" : "người từ chối vẫn được tham gia"}. Thẻ Đấu giá chạy từ ${auctionOpeningCard}% đến ${auctionCap}%.`,
         ),
         t(
           "Le chef de salle règle aussi : capital de départ, salaire au Départ, festivals initiaux, durée (15-120 min ou illimitée), temps de décision (10-60 s), difficulté et construction des bots, faillite sur cadeau.",

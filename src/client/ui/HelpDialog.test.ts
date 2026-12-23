@@ -33,7 +33,10 @@ describe("buildHelpSections", () => {
         ...DEFAULT_GAME_CONFIG,
         taiXiuTile: true,
         disasterRules: true,
+        marketEvents: true,
+        partyRules: true,
         vietnamEvents: true,
+        huntRules: true,
         skillTargets: true,
         sellBeyondDebt: true,
         wantedMode: true,
@@ -104,7 +107,12 @@ describe("buildHelpSections", () => {
     const oldRoom = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
       auctionRule: "classic",
-      taiXiuTile: false,
+      decisionSeconds: 35,
+      boardRule: "legacy",
+      taiXiuTile: true,
+      marketEvents: false,
+      partyRules: false,
+      huntRules: false,
       disasterRules: false,
       skillTargets: false,
       trollSkills: false,
@@ -113,12 +121,20 @@ describe("buildHelpSections", () => {
       sellBeyondDebt: false,
     });
     const oldIds = oldRoom.map((s) => s.id);
+    expect(oldIds).not.toContain("events-vietnam");
     expect(oldIds).not.toContain("disasters");
+    expect(oldIds).not.toContain("wanted");
     expect(oldIds).not.toContain("skills");
     expect(oldIds).not.toContain("taixiu");
-    expect(
-      oldRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
-    ).toContain("150%");
+    const classicAuctionText =
+      oldRoom.find((s) => s.id === "auctions-settings")?.items?.join(" ") ?? "";
+    expect(classicAuctionText).toContain("80%");
+    expect(classicAuctionText).toContain("60%");
+    expect(classicAuctionText).toContain("150%");
+    expect(classicAuctionText).toContain("35 giây");
+    expect(classicAuctionText).toContain("vẫn được tham gia");
+    expect(classicAuctionText).not.toContain("110%");
+    expect(classicAuctionText).not.toContain("10 giây");
 
     const passiveOnly = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
@@ -147,22 +163,31 @@ describe("buildHelpSections", () => {
     const newRoom = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
       auctionRule: "quick",
+      decisionSeconds: 35,
       taiXiuTile: true,
+      marketEvents: true,
+      partyRules: true,
+      huntRules: true,
+      wantedMode: true,
       disasterRules: true,
       skillTargets: true,
       trollSkills: true,
       trollScaleRule: "50-400",
     });
     const newIds = newRoom.map((s) => s.id);
+    expect(newIds).toContain("events-vietnam");
     expect(newIds).toContain("disasters");
+    expect(newIds).toContain("wanted");
     expect(newIds).toContain("skills");
     expect(newIds).toContain("taixiu");
-    expect(
-      newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
-    ).toContain("110%");
-    expect(
-      newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
-    ).not.toContain("150%");
+    const quickAuctionText =
+      newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" ") ?? "";
+    expect(quickAuctionText).toContain("80%");
+    expect(quickAuctionText).toContain("60%");
+    expect(quickAuctionText).toContain("110%");
+    expect(quickAuctionText).toContain("10 giây");
+    expect(quickAuctionText).toContain("không tham gia");
+    expect(quickAuctionText).not.toContain("150%");
     expect(newRoom.find((s) => s.id === "taixiu")?.items?.join(" ")).toContain(
       "Thế giới",
     );
@@ -179,7 +204,10 @@ describe("buildHelpSections", () => {
     const offSections = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
       sellBeyondDebt: false,
+      marketEvents: true,
+      partyRules: true,
       vietnamEvents: false,
+      huntRules: true,
       wantedMode: false,
       auctions: false,
       partyThrows: false,
@@ -190,8 +218,13 @@ describe("buildHelpSections", () => {
     expect(byId.get("reserve-selling")?.items?.join(" ")).toContain(
       "dừng lại ngay khi đủ tiền trả nợ",
     );
-    expect(byId.get("events-vietnam")?.items?.join(" ")).toContain("đang tắt");
-    expect(byId.get("wanted")?.summary).toContain("đang tắt");
+    expect(byId.get("events-vietnam")?.title).toContain(
+      String(WORLD_EVENTS.length),
+    );
+    expect(byId.get("events-vietnam")?.title).not.toContain(
+      `+ ${VIETNAM_EVENTS.length}`,
+    );
+    expect(byId.has("wanted")).toBe(false);
     expect(byId.get("auctions-settings")?.items?.join(" ")).toContain(
       "đang tắt",
     );
@@ -202,7 +235,10 @@ describe("buildHelpSections", () => {
     const onSections = buildHelpSections({
       ...DEFAULT_GAME_CONFIG,
       sellBeyondDebt: true,
+      marketEvents: true,
+      partyRules: true,
       vietnamEvents: true,
+      huntRules: true,
       wantedMode: true,
       disasterRules: true,
       skillTargets: true,

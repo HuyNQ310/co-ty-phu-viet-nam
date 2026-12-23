@@ -239,3 +239,110 @@ describe("handleRoomSocketClose", () => {
     }
   });
 });
+
+describe("reduceKickNotice", () => {
+  const openLobby = { status: "lobby" as const, locked: false };
+  const lockedLobby = { status: "lobby" as const, locked: true };
+  const playingLobby = { status: "playing" as const, locked: false };
+
+  it("shows notice only on matching ack for a remote kick in an unlocked lobby", () => {
+    const sent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k1",
+      remote: true,
+    });
+    expect(sent.visible).toBe(false);
+
+    // Mismatched ack is ignored.
+    const wrongAck = roomMod.reduceKickNotice(sent, {
+      type: "ack",
+      id: "other",
+      lobby: openLobby,
+    });
+    expect(wrongAck.visible).toBe(false);
+    expect(wrongAck.pendingId).toBe("k1");
+
+    const acked = roomMod.reduceKickNotice(wrongAck, {
+      type: "ack",
+      id: "k1",
+      lobby: openLobby,
+    });
+    expect(acked).toEqual({
+      pendingId: null,
+      pendingRemote: false,
+      visible: true,
+    });
+
+    // Lock sent does not hide notice; only lobby update with locked: true hides it.
+    expect(
+      roomMod.reduceKickNotice(acked, { type: "lobby", lobby: openLobby })
+        .visible,
+    ).toBe(true);
+    expect(
+      roomMod.reduceKickNotice(acked, { type: "lobby", lobby: lockedLobby })
+        .visible,
+    ).toBe(false);
+  });
+
+  it("suppresses notice for local seats, locked rooms, and non-lobby states", () => {
+    const localSent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k-local",
+      remote: false,
+    });
+    expect(
+      roomMod.reduceKickNotice(localSent, {
+        type: "ack",
+        id: "k-local",
+        lobby: openLobby,
+      }).visible,
+    ).toBe(false);
+
+    const remoteSent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k-locked",
+      remote: true,
+    });
+    expect(
+      roomMod.reduceKickNotice(remoteSent, {
+        type: "ack",
+        id: "k-locked",
+        lobby: lockedLobby,
+      }).visible,
+    ).toBe(false);
+    expect(
+      roomMod.reduceKickNotice(remoteSent, {
+        type: "ack",
+        id: "k-locked",
+        lobby: playingLobby,
+      }).visible,
+    ).toBe(false);
+  });
+
+  it("clears pending kick without showing notice on reject, timeout, or reconnect reset", () => {
+    const sent = roomMod.reduceKickNotice(roomMod.INITIAL_KICK_NOTICE, {
+      type: "sent",
+      id: "k2",
+      remote: true,
+    });
+    expect(
+      roomMod.reduceKickNotice(sent, { type: "reject", id: "k2" }),
+    ).toEqual(roomMod.INITIAL_KICK_NOTICE);
+    expect(roomMod.reduceKickNotice(sent, { type: "timeout" })).toEqual(
+      roomMod.INITIAL_KICK_NOTICE,
+    );
+
+    const shown = roomMod.reduceKickNotice(sent, {
+      type: "ack",
+      id: "k2",
+      lobby: openLobby,
+    });
+    expect(shown.visible).toBe(true);
+    expect(roomMod.reduceKickNotice(shown, { type: "reset" })).toEqual(
+      roomMod.INITIAL_KICK_NOTICE,
+    );
+    expect(roomMod.reduceKickNotice(shown, { type: "dismiss" }).visible).toBe(
+      false,
+    );
+  });
+});

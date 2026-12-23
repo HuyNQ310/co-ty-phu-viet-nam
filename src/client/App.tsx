@@ -2911,7 +2911,6 @@ function App() {
   );
   const [copied, setCopied] = useState(false);
   const [copiedWatch, setCopiedWatch] = useState(false);
-  const [kickNotice, setKickNotice] = useState(false);
   const [audienceHidden, setAudienceHidden] = useState(false);
   const {
     boardZoom: zoom,
@@ -2931,7 +2930,6 @@ function App() {
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials, (reason) => {
     clearAllCustomGlbs();
-    setKickNotice(false);
     forgetCredentials();
     setCredentials(null);
     setWatchCode(null);
@@ -3141,7 +3139,6 @@ function App() {
     const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
     clearAllCustomGlbs();
-    setKickNotice(false);
     // A viewer never held a seat, so a saved seat in this tab stays.
     if (!watching) forgetCredentials();
     setCredentials(null);
@@ -3234,17 +3231,6 @@ function App() {
   };
   const you = room.you?.seat ?? null;
   const leader = you !== null && you === room.lobby?.hostSeat;
-  useEffect(() => {
-    if (
-      !kickNotice ||
-      !leader ||
-      !room.lobby ||
-      room.lobby.status !== "lobby" ||
-      room.lobby.locked
-    ) {
-      if (kickNotice) setKickNotice(false);
-    }
-  }, [kickNotice, leader, room.lobby]);
   const leaderName = room.lobby?.seats.find(
     (entry) => entry.seat === room.lobby?.hostSeat,
   )?.name;
@@ -3605,47 +3591,47 @@ function App() {
               onAddLocal={room.addLocal}
               onRemoveLocal={room.removeLocal}
               onTransferHost={room.transferHost}
-              onKick={(seat) => {
-                if (room.kick(seat) && !room.lobby?.locked) {
-                  setKickNotice(true);
-                }
-              }}
+              onKick={room.kick}
             />
-            {kickNotice && leader && room.lobby && !room.lobby.locked && (
-              <div className="kick-rejoin-notice" role="status">
-                <span>
-                  {t(
-                    "Ce joueur peut rejoindre tant que la salle est ouverte.",
-                    "That player can rejoin while the room is unlocked.",
-                    "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
-                  )}
-                </span>
-                <div className="kick-rejoin-actions">
-                  <ActionButton
-                    type="button"
-                    className="button secondary kick-lock-button"
-                    disabled={roomOffline || room.pending}
-                    onClick={() => {
-                      if (room.lock(true)) setKickNotice(false);
-                    }}
-                  >
-                    {t("Verrouiller", "Lock room", "Khóa phòng")}
-                  </ActionButton>
-                  <button
-                    type="button"
-                    className="kick-notice-dismiss"
-                    aria-label={t(
-                      "Fermer l'avis",
-                      "Dismiss notice",
-                      "Đóng thông báo",
+            {room.kickNotice &&
+              leader &&
+              room.lobby &&
+              room.lobby.status === "lobby" &&
+              !room.lobby.locked && (
+                <div className="kick-rejoin-notice" role="status">
+                  <span>
+                    {t(
+                      "Ce joueur peut rejoindre tant que la salle est ouverte.",
+                      "That player can rejoin while the room is unlocked.",
+                      "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
                     )}
-                    onClick={() => setKickNotice(false)}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
+                  </span>
+                  <div className="kick-rejoin-actions">
+                    <ActionButton
+                      type="button"
+                      className="button secondary kick-lock-button"
+                      disabled={roomOffline || room.pending}
+                      onClick={() => {
+                        room.lock(true);
+                      }}
+                    >
+                      {t("Verrouiller", "Lock room", "Khóa phòng")}
+                    </ActionButton>
+                    <button
+                      type="button"
+                      className="kick-notice-dismiss"
+                      aria-label={t(
+                        "Fermer l'avis",
+                        "Dismiss notice",
+                        "Đóng thông báo",
+                      )}
+                      onClick={room.dismissKickNotice}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
             <WaitingRoom
               lobby={room.lobby}
               leader={leader}

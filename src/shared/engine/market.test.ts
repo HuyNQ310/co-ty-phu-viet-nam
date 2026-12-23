@@ -1244,11 +1244,48 @@ describe("troll skill cards", () => {
         chanceTile() - 5,
       );
 
-      // Dawn Karaoke: all others -2 spaces
+      // Dawn Karaoke: drawer stays put while all others move -2 spaces
       const karaoke = drawCard("Dawn Karaoke");
       for (const p of karaoke.state.players)
-        if (p.seat !== karaoke.drawer)
-          expect(p.position).toBe(getBoard(DEFAULT_GAME_CONFIG).length - 2);
+        expect(p.position).toBe(
+          p.seat === karaoke.drawer
+            ? chanceTile()
+            : getBoard(DEFAULT_GAME_CONFIG).length - 2,
+        );
+
+      // Neighbor's Kid: richest pays poorest 80k regardless of drawer
+      const neighbor = drawCard("Neighbor's Kid", (s) => ({
+        ...s,
+        players: s.players.map((p) =>
+          p.seat === 0
+            ? { ...p, cash: 900_000 }
+            : p.seat === 1
+              ? { ...p, cash: 100_000 }
+              : { ...p, cash: 500_000 },
+        ),
+      }));
+      expect(getPlayer(neighbor.state, 0).cash).toBe(820_000);
+      expect(getPlayer(neighbor.state, 1).cash).toBe(180_000);
+      expect(getPlayer(neighbor.state, 2).cash).toBe(500_000);
+      expect(getPlayer(neighbor.state, 3).cash).toBe(500_000);
+
+      // Fake Robin Hood: top 3 richest each pay poorest up to 30k
+      const robin = drawCard("Fake Robin Hood", (s) => ({
+        ...s,
+        players: s.players.map((p) =>
+          p.seat === 0
+            ? { ...p, cash: 1_000_000 }
+            : p.seat === 1
+              ? { ...p, cash: 800_000 }
+              : p.seat === 2
+                ? { ...p, cash: 20_000 }
+                : { ...p, cash: 10_000 },
+        ),
+      }));
+      expect(getPlayer(robin.state, 0).cash).toBe(970_000);
+      expect(getPlayer(robin.state, 1).cash).toBe(770_000);
+      expect(getPlayer(robin.state, 2).cash).toBe(0);
+      expect(getPlayer(robin.state, 3).cash).toBe(90_000);
 
       // Hood Lottery: total cash preserved across table
       const lottery = drawCard("Hood Lottery");
@@ -1256,16 +1293,31 @@ describe("troll skill cards", () => {
       const sumAfter = lottery.state.players.reduce((s, p) => s + p.cash, 0);
       expect(sumAfter).toBe(sumBefore);
 
-      // Blackout Hood: owned properties silenced for 1 round
+      // Blackout Hood: silences all owned properties (drawer + opponent), cities earn 0 while resorts keep rent
+      const boardForBlackout = getBoard(DEFAULT_GAME_CONFIG);
+      const cityTile = boardForBlackout.find((t) => t.kind === "city");
+      const resortTile = boardForBlackout.find((t) => t.kind === "resort");
+      if (!cityTile || !resortTile) throw new Error("Missing city or resort");
       const blackout = drawCard("Blackout Hood", (s) => ({
         ...s,
-        properties: s.properties.map((p, idx) =>
-          idx === 0 ? { ...p, owner: s.turnOrder[1], level: 1 } : p,
+        properties: s.properties.map((p) =>
+          p.tile === cityTile.index
+            ? { ...p, owner: s.activeSeat, level: 1 }
+            : p.tile === resortTile.index
+              ? { ...p, owner: s.turnOrder[1], level: 1 }
+              : p,
         ),
       }));
-      expect(blackout.state.properties[0]?.silencedUntilRound).toBe(
-        blackout.state.round + 1,
-      );
+      expect(
+        blackout.state.properties.find((p) => p.tile === cityTile.index)
+          ?.silencedUntilRound,
+      ).toBe(blackout.state.round + 1);
+      expect(
+        blackout.state.properties.find((p) => p.tile === resortTile.index)
+          ?.silencedUntilRound,
+      ).toBe(blackout.state.round + 1);
+      expect(propertyRent(blackout.state, cityTile.index)).toBe(0);
+      expect(propertyRent(blackout.state, resortTile.index)).toBeGreaterThan(0);
 
       // Village Wedding: everyone moves to tile 0 with no salary
       const wedding = drawCard("Village Wedding", (s) => ({
