@@ -69,6 +69,7 @@ import {
 import { mascot } from "./mascot.js";
 import { litPawns } from "./night.js";
 import { Badge, PartyPawn } from "./PartyPawn.js";
+import { SpaceWhale } from "./SpaceWhale.js";
 import { Climate, Surface } from "./Surface.js";
 import { hoiAnHouse, tiledRoof } from "./vietnam-houses.js";
 import { siteGeometry } from "./vietnam-sites.js";
@@ -3672,6 +3673,7 @@ function SceneContent(
               still={reducedMotion || !!props.lowGraphics}
             />
           )}
+          {!preview && !props.lowGraphics && <SpaceWhale animated={ambient} />}
           <BoardBase
             season={season}
             sky={sky}

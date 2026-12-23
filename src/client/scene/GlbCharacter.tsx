@@ -10,14 +10,15 @@ const gltfCache = new Map<string, Promise<GLTF>>();
 const noopBeforeCompile: THREE.MeshStandardMaterial["onBeforeCompile"] =
   () => {};
 
-async function loadGltfModules() {
+export async function loadGltfModules() {
   return Promise.all([
     import("three/examples/jsm/loaders/GLTFLoader.js"),
     import("three/examples/jsm/utils/SkeletonUtils.js"),
+    import("three/examples/jsm/libs/meshopt_decoder.module.js"),
   ]);
 }
 
-function loadGltf(url: string): Promise<GLTF> {
+export function loadGltf(url: string): Promise<GLTF> {
   const isBlob = url.startsWith("blob:");
   if (!isBlob) {
     const cached = gltfCache.get(url);
@@ -25,8 +26,9 @@ function loadGltf(url: string): Promise<GLTF> {
   }
 
   const promise = loadGltfModules()
-    .then(([{ GLTFLoader }]) => {
+    .then(([{ GLTFLoader }, , { MeshoptDecoder }]) => {
       const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
       return loader.loadAsync(url);
     })
     .catch((err) => {
