@@ -5719,44 +5719,21 @@ describe("GLB character selection", () => {
   });
 
   it("shifts glbId when the host kicks a seated player in lobby", async () => {
-    const stub = env.GAME_ROOM.getByName("GLB235");
-    const host = await stub.init(
-      "GLB235",
-      "Alex",
-      {
-        startingCash: 2_000_000,
-        startSalary: 400_000,
-        roundLimit: 10_000,
-        timeLimitMinutes: 120,
-        festivalCount: 3,
-        lineMonopoly: true,
-        tripleMonopoly: true,
-        resortMonopoly: false,
-        hotelsDirectly: false,
-        extraRollOnDouble: true,
-        tripleDoubleToIsland: true,
-        botCanBuild: true,
-        botDifficulty: "medium",
-        giftCanBankrupt: true,
-        auctions: true,
-        decisionSeconds: 30,
-        randomnessMode: "secure",
-      },
-      0,
-      [4, 1, 10, 15],
-      ["yasuo", null, null, null],
-    );
-    if (!host) throw new Error("Expected room initialization");
+    const response = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["yasuo", null, null, null],
+    });
+    expect(response.status).toBe(201);
+    const host = await response.json<RoomCredentials>();
     const hostSocket = await connect(host);
     await hostSocket.next("welcome");
 
-    const p1 = await stub.join("Bo");
-    if ("error" in p1) throw new Error(p1.error);
+    const p1 = await joinSeated(host.roomCode, "Bo");
     const p1Socket = await connect(p1);
     await p1Socket.next("welcome");
 
-    const p2 = await stub.join("Cam");
-    if ("error" in p2) throw new Error(p2.error);
+    const p2 = await joinSeated(host.roomCode, "Cam");
     const p2Socket = await connect(p2);
     await p2Socket.next("welcome");
 
@@ -5768,7 +5745,7 @@ describe("GLB character selection", () => {
         glbId: "ahri-chibi",
       }),
     ).toBe("ack");
-    expect((await lobbyOf("GLB235")).seats[2].glbId).toBe("ahri-chibi");
+    expect((await lobbyOf(host.roomCode)).seats[2].glbId).toBe("ahri-chibi");
 
     const p1Closed = waitForClose(p1Socket);
     expect(
