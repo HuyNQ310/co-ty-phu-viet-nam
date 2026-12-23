@@ -4984,7 +4984,7 @@ dialog .world-notice {
   }
   .room-lobby-main .lobby-seat.filled {
     padding: 6px;
-    gap: 2px;
+    gap: 4px;
     min-height: 116px;
   }
   .room-lobby-main .lobby-seat.filled .player-avatar {

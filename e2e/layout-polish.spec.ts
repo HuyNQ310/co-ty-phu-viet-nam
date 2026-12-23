@@ -402,7 +402,9 @@ async function verifyInGame(page: Page, vp: Viewport) {
   await expectNoOverlap(hudAndActions, 4);
 
   // Open Reactions menu on the first opponent card.
-  const reactionTrigger = page.locator(".reaction-avatar").first();
+  const reactionTrigger = page
+    .locator(".reaction-avatar[popovertarget]")
+    .first();
   await reactionTrigger.click();
   const reactionMenu = page.locator(".reaction-menu:popover-open");
   await expect(reactionMenu).toBeVisible();
