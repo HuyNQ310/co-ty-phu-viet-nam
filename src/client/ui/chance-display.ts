@@ -5,7 +5,9 @@ import {
 } from "../../shared/board/index.js";
 import {
   arrivalSalary,
+  BAD_CHANCE_CARDS,
   type ChanceCard,
+  chanceDeck,
   chanceRule,
   economyRule,
   type GameConfig,
@@ -1404,4 +1406,65 @@ export function describeChanceCard(
         ),
       };
   }
+}
+
+const ADVERSE_TROLL_CARDS: readonly ChanceCard[] = [
+  "Milk Tea Mistake",
+  "Unread Terms",
+  "Wrong Restroom",
+  "Drunk Home",
+  "Wrong Boss Text",
+  "Dawn Karaoke",
+  "Neighbor's Kid",
+  "Blackout Hood",
+  "Fake Robin Hood",
+];
+const CHAOTIC_TROLL_CARDS: readonly ChanceCard[] = [
+  "Mass Move",
+  "Village Wedding",
+  "Hood Lottery",
+];
+
+export type ChanceDeckSummary = {
+  readonly unique: number;
+  readonly total: number;
+  readonly beneficial: number;
+  readonly chaotic: number;
+  readonly adverse: number;
+  readonly beneficialPct: number;
+  readonly chaoticPct: number;
+  readonly adversePct: number;
+};
+
+export function chanceDeckSummary(
+  config: Pick<
+    GameConfig,
+    "chanceRule" | "escapeCard" | "marketEvents" | "trollChance"
+  >,
+): ChanceDeckSummary {
+  const deck = chanceDeck(config);
+  const total = deck.length;
+  const unique = new Set(deck).size;
+  let adverse = 0;
+  let chaotic = 0;
+  for (const card of deck) {
+    if (BAD_CHANCE_CARDS.includes(card) || ADVERSE_TROLL_CARDS.includes(card)) {
+      adverse += 1;
+    } else if (CHAOTIC_TROLL_CARDS.includes(card)) {
+      chaotic += 1;
+    }
+  }
+  const beneficial = total - adverse - chaotic;
+  const pct = (count: number) =>
+    total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
+  return {
+    unique,
+    total,
+    beneficial,
+    chaotic,
+    adverse,
+    beneficialPct: pct(beneficial),
+    chaoticPct: pct(chaotic),
+    adversePct: pct(adverse),
+  };
 }

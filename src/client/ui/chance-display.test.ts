@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  chanceDeck,
   createGame,
   DEFAULT_GAME_CONFIG,
   type GameConfig,
@@ -7,6 +8,7 @@ import {
 } from "../../shared/engine/index.js";
 import { setLocale } from "../i18n.js";
 import {
+  chanceDeckSummary,
   describeCard,
   describeChanceCard,
   describeChanceCardDetails,
@@ -252,4 +254,156 @@ describe("luck-card descriptions without a draw", () => {
       }
     },
   );
+});
+
+describe("chanceDeckSummary", () => {
+  it("reports exact counts and percentages across all reworked deck combinations", () => {
+    const cases = [
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: false,
+          trollChance: false,
+        },
+        expected: {
+          unique: 25,
+          total: 36,
+          beneficial: 18,
+          chaotic: 0,
+          adverse: 18,
+          beneficialPct: 50,
+          chaoticPct: 0,
+          adversePct: 50,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: true,
+          trollChance: false,
+        },
+        expected: {
+          unique: 37,
+          total: 48,
+          beneficial: 28,
+          chaotic: 0,
+          adverse: 20,
+          beneficialPct: 58.3,
+          chaoticPct: 0,
+          adversePct: 41.7,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: false,
+          trollChance: true,
+        },
+        expected: {
+          unique: 45,
+          total: 56,
+          beneficial: 26,
+          chaotic: 3,
+          adverse: 27,
+          beneficialPct: 46.4,
+          chaoticPct: 5.4,
+          adversePct: 48.2,
+        },
+      },
+      {
+        config: {
+          chanceRule: "reworked" as const,
+          escapeCard: true,
+          marketEvents: true,
+          trollChance: true,
+        },
+        expected: {
+          unique: 57,
+          total: 68,
+          beneficial: 36,
+          chaotic: 3,
+          adverse: 29,
+          beneficialPct: 52.9,
+          chaoticPct: 4.4,
+          adversePct: 42.6,
+        },
+      },
+    ];
+
+    for (const { config, expected } of cases) {
+      const summary = chanceDeckSummary(config);
+      expect(summary).toEqual(expected);
+      expect(summary.beneficial + summary.chaotic + summary.adverse).toBe(
+        summary.total,
+      );
+      expect(summary.total).toBe(chanceDeck(config).length);
+    }
+  });
+
+  it("reports exact counts for legacy original decks and ignores reworked flags", () => {
+    const cases = [
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: false,
+        },
+        expected: {
+          unique: 16,
+          total: 16,
+          beneficial: 11,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 68.8,
+          chaoticPct: 0,
+          adversePct: 31.3,
+        },
+      },
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: true,
+        },
+        expected: {
+          unique: 17,
+          total: 17,
+          beneficial: 12,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 70.6,
+          chaoticPct: 0,
+          adversePct: 29.4,
+        },
+      },
+      {
+        config: {
+          chanceRule: "original" as const,
+          escapeCard: false,
+          marketEvents: true,
+          trollChance: true,
+        },
+        expected: {
+          unique: 16,
+          total: 16,
+          beneficial: 11,
+          chaotic: 0,
+          adverse: 5,
+          beneficialPct: 68.8,
+          chaoticPct: 0,
+          adversePct: 31.3,
+        },
+      },
+    ];
+
+    for (const { config, expected } of cases) {
+      const summary = chanceDeckSummary(config);
+      expect(summary).toEqual(expected);
+      expect(summary.beneficial + summary.chaotic + summary.adverse).toBe(
+        summary.total,
+      );
+      expect(summary.total).toBe(chanceDeck(config).length);
+    }
+  });
 });
