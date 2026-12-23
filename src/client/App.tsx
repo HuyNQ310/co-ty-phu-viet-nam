@@ -3068,7 +3068,22 @@ function App() {
     import.meta.env.DEV ||
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
-  const room = useRoom(credentials);
+  const room = useRoom(credentials, (reason) => {
+    forgetCredentials();
+    setCredentials(null);
+    setWatchCode(null);
+    setWatchError(null);
+    setInvitationCode(null);
+    setJoinCode("");
+    setHomeSettingsTab(null);
+    setHelpOpen(false);
+    setWelcomeCharacterOpen(false);
+    setConfig((current) => ({ ...current, randomnessMode: "secure" }));
+    director.reset(null);
+    setSelected(null);
+    window.history.replaceState(null, "", window.location.pathname);
+    setFormError(reason);
+  });
   const lobbyGlbIds = room.lobby
     ? (Object.fromEntries(
         room.lobby.seats.map((s) => [s.seat, s.glbId ?? null]),
@@ -3696,6 +3711,7 @@ function App() {
               onAddLocal={room.addLocal}
               onRemoveLocal={room.removeLocal}
               onTransferHost={room.transferHost}
+              onKick={room.kick}
             />
             <WaitingRoom
               lobby={room.lobby}

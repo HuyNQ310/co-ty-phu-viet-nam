@@ -39,6 +39,7 @@ function storageKey() {
 }
 
 const REJECT_REASON_TABLE = `
+not-kickable|Ce joueur ne peut pas être exclu de cette place.|That player cannot be removed from this seat.|Không thể kích người chơi ở ghế này.
 game-paused|La partie est en pause. Reprenez-la depuis le menu pause.|The game is paused. Resume it from the pause menu.
 pause-cooldown|La salle peut demander une pause toutes les 5 minutes. Le menu indique le temps restant.|The room can request a pause every 5 minutes. The menu shows the time remaining.
 decision-expired|Le temps de décision est écoulé. Le jeu applique le choix automatique.|The decision time has expired. The game applies the automatic choice.
@@ -63,13 +64,16 @@ incompatible-saved-match|Cette partie sauvegardée utilise une version incompati
 illegal-action|Ce choix n’est plus disponible. Vérifiez les actions proposées.|This choice is no longer available. Check the available actions.
 `.trim();
 
-const REJECT_REASONS: ReadonlyMap<string, readonly [string, string]> = new Map(
-  REJECT_REASON_TABLE.split("\n").flatMap((line) => {
-    const [keys = "", fr = "", en = ""] = line.split("|");
-    const entry: readonly [string, string] = [fr, en];
-    return keys.split(",").map((key) => [key, entry] as const);
-  }),
-);
+const REJECT_REASONS: ReadonlyMap<string, readonly [string, string, string?]> =
+  new Map(
+    REJECT_REASON_TABLE.split("\n").flatMap((line) => {
+      const [keys = "", fr = "", en = "", vi] = line.split("|");
+      const entry: readonly [string, string, string?] = vi
+        ? [fr, en, vi]
+        : [fr, en];
+      return keys.split(",").map((key) => [key, entry] as const);
+    }),
+  );
 export type Connection = "connecting" | "online" | "reconnecting" | "offline";
 
 export function readCredentials(): RoomCredentials | null {
@@ -141,7 +145,77 @@ export function spectatorCredentials(roomCode: string): RoomCredentials {
   return { roomCode, seat: null, token: "" };
 }
 
-export function useRoom(credentials: RoomCredentials | null) {
+export function handleRoomSocketClose(
+  event: { code: number; reason: string },
+  options: {
+    leavingRequest: boolean;
+    updateConnection: (value: Connection) => void;
+    setError: (message: string | null) => void;
+    onRemoved?: (reason: string) => void;
+  },
+): boolean {
+  if (
+    event.code !== 1008 &&
+    event.code !== 4003 &&
+    event.reason !== "Watching closed" &&
+    event.reason !== "Room expired"
+  )
+    return false;
+  if (event.code === 4003 && event.reason === "Removed from room") {
+    forgetCredentials();
+    options.updateConnection("offline");
+    options.onRemoved?.(
+      translate(
+        "Vous avez été exclu du salon par le chef de salle.",
+        "You were removed from the lobby by the room leader.",
+        "Bạn đã bị chủ phòng kích khỏi phòng chờ.",
+      ),
+    );
+    return true;
+  }
+  options.updateConnection("offline");
+  // The leave response may arrive after the server closes our socket.
+  if (event.reason === "Left room" && options.leavingRequest) return true;
+  options.setError(
+    event.reason === "Watching closed"
+      ? translate(
+          "Le chef de salle a fermé l’accès spectateur.",
+          "The room leader closed spectating.",
+          "Chủ phòng đã tắt chế độ xem trận.",
+        )
+      : event.reason === "Left room"
+        ? translate(
+            "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
+            "You left this room from another tab. Return to the home screen to join a room.",
+            "Bạn đã rời phòng từ thẻ trình duyệt khác.",
+          )
+        : event.reason === "Room expired"
+          ? translate(
+              "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
+              "This room has expired. Return to the home screen to create a game.",
+              "Phòng đã hết hạn. Hãy về trang chủ.",
+            )
+          : event.code === 4003
+            ? translate(
+                "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
+                "The room leader did not let you in. Return to the home screen to join another game.",
+                "Chủ phòng đã từ chối yêu cầu tham gia.",
+              )
+            : translate(
+                "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
+                "The room refused the connection. Refresh the page or return to the home screen.",
+                "Phòng từ chối kết nối. Hãy tải lại trang.",
+              ),
+  );
+  return true;
+}
+
+export function useRoom(
+  credentials: RoomCredentials | null,
+  onRemoved?: (reason: string) => void,
+) {
+  const onRemovedRef = useRef(onRemoved);
+  onRemovedRef.current = onRemoved;
   const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const finishReaction = useCallback(
     (id: string) => setReactions((events) => events.filter((e) => e.id !== id)),
@@ -448,47 +522,14 @@ export function useRoom(credentials: RoomCredentials | null) {
           return;
         }
         if (
-          event.code === 1008 ||
-          event.code === 4003 ||
-          event.reason === "Watching closed" ||
-          event.reason === "Room expired"
-        ) {
-          updateConnection("offline");
-          // The leave response may arrive after the server closes our socket.
-          if (event.reason === "Left room" && leavingRequest.current) return;
-          setError(
-            event.reason === "Watching closed"
-              ? translate(
-                  "Le chef de salle a fermé l’accès spectateur.",
-                  "The room leader closed spectating.",
-                  "Chủ phòng đã tắt chế độ xem trận.",
-                )
-              : event.reason === "Left room"
-                ? translate(
-                    "Vous avez quitté cette salle depuis un autre onglet. Revenez à l’accueil pour rejoindre une salle.",
-                    "You left this room from another tab. Return to the home screen to join a room.",
-                    "Bạn đã rời phòng từ thẻ trình duyệt khác.",
-                  )
-                : event.reason === "Room expired"
-                  ? translate(
-                      "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
-                      "This room has expired. Return to the home screen to create a game.",
-                      "Phòng đã hết hạn. Hãy về trang chủ.",
-                    )
-                  : event.code === 4003
-                    ? translate(
-                        "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
-                        "The room leader did not let you in. Return to the home screen to join another game.",
-                        "Chủ phòng đã từ chối yêu cầu tham gia.",
-                      )
-                    : translate(
-                        "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
-                        "The room refused the connection. Refresh the page or return to the home screen.",
-                        "Phòng từ chối kết nối. Hãy tải lại trang.",
-                      ),
-          );
+          handleRoomSocketClose(event, {
+            leavingRequest: leavingRequest.current,
+            updateConnection,
+            setError,
+            onRemoved: (reason) => onRemovedRef.current?.(reason),
+          })
+        )
           return;
-        }
         attempt += 1;
         updateConnection(attempt > 5 ? "offline" : "reconnecting");
         if (attempt <= 5)
@@ -685,6 +726,7 @@ export function useRoom(credentials: RoomCredentials | null) {
       lobbyOp({ type: "add-local", seat, name }),
     removeLocal: (seat: Seat) => lobbyOp({ type: "remove-local", seat }),
     transferHost: (seat: Seat) => lobbyOp({ type: "transfer-host", seat }),
+    kick: (seat: Seat) => lobbyOp({ type: "kick", seat }),
     lock: (locked: boolean) => lobbyOp({ type: "lock", locked }),
     admit: (member: string) => lobbyOp({ type: "admit", member }),
     deny: (member: string) => lobbyOp({ type: "deny", member }),
