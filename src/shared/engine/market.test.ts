@@ -1346,7 +1346,7 @@ describe("troll skill cards", () => {
         }),
       ).toEqual({ unit: "round", remaining: 2, reason: "silenced" });
 
-      // Round power-cut with roundPowerCut enabled
+      // Round power-cut with roundPowerCut enabled exposes lapRemaining too
       expect(
         powerCutRemaining(baseState, {
           ...baseProp,
@@ -1354,7 +1354,12 @@ describe("troll skill cards", () => {
           powerCutUntilRound: 6,
           powerCutUntilLap: 5,
         }),
-      ).toEqual({ unit: "round", remaining: 3, reason: "power-cut" });
+      ).toEqual({
+        unit: "round",
+        remaining: 3,
+        lapRemaining: 4,
+        reason: "power-cut",
+      });
       const roundOnlyCutProp = {
         ...baseProp,
         owner: seat,
@@ -1389,7 +1394,12 @@ describe("troll skill cards", () => {
           powerCutUntilRound: 7,
           powerCutUntilLap: 5,
         }),
-      ).toEqual({ unit: "round", remaining: 4, reason: "power-cut" });
+      ).toEqual({
+        unit: "round",
+        remaining: 4,
+        lapRemaining: 4,
+        reason: "power-cut",
+      });
       expect(
         powerCutRemaining(baseState, {
           ...baseProp,

@@ -1465,67 +1465,6 @@
 .game-shell .match-end-panel > .text-button {
   font-size: 12px;
 }
-.results-podium {
-  list-style: none;
-  margin: 12px auto 10px;
-  padding: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 8px;
-}
-.podium-step {
-  width: 78px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.podium-emote {
-  font-size: 20px;
-  line-height: 1;
-}
-.podium-step[data-place="1"] .podium-emote {
-  animation: podium-bounce 1s ease-in-out infinite;
-}
-@keyframes podium-bounce {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-.podium-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 800;
-  color: #173b45;
-}
-.podium-block {
-  width: 100%;
-  display: grid;
-  place-items: center;
-  border-radius: 10px 10px 4px 4px;
-  background: color-mix(in srgb, var(--player-color) 80%, #fffaf0);
-  color: #fffaf0;
-  font-size: 16px;
-  font-weight: 900;
-  box-shadow: 0 3px 0 rgba(15, 44, 58, 0.2);
-}
-.podium-step[data-place="1"] .podium-block {
-  height: 52px;
-}
-.podium-step[data-place="2"] .podium-block {
-  height: 36px;
-}
-.podium-step[data-place="3"] .podium-block {
-  height: 26px;
-}
 .topbar {
   height: 76px;
   display: flex;
@@ -2938,29 +2877,6 @@ button.seat-open:is(:disabled, [aria-disabled="true"]) {
   }
   .winner-wealth > strong {
     font-size: 24px;
-  }
-  .results-podium {
-    margin: 4px auto 6px;
-    gap: 6px;
-  }
-  .podium-step {
-    width: 68px;
-    gap: 2px;
-  }
-  .podium-emote {
-    font-size: 16px;
-  }
-  .podium-step[data-place="1"] .podium-block {
-    height: 30px;
-    font-size: 14px;
-  }
-  .podium-step[data-place="2"] .podium-block {
-    height: 22px;
-    font-size: 14px;
-  }
-  .podium-step[data-place="3"] .podium-block {
-    height: 16px;
-    font-size: 13px;
   }
   .game-shell .match-end-panel .standings {
     margin-bottom: 10px;
@@ -4608,6 +4524,31 @@ dialog .world-notice {
 }
 .podium-step[data-place="3"] .podium-block {
   height: 26px;
+}
+@media (max-height: 780px) and (min-width: 1051px) {
+  .results-podium {
+    margin: 4px auto 6px;
+    gap: 6px;
+  }
+  .podium-step {
+    width: 68px;
+    gap: 2px;
+  }
+  .podium-emote {
+    font-size: 16px;
+  }
+  .podium-step[data-place="1"] .podium-block {
+    height: 30px;
+    font-size: 14px;
+  }
+  .podium-step[data-place="2"] .podium-block {
+    height: 22px;
+    font-size: 14px;
+  }
+  .podium-step[data-place="3"] .podium-block {
+    height: 16px;
+    font-size: 13px;
+  }
 }
 
 .welcome-copy,

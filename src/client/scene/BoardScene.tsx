@@ -31,8 +31,6 @@ import {
   getProperty,
   legalActions,
   netWorth,
-  powerCutActive,
-  powerCutRemaining,
   propertyRefund,
   propertyRent,
 } from "../../shared/engine/index.js";
@@ -51,6 +49,8 @@ import {
 } from "../sound.js";
 import {
   buildingColor,
+  displayedPowerCutRemaining,
+  isDisplayedPowerCut,
   money,
   PLAYER_COLORS,
   tileName,
@@ -640,7 +640,7 @@ function BoardTiles({
             salary={salary}
             dimmed={Boolean(targets && !targets.includes(tile.index))}
             unpowered={Boolean(
-              state && property && powerCutActive(state, property),
+              state && property && isDisplayedPowerCut(state, property),
             )}
             pickable={
               !preview &&
@@ -937,7 +937,7 @@ function Towns({
         const lot = view && getProperty(view, tile.index);
         const hosting =
           vietnam &&
-          !(view && lot && powerCutActive(view, lot)) &&
+          !(view && lot && isDisplayedPowerCut(view, lot)) &&
           (view?.championshipHost?.tile === tile.index ||
             (view?.worldEvent?.kind === "concert" &&
               view.worldEvent.tiles.includes(tile.index)));
@@ -1634,7 +1634,7 @@ function PowerCutMarkers({ state }: { state: PublicState | null }) {
     <>
       {state.properties
         .map((property) => {
-          const status = powerCutRemaining(state, property);
+          const status = displayedPowerCutRemaining(state, property);
           if (!status) return null;
           return {
             tile: property.tile,
@@ -1676,7 +1676,7 @@ function FestivalMarkers({
   const vietnam = useSettings().boardMap === "vietnam";
   const powered = (index: number) => {
     const property = state && getProperty(state, index);
-    return !state || !property || !powerCutActive(state, property);
+    return !state || !property || !isDisplayedPowerCut(state, property);
   };
   const host = state?.championshipHost;
   const concert = vietnam && host && powered(host.tile) ? host : null;

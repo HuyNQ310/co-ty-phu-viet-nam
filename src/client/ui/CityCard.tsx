@@ -17,7 +17,6 @@ import {
   getProperty,
   islandTurnsRemaining,
   type PublicState,
-  powerCutRemaining,
   previewPropertyRent,
   propertyRent,
   propertyRentAt,
@@ -32,6 +31,7 @@ import { useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
 import { soundUi } from "../sound.js";
 import {
+  displayedPowerCutRemaining,
   levelName,
   money,
   PLAYER_COLORS,
@@ -315,7 +315,9 @@ function CityDeed({
 }) {
   const tile = getBoard(state.config)[index];
   const property = getProperty(state, index);
-  const powerCut = property ? powerCutRemaining(state, property) : null;
+  const powerCut = property
+    ? displayedPowerCutRemaining(state, property)
+    : null;
   const owner = property?.owner ?? null;
   const boost = rentBoost(state, index);
   const buyout = buyoutPrice(state, index);
@@ -408,11 +410,18 @@ function CityDeed({
               : t("Coupure", "Power cut", "Cúp điện")}{" "}
             ·{" "}
             {powerCut.unit === "round"
-              ? t(
-                  `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"}`,
-                  `${powerCut.remaining} ${powerCut.remaining === 1 ? "round" : "rounds"} left`,
-                  `còn ${powerCut.remaining} vòng`,
-                )
+              ? powerCut.reason === "power-cut" &&
+                powerCut.lapRemaining !== undefined
+                ? t(
+                    `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"} ou ${powerCut.lapRemaining} ${powerCut.lapRemaining === 1 ? "passage" : "passages"}`,
+                    `${powerCut.remaining} ${powerCut.remaining === 1 ? "round" : "rounds"} or ${powerCut.lapRemaining} ${powerCut.lapRemaining === 1 ? "lap" : "laps"} left`,
+                    `còn ${powerCut.remaining} vòng hoặc ${powerCut.lapRemaining} lượt qua Xuất phát`,
+                  )
+                : t(
+                    `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"}`,
+                    `${powerCut.remaining} ${powerCut.remaining === 1 ? "round" : "rounds"} left`,
+                    `còn ${powerCut.remaining} vòng`,
+                  )
               : t(
                   `encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "passage" : "passages"}`,
                   `${powerCut.remaining} ${powerCut.remaining === 1 ? "lap" : "laps"} left`,
@@ -427,11 +436,17 @@ function CityDeed({
                     `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"}.`,
                     `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa.`,
                   )
-                : t(
-                    `Loyer = 0 pendant encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"} ou jusqu’au changement de propriétaire.`,
-                    `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"} or until ownership changes.`,
-                    `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa hoặc đến khi đổi chủ.`,
-                  )
+                : powerCut.lapRemaining !== undefined
+                  ? t(
+                      `Loyer = 0 pendant encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"} ou jusqu’à ${powerCut.lapRemaining} ${powerCut.lapRemaining === 1 ? "passage" : "passages"} du propriétaire par le Départ (selon la première échéance), ou jusqu’au changement de propriétaire.`,
+                      `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"} or until the owner passes Start ${powerCut.lapRemaining} ${powerCut.lapRemaining === 1 ? "time" : "times"} (whichever comes first), or until ownership changes.`,
+                      `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa hoặc đến khi chủ qua Xuất phát ${powerCut.lapRemaining} lần (tùy điều kiện nào đến trước), hoặc đến khi đổi chủ.`,
+                    )
+                  : t(
+                      `Loyer = 0 pendant encore ${powerCut.remaining} ${powerCut.remaining === 1 ? "manche" : "manches"} ou jusqu’au changement de propriétaire.`,
+                      `Rent = 0 for ${powerCut.remaining} more ${powerCut.remaining === 1 ? "round" : "rounds"} or until ownership changes.`,
+                      `Tiền thuê = 0 trong ${powerCut.remaining} vòng nữa hoặc đến khi đổi chủ.`,
+                    )
               : t(
                   `Loyer = 0 jusqu’à ${powerCut.remaining} ${powerCut.remaining === 1 ? "passage" : "passages"} du propriétaire par le Départ ou changement de propriétaire.`,
                   `Rent = 0 until the owner passes Start ${powerCut.remaining} ${powerCut.remaining === 1 ? "time" : "times"} or ownership changes.`,

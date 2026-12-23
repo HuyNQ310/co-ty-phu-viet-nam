@@ -85,8 +85,94 @@ describe("buildHelpSections", () => {
       expect(joined).toContain(money(200_000));
       expect(joined).toContain("11-17");
       expect(joined).toContain("4-10");
+      expect(joined).not.toContain("55%");
+      expect(joined).not.toContain("55 %");
+      const rulesOnly = sections
+        .filter((s) => s.id === "disasters" || s.id === "skills")
+        .flatMap((s) => [s.title, s.summary ?? "", ...(s.items ?? [])])
+        .join("\n");
+      expect(rulesOnly).not.toContain("nếu phòng bật");
+      expect(rulesOnly).not.toContain("if enabled in room settings");
+      expect(rulesOnly).not.toContain("si activées dans la salle");
+      expect(rulesOnly).not.toContain("selon le salon");
+      if (locale === "fr") expect(joined).toContain("Aucune cible");
     },
   );
+
+  it("distinguishes old and new room rules, auction caps, Tai Xiu maps, and skill tiers", () => {
+    setLocale("vi");
+    const oldRoom = buildHelpSections({
+      ...DEFAULT_GAME_CONFIG,
+      auctionRule: "classic",
+      taiXiuTile: false,
+      disasterRules: false,
+      skillTargets: false,
+      trollSkills: false,
+      activeSkills: false,
+      skillCards: false,
+      sellBeyondDebt: false,
+    });
+    const oldIds = oldRoom.map((s) => s.id);
+    expect(oldIds).not.toContain("disasters");
+    expect(oldIds).not.toContain("skills");
+    expect(oldIds).not.toContain("taixiu");
+    expect(
+      oldRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
+    ).toContain("150%");
+
+    const passiveOnly = buildHelpSections({
+      ...DEFAULT_GAME_CONFIG,
+      trollSkills: false,
+      activeSkills: false,
+      skillCards: true,
+      skillTargets: false,
+    });
+    const passiveText =
+      passiveOnly.find((s) => s.id === "skills")?.items?.join(" ") ?? "";
+    expect(passiveText).not.toContain("12 thẻ kỹ năng");
+    expect(passiveText).not.toContain("nút Kỹ năng");
+
+    const activeMix = buildHelpSections({
+      ...DEFAULT_GAME_CONFIG,
+      trollSkills: false,
+      activeSkills: true,
+      skillCards: true,
+      skillTargets: false,
+    });
+    const activeText =
+      activeMix.find((s) => s.id === "skills")?.items?.join(" ") ?? "";
+    expect(activeText).not.toContain("12 thẻ kỹ năng");
+    expect(activeText).toContain("Kỹ năng");
+
+    const newRoom = buildHelpSections({
+      ...DEFAULT_GAME_CONFIG,
+      auctionRule: "quick",
+      taiXiuTile: true,
+      disasterRules: true,
+      skillTargets: true,
+      trollSkills: true,
+      trollScaleRule: "50-400",
+    });
+    const newIds = newRoom.map((s) => s.id);
+    expect(newIds).toContain("disasters");
+    expect(newIds).toContain("skills");
+    expect(newIds).toContain("taixiu");
+    expect(
+      newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
+    ).toContain("110%");
+    expect(
+      newRoom.find((s) => s.id === "auctions-settings")?.items?.join(" "),
+    ).not.toContain("150%");
+    expect(newRoom.find((s) => s.id === "taixiu")?.items?.join(" ")).toContain(
+      "Thế giới",
+    );
+    expect(newRoom.find((s) => s.id === "taixiu")?.items?.join(" ")).toContain(
+      "Việt Nam",
+    );
+    expect(newRoom.find((s) => s.id === "skills")?.items?.join(" ")).toContain(
+      "tự chọn đối thủ",
+    );
+  });
 
   it("reflects enabled vs disabled room config options", () => {
     setLocale("vi");
@@ -98,6 +184,7 @@ describe("buildHelpSections", () => {
       auctions: false,
       partyThrows: false,
       partyEffects: false,
+      trollSkills: true,
     });
     const byId = new Map(offSections.map((s) => [s.id, s]));
     expect(byId.get("reserve-selling")?.items?.join(" ")).toContain(
@@ -119,6 +206,7 @@ describe("buildHelpSections", () => {
       wantedMode: true,
       disasterRules: true,
       skillTargets: true,
+      trollSkills: true,
       partyCooldown: 5,
       partyFrequency: 5,
     });
@@ -127,8 +215,8 @@ describe("buildHelpSections", () => {
       "vẫn có thể bán tiếp",
     );
     expect(onById.get("events-vietnam")?.summary).toContain("5-7");
-    expect(onById.get("disasters")?.summary).toContain("đang bật");
-    expect(onById.get("skills")?.items?.join(" ")).toContain("đang bật");
+    expect(onById.get("disasters")?.summary).toContain("tự phục hồi");
+    expect(onById.get("skills")?.items?.join(" ")).toContain("tự chọn đối thủ");
     expect(onById.get("pranks-spectators-lobby")?.items?.join(" ")).toContain(
       "5 giây",
     );

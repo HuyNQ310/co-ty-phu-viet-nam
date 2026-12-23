@@ -29,7 +29,6 @@ import {
   getProperty,
   legalActions,
   netWorth,
-  powerCutActive,
   propertyRefund,
   propertyRent,
   resortFestivals,
@@ -66,6 +65,7 @@ import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
+  isDisplayedPowerCut,
   levelName,
   money,
   PLAYER_COLORS,
@@ -855,7 +855,7 @@ function BoardFallback({
         const i = tile.index,
           edge = Math.floor(i / side),
           offset = i % side;
-        const cut = state && property && powerCutActive(state, property);
+        const cut = state && property && isDisplayedPowerCut(state, property);
         const concert =
           state?.championshipHost?.tile === i ||
           (state?.worldEvent?.kind === "concert" &&
@@ -2911,6 +2911,7 @@ function App() {
   );
   const [copied, setCopied] = useState(false);
   const [copiedWatch, setCopiedWatch] = useState(false);
+  const [kickNotice, setKickNotice] = useState(false);
   const [audienceHidden, setAudienceHidden] = useState(false);
   const {
     boardZoom: zoom,
@@ -2929,6 +2930,8 @@ function App() {
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials, (reason) => {
+    clearAllCustomGlbs();
+    setKickNotice(false);
     forgetCredentials();
     setCredentials(null);
     setWatchCode(null);
@@ -3138,6 +3141,7 @@ function App() {
     const watching = credentials?.token === "";
     if (!(await room.leave())) return false;
     clearAllCustomGlbs();
+    setKickNotice(false);
     // A viewer never held a seat, so a saved seat in this tab stays.
     if (!watching) forgetCredentials();
     setCredentials(null);
@@ -3204,7 +3208,23 @@ function App() {
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
     trollChance: room.lobby ? room.lobby.trollChance === true : true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
-    taiXiuTile: true,
+    sellBeyondDebt: room.lobby ? room.lobby.sellBeyondDebt === true : true,
+    taiXiuTile: room.lobby ? room.lobby.taiXiuTile === true : true,
+    roundPowerCut: room.lobby ? room.lobby.roundPowerCut === true : true,
+    skillCards: room.lobby ? room.lobby.skillCards === true : true,
+    activeSkills: room.lobby ? room.lobby.activeSkills === true : true,
+    trollSkills: room.lobby ? room.lobby.trollSkills === true : true,
+    ...(room.lobby
+      ? room.lobby.trollScaleRule
+        ? { trollScaleRule: room.lobby.trollScaleRule }
+        : {}
+      : { trollScaleRule: "50-400" as const }),
+    disasterRules: room.lobby ? room.lobby.disasterRules === true : true,
+    huntRules: room.lobby ? room.lobby.huntRules === true : true,
+    partyRules: room.lobby ? room.lobby.partyRules === true : true,
+    copiedShields: room.lobby ? room.lobby.copiedShields === true : true,
+    skillTargets: room.lobby ? room.lobby.skillTargets === true : true,
+    auctionRule: room.lobby ? (room.lobby.auctionRule ?? "classic") : "quick",
     chanceRule: room.lobby?.chanceRule ?? "reworked",
     resortFestivals: room.lobby ? resortFestivals(room.lobby) : false,
     escapeCard: room.lobby ? room.lobby.escapeCard === true : true,
@@ -3214,6 +3234,17 @@ function App() {
   };
   const you = room.you?.seat ?? null;
   const leader = you !== null && you === room.lobby?.hostSeat;
+  useEffect(() => {
+    if (
+      !kickNotice ||
+      !leader ||
+      !room.lobby ||
+      room.lobby.status !== "lobby" ||
+      room.lobby.locked
+    ) {
+      if (kickNotice) setKickNotice(false);
+    }
+  }, [kickNotice, leader, room.lobby]);
   const leaderName = room.lobby?.seats.find(
     (entry) => entry.seat === room.lobby?.hostSeat,
   )?.name;
@@ -3574,8 +3605,47 @@ function App() {
               onAddLocal={room.addLocal}
               onRemoveLocal={room.removeLocal}
               onTransferHost={room.transferHost}
-              onKick={room.kick}
+              onKick={(seat) => {
+                if (room.kick(seat) && !room.lobby?.locked) {
+                  setKickNotice(true);
+                }
+              }}
             />
+            {kickNotice && leader && room.lobby && !room.lobby.locked && (
+              <div className="kick-rejoin-notice" role="status">
+                <span>
+                  {t(
+                    "Ce joueur peut rejoindre tant que la salle est ouverte.",
+                    "That player can rejoin while the room is unlocked.",
+                    "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
+                  )}
+                </span>
+                <div className="kick-rejoin-actions">
+                  <ActionButton
+                    type="button"
+                    className="button secondary kick-lock-button"
+                    disabled={roomOffline || room.pending}
+                    onClick={() => {
+                      if (room.lock(true)) setKickNotice(false);
+                    }}
+                  >
+                    {t("Verrouiller", "Lock room", "Khóa phòng")}
+                  </ActionButton>
+                  <button
+                    type="button"
+                    className="kick-notice-dismiss"
+                    aria-label={t(
+                      "Fermer l'avis",
+                      "Dismiss notice",
+                      "Đóng thông báo",
+                    )}
+                    onClick={() => setKickNotice(false)}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
             <WaitingRoom
               lobby={room.lobby}
               leader={leader}

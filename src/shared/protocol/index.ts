@@ -358,6 +358,18 @@ export type LobbyState = {
   readonly hotelPurchaseRule: "staged-hotels" | "legacy-lap";
   readonly sellBackPercent: 50 | 100;
   /** Omitted by older servers; those rooms end a forced sale at zero cash. */
+  readonly taiXiuTile?: boolean;
+  readonly roundPowerCut?: boolean;
+  readonly skillCards?: boolean;
+  readonly activeSkills?: boolean;
+  readonly trollSkills?: boolean;
+  readonly trollScaleRule?: "50-400";
+  readonly disasterRules?: boolean;
+  readonly huntRules?: boolean;
+  readonly partyRules?: boolean;
+  readonly copiedShields?: boolean;
+  readonly skillTargets?: boolean;
+  readonly auctionRule?: "quick" | "classic";
   readonly trollChance?: boolean;
   readonly marketEvents?: boolean;
   readonly sellBeyondDebt?: boolean;

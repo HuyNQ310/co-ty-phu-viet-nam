@@ -85,8 +85,90 @@ export function buildHelpSections(
   const auctionOpeningQuick = 80;
   const auctionCapQuick = 110;
   const auctionOpeningCard = 60;
-  const auctionCapCard = 150;
+  const auctionCapCard = config.auctionRule === "quick" ? 110 : 150;
   const quickAuctionLimit = Math.min(config.decisionSeconds ?? 30, 10);
+
+  const skillSection: HelpSection | null =
+    config.trollSkills === true
+      ? {
+          id: "skills",
+          title: t(
+            "Cartes de talent et ciblage",
+            "Skill cards and targeting",
+            "Thẻ kỹ năng và chọn mục tiêu",
+          ),
+          items: [
+            t(
+              `12 cartes de talent actives s'utilisent avant de lancer les dés via le bouton Talent. Recharge : ${trollCooldownMin}-${trollCooldownMax} manches.`,
+              `All 12 active skill cards are used before rolling via the Skill button. Cooldown: ${trollCooldownMin}-${trollCooldownMax} rounds.`,
+              `12 thẻ kỹ năng chủ động được dùng trước khi gieo xúc xắc qua nút Kỹ năng. Hồi chiêu: ${trollCooldownMin}-${trollCooldownMax} vòng.`,
+            ),
+            t(
+              "Votre carte reste affichée près de votre nom avec son état (Prête, Active, Aucune cible, ou manches de recharge restantes).",
+              "Your skill card stays visible beside your name showing Ready, Active, No target, or rounds left.",
+              "Thẻ kỹ năng luôn hiện cạnh tên của bạn kèm trạng thái (Sẵn sàng, Đang bật, Chưa có ai để dùng, hoặc số vòng hồi chiêu còn lại).",
+            ),
+            config.trollScaleRule === "50-400"
+              ? t(
+                  `Les montants s'adaptent de ${scaleMinText} à ${scaleMaxText} selon le patrimoine moyen (repère ${scaleBaseText}).`,
+                  `Cash amounts scale from ${scaleMinText} to ${scaleMaxText} based on average table net worth (${scaleBaseText} baseline).`,
+                  `Mức tiền trên thẻ tự cân bằng từ ${scaleMinText} đến ${scaleMaxText} theo tài sản trung bình của cả bàn (mốc ${scaleBaseText}).`,
+                )
+              : t(
+                  `Les montants s'adaptent à partir de 100 % selon le patrimoine moyen (repère ${scaleBaseText}).`,
+                  `Cash amounts scale from 100% upward based on average table net worth (${scaleBaseText} baseline).`,
+                  `Mức tiền trên thẻ tăng từ 100% theo tài sản trung bình của cả bàn (mốc ${scaleBaseText}).`,
+                ),
+            ...(config.skillTargets === true
+              ? [
+                  t(
+                    "Vous choisissez quel adversaire viser avec votre carte de talent.",
+                    "You choose which opponent to target with your skill card.",
+                    "Bạn tự chọn đối thủ để dùng thẻ kỹ năng.",
+                  ),
+                ]
+              : []),
+            t(
+              `Après « Maman appelle à table », le joueur visé est protégé pendant ${TROLL_CARDS.momSafeRounds} manches.`,
+              `After "Mom Calls for Dinner", the target cannot be picked again for ${TROLL_CARDS.momSafeRounds} rounds.`,
+              `Sau khi bị "Mẹ gọi về ăn cơm", người chơi đó được miễn nhiễm trong ${TROLL_CARDS.momSafeRounds} vòng tiếp theo.`,
+            ),
+          ],
+        }
+      : config.activeSkills === true
+        ? {
+            id: "skills",
+            title: t("Cartes de talent", "Skill cards", "Thẻ kỹ năng"),
+            items: [
+              t(
+                "Les cartes 8 à 11 s'activent avant le lancer via le bouton Talent, avec quelques manches de recharge.",
+                "Skill cards 8 to 11 are activated before rolling via the Skill button, with a cooldown between uses.",
+                "Các thẻ từ 8 đến 11 được kích hoạt trước khi gieo xúc xắc qua nút Kỹ năng và có số vòng hồi chiêu.",
+              ),
+              ...(config.skillCards === true
+                ? [
+                    t(
+                      "Les cartes 4 à 7 restent passives et s'appliquent automatiquement en partie.",
+                      "Skill cards 4 to 7 are passive and apply automatically during the match.",
+                      "Các thẻ từ 4 đến 7 là kỹ năng bị động, tự áp dụng trong suốt ván chơi.",
+                    ),
+                  ]
+                : []),
+            ],
+          }
+        : config.skillCards === true
+          ? {
+              id: "skills",
+              title: t("Cartes de talent", "Skill cards", "Thẻ kỹ năng"),
+              items: [
+                t(
+                  "Dans cette partie, les cartes de talent 4 à 7 sont passives et s'appliquent automatiquement (sans bouton d'activation).",
+                  "In this match, skill cards 4 to 7 are passive and apply automatically (no active button).",
+                  "Trong ván này, các thẻ kỹ năng 4 đến 7 là kỹ năng bị động, tự động áp dụng (không có nút kích hoạt).",
+                ),
+              ],
+            }
+          : null;
 
   const sections: HelpSection[] = [
     {
@@ -108,9 +190,9 @@ export function buildHelpSections(
           "Hai bản đồ: Thế giới và Việt Nam (Phố cổ, Nhà tù Hỏa Lò, Sân khấu Concert, Sân bay Tân Sơn Nhất).",
         ),
         t(
-          "Touchez Lancer pour un jet rapide (force 55 %), ou maintenez Lancer (ou Espace) pour charger 0-100 % sur 4 paliers (1-25 %, 26-50 %, 51-80 %, 81-100 %).",
-          "Tap Roll for a quick throw (55% power), or hold Roll (or Space) to charge 0-100% across 4 tiers (1-25%, 26-50%, 51-80%, 81-100%).",
-          "Chạm nhanh Gieo để tung mặc định (lực 55%), hoặc nhấn giữ Gieo (hay phím Space) để nạp lực 0-100% theo 4 mức (1-25%, 26-50%, 51-80%, 81-100%).",
+          "Un appui rapide sur Lancer fait un jet léger ; maintenez Lancer (ou Espace) pour charger la force de 0 à 100 % sur 4 paliers (1-25 %, 26-50 %, 51-80 %, 81-100 %).",
+          "A quick tap on Roll makes a soft throw; hold Roll (or Space) to charge power from 0 to 100% across 4 tiers (1-25%, 26-50%, 51-80%, 81-100%).",
+          "Chạm nhanh Gieo để ném nhẹ; giữ nút Gieo (hoặc phím Space) để tăng lực từ 0 đến 100% theo 4 mức (1-25%, 26-50%, 51-80%, 81-100%).",
         ),
         t(
           `Double : rejouer si l'option est active (${config.extraRollOnDouble ? "active" : "désactivée"}). ${ECONOMY.doublesToIsland} doubles de suite envoient sur l'île / Hỏa Lò (${config.tripleDoubleToIsland ? "active" : "désactivée"}).`,
@@ -205,41 +287,7 @@ export function buildHelpSections(
         ),
       ],
     },
-    {
-      id: "skills",
-      title: t(
-        "Cartes de talent et ciblage",
-        "Skill cards and targeting",
-        "Thẻ kỹ năng và chọn mục tiêu",
-      ),
-      items: [
-        t(
-          `12 cartes de talent actives s'utilisent avant de lancer les dés via le bouton Talent. Recharge : ${trollCooldownMin}-${trollCooldownMax} manches.`,
-          `All 12 active skill cards are used before rolling via the Skill button. Cooldown: ${trollCooldownMin}-${trollCooldownMax} rounds.`,
-          `12 thẻ kỹ năng chủ động được dùng trước khi gieo xúc xắc qua nút Kỹ năng. Hồi chiêu: ${trollCooldownMin}-${trollCooldownMax} vòng.`,
-        ),
-        t(
-          `Votre carte reste affichée près de votre nom avec son état (Prête, Active, ou manches de recharge restantes).`,
-          `Your skill card stays visible beside your name showing Ready, Active, No target, or rounds left.`,
-          `Thẻ kỹ năng luôn hiện cạnh tên của bạn kèm trạng thái (Sẵn sàng, Đang bật, Chưa có ai để dùng, hoặc số vòng hồi chiêu còn lại).`,
-        ),
-        t(
-          `Les montants s'adaptent de ${scaleMinText} à ${scaleMaxText} selon le patrimoine moyen (repère ${scaleBaseText}).`,
-          `Cash amounts scale from ${scaleMinText} to ${scaleMaxText} based on average table net worth (${scaleBaseText} baseline).`,
-          `Mức tiền trên thẻ tự cân bằng từ ${scaleMinText} đến ${scaleMaxText} theo tài sản trung bình của cả bàn (mốc ${scaleBaseText}).`,
-        ),
-        t(
-          `Si le ciblage est actif${config.skillTargets ? " (actif dans cette partie)" : " (selon le salon)"}, vous choisissez quel adversaire viser.`,
-          `When targeting is enabled${config.skillTargets ? " (on in this match)" : " (if enabled in room settings)"}, you pick which opponent to hit.`,
-          `Khi bật chọn mục tiêu${config.skillTargets ? " (đang bật ở ván này)" : " (nếu phòng bật)"}, bạn tự chọn đối thủ để dùng thẻ.`,
-        ),
-        t(
-          `Après « Maman appelle à table », le joueur visé est protégé pendant ${TROLL_CARDS.momSafeRounds} manches.`,
-          `After "Mom Calls for Dinner", the target cannot be picked again for ${TROLL_CARDS.momSafeRounds} rounds.`,
-          `Sau khi bị "Mẹ gọi về ăn cơm", người chơi đó được miễn nhiễm trong ${TROLL_CARDS.momSafeRounds} vòng tiếp theo.`,
-        ),
-      ],
-    },
+    ...(skillSection ? [skillSection] : []),
     {
       id: "events-vietnam",
       title: t(
@@ -265,36 +313,40 @@ export function buildHelpSections(
         ),
       ],
     },
-    {
-      id: "disasters",
-      title: t(
-        `Catastrophes naturelles (${disasterCount})`,
-        `Natural disasters (${disasterCount})`,
-        `Thiên tai (${disasterCount})`,
-      ),
-      summary: t(
-        `Durent 1 manche puis se réparent automatiquement${config.disasterRules ? " (actives)" : " (si activées dans la salle)"}.`,
-        `Last 1 round and recover automatically${config.disasterRules ? " (on)" : " (if enabled in room settings)"}.`,
-        `Hiệu lực 1 vòng rồi tự phục hồi${config.disasterRules ? " (đang bật)" : " (nếu phòng bật)"}.`,
-      ),
-      items: [
-        t(
-          `Foudre : 1 ville possédée, loyer = 0 et réparation jusqu'à ${money(LIGHTNING_REPAIR_FEE)}.`,
-          `Lightning: 1 owned city, rent = 0, owner pays up to ${money(LIGHTNING_REPAIR_FEE)} in repairs.`,
-          `Sét đánh: 1 thành phố có chủ, miễn tiền thuê và chủ trả phí sửa tối đa ${money(LIGHTNING_REPAIR_FEE)}.`,
-        ),
-        t(
-          "Séisme : 2 villes voisines, loyers -75 %.",
-          "Earthquake: 2 neighboring cities, rent -75%.",
-          "Động đất: 2 thành phố liền kề, giảm 75% tiền thuê.",
-        ),
-        t(
-          "Grêle : 3 villes voisines, loyers -50 %.",
-          "Hailstorm: 3 neighboring cities, rent -50%.",
-          "Mưa đá: 3 thành phố liền kề, giảm 50% tiền thuê.",
-        ),
-      ],
-    },
+    ...(config.disasterRules === true
+      ? [
+          {
+            id: "disasters",
+            title: t(
+              `Catastrophes naturelles (${disasterCount})`,
+              `Natural disasters (${disasterCount})`,
+              `Thiên tai (${disasterCount})`,
+            ),
+            summary: t(
+              "Durent 1 manche puis se réparent automatiquement.",
+              "Last 1 round and recover automatically.",
+              "Hiệu lực 1 vòng rồi tự phục hồi.",
+            ),
+            items: [
+              t(
+                `Foudre : 1 ville possédée, loyer = 0 et réparation jusqu'à ${money(LIGHTNING_REPAIR_FEE)}.`,
+                `Lightning: 1 owned city, rent = 0, owner pays up to ${money(LIGHTNING_REPAIR_FEE)} in repairs.`,
+                `Sét đánh: 1 thành phố có chủ, miễn tiền thuê và chủ trả phí sửa tối đa ${money(LIGHTNING_REPAIR_FEE)}.`,
+              ),
+              t(
+                "Séisme : 2 villes voisines, loyers -75 %.",
+                "Earthquake: 2 neighboring cities, rent -75%.",
+                "Động đất: 2 thành phố liền kề, giảm 75% tiền thuê.",
+              ),
+              t(
+                "Grêle : 3 villes voisines, loyers -50 %.",
+                "Hailstorm: 3 neighboring cities, rent -50%.",
+                "Mưa đá: 3 thành phố liền kề, giảm 50% tiền thuê.",
+              ),
+            ],
+          },
+        ]
+      : []),
     {
       id: "wanted",
       title: t(
@@ -330,26 +382,30 @@ export function buildHelpSections(
         ),
       ],
     },
-    {
-      id: "taixiu",
-      title: t(
-        `Case Tài Xỉu (${TAI_XIU_MAX_ROUNDS} manches)`,
-        `Over / Under tile (${TAI_XIU_MAX_ROUNDS} rounds)`,
-        `Ô Tài Xỉu (${TAI_XIU_MAX_ROUNDS} vòng)`,
-      ),
-      items: [
-        t(
-          `Sur la case Tài Xỉu${config.taiXiuTile ? " (active sur cette carte)" : " (sur carte Vietnam avec l'option)"}, misez ${money(TAI_XIU_BETS[0])} ou ${money(TAI_XIU_BETS[1])} (ou tout votre liquide) jusqu'à ${TAI_XIU_MAX_ROUNDS} manches de suite, ou arrêtez quand vous voulez.`,
-          `On the Over / Under (Tài Xỉu) tile${config.taiXiuTile ? " (on in this match)" : " (Vietnam map option)"}, bet ${money(TAI_XIU_BETS[0])} or ${money(TAI_XIU_BETS[1])} (or remaining cash) for up to ${TAI_XIU_MAX_ROUNDS} rounds, or stop anytime.`,
-          `Ở ô Tài Xỉu${config.taiXiuTile ? " (đang bật ở ván này)" : " (nếu phòng bật trên bản đồ Việt Nam)"}, cược ${money(TAI_XIU_BETS[0])} hoặc ${money(TAI_XIU_BETS[1])} (hoặc số tiền mặt còn lại) tối đa ${TAI_XIU_MAX_ROUNDS} vòng liên tiếp, hoặc dừng bất cứ lúc nào.`,
-        ),
-        t(
-          "Choisissez Grand (11-17) ou Petit (4-10) sur 3 dés pour gagner x1 la mise. Un triple (3 faces identiques) fait gagner la banque.",
-          "Pick Over (11-17) or Under (4-10) on 3 dice for a 1:1 payout. Any triple (3 matching dice) wins for the house.",
-          "Chọn Tài (11-17) hoặc Xỉu (4-10) trên 3 xúc xắc để thắng 1 ăn 1. Ra bộ ba (3 mặt giống nhau) thì nhà cái thắng.",
-        ),
-      ],
-    },
+    ...(config.taiXiuTile === true
+      ? [
+          {
+            id: "taixiu",
+            title: t(
+              `Case Tài Xỉu (${TAI_XIU_MAX_ROUNDS} manches)`,
+              `Over / Under tile (${TAI_XIU_MAX_ROUNDS} rounds)`,
+              `Ô Tài Xỉu (${TAI_XIU_MAX_ROUNDS} vòng)`,
+            ),
+            items: [
+              t(
+                `Sur la case Tài Xỉu (présente sur les cartes Monde et Vietnam), misez ${money(TAI_XIU_BETS[0])} ou ${money(TAI_XIU_BETS[1])} (ou tout votre liquide) jusqu'à ${TAI_XIU_MAX_ROUNDS} manches de suite, ou arrêtez quand vous voulez.`,
+                `On the Over / Under (Tài Xỉu) tile (available on both World and Vietnam maps), bet ${money(TAI_XIU_BETS[0])} or ${money(TAI_XIU_BETS[1])} (or remaining cash) for up to ${TAI_XIU_MAX_ROUNDS} rounds, or stop anytime.`,
+                `Ở ô Tài Xỉu (có ở cả bản đồ Thế giới lẫn Việt Nam), cược ${money(TAI_XIU_BETS[0])} hoặc ${money(TAI_XIU_BETS[1])} (hoặc số tiền mặt còn lại) tối đa ${TAI_XIU_MAX_ROUNDS} vòng liên tiếp, hoặc dừng bất cứ lúc nào.`,
+              ),
+              t(
+                "Choisissez Grand (11-17) ou Petit (4-10) sur 3 dés pour gagner x1 la mise. Un triple (3 faces identiques) fait gagner la banque.",
+                "Pick Over (11-17) or Under (4-10) on 3 dice for a 1:1 payout. Any triple (3 matching dice) wins for the house.",
+                "Chọn Tài (11-17) hoặc Xỉu (4-10) trên 3 xúc xắc để thắng 1 ăn 1. Ra bộ ba (3 mặt giống nhau) thì nhà cái thắng.",
+              ),
+            ],
+          },
+        ]
+      : []),
     {
       id: "auctions-settings",
       title: t(

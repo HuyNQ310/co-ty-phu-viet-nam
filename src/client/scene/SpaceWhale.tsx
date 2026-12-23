@@ -117,29 +117,47 @@ export function spaceWhaleOrbitRadius(boardHalf: number): number {
  * - rotation.x = pitch (negative lifts nose +Z toward +Y while climbing)
  * - rotation.z = bank/roll (positive tilts dorsal +Y inward toward board center)
  */
+export type MutableSpaceWhalePose = {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  radius: number;
+  theta: number;
+};
+
+/** Writes the whale pose into a reusable object with zero allocations per frame. */
+export function writeSpaceWhalePose(
+  time: number,
+  boardHalf: number,
+  out: MutableSpaceWhalePose,
+): MutableSpaceWhalePose {
+  const radius = spaceWhaleOrbitRadius(boardHalf);
+  const theta = time * SPACE_WHALE_ORBIT_SPEED;
+  const bobPhase = time * SPACE_WHALE_BOB_SPEED;
+  const sway =
+    Math.sin(time * SPACE_WHALE_SWAY_SPEED) * SPACE_WHALE_SWAY_AMPLITUDE;
+  out.position[0] = Math.cos(theta) * radius;
+  out.position[1] =
+    SPACE_WHALE_ALTITUDE + Math.sin(bobPhase) * SPACE_WHALE_BOB_AMPLITUDE;
+  out.position[2] = Math.sin(theta) * radius;
+  out.rotation[0] = -Math.cos(bobPhase) * SPACE_WHALE_PITCH_AMPLITUDE;
+  out.rotation[1] = -theta + sway;
+  out.rotation[2] =
+    SPACE_WHALE_BANK_ANGLE + Math.sin(time * 0.45) * SPACE_WHALE_BANK_SWAY;
+  out.radius = radius;
+  out.theta = theta;
+  return out;
+}
+
 export function spaceWhalePose(
   time: number,
   boardHalf: number = BOARD_HALF,
 ): SpaceWhalePose {
-  const radius = spaceWhaleOrbitRadius(boardHalf);
-  const theta = time * SPACE_WHALE_ORBIT_SPEED;
-  const bobPhase = time * SPACE_WHALE_BOB_SPEED;
-  const x = Math.cos(theta) * radius;
-  const z = Math.sin(theta) * radius;
-  const y =
-    SPACE_WHALE_ALTITUDE + Math.sin(bobPhase) * SPACE_WHALE_BOB_AMPLITUDE;
-  const sway =
-    Math.sin(time * SPACE_WHALE_SWAY_SPEED) * SPACE_WHALE_SWAY_AMPLITUDE;
-  const yaw = -theta + sway;
-  const pitch = -Math.cos(bobPhase) * SPACE_WHALE_PITCH_AMPLITUDE;
-  const roll =
-    SPACE_WHALE_BANK_ANGLE + Math.sin(time * 0.45) * SPACE_WHALE_BANK_SWAY;
-  return {
-    position: [x, y, z],
-    rotation: [pitch, yaw, roll],
-    radius,
-    theta,
-  };
+  return writeSpaceWhalePose(time, boardHalf, {
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    radius: 0,
+    theta: 0,
+  });
 }
 
 class SpaceWhaleErrorBoundary extends Component<
@@ -234,6 +252,12 @@ function SpaceWhaleInner({
   const groupRef = useRef<THREE.Group>(null);
   const timeRef = useRef(SPACE_WHALE_STATIC_TIME);
   const swimTimeRef = useRef(SPACE_WHALE_STATIC_SWIM_TIME);
+  const poseRef = useRef<MutableSpaceWhalePose>({
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    radius: 0,
+    theta: 0,
+  });
   const swimUniformsRef = useRef<SwimSharedUniforms | null>(null);
   const animatedRef = useRef(animated);
   animatedRef.current = animated;
@@ -380,7 +404,11 @@ function SpaceWhaleInner({
     }
     const group = groupRef.current;
     if (!group || !wrapper) return;
-    const pose = spaceWhalePose(timeRef.current, boardHalf);
+    const pose = writeSpaceWhalePose(
+      timeRef.current,
+      boardHalf,
+      poseRef.current,
+    );
     group.rotation.order = "YXZ";
     group.position.set(pose.position[0], pose.position[1], pose.position[2]);
     group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]);
@@ -396,7 +424,11 @@ function SpaceWhaleInner({
     if (swimUniformsRef.current) {
       swimUniformsRef.current.uSwimTime.value = swimTimeRef.current;
     }
-    const pose = spaceWhalePose(timeRef.current, boardHalf);
+    const pose = writeSpaceWhalePose(
+      timeRef.current,
+      boardHalf,
+      poseRef.current,
+    );
     group.rotation.order = "YXZ";
     group.position.set(pose.position[0], pose.position[1], pose.position[2]);
     group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]);

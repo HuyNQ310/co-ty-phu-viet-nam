@@ -542,7 +542,7 @@ export function useRoom(
             translate(
               "La salle ne répond pas. Reconnectez-vous ou revenez à l’accueil.",
               "The room is not responding. Reconnect or return to the home screen.",
-              "Phòng không phản hồi. Đang kết nối lại…",
+              "Phòng không phản hồi. Hãy kết nối lại hoặc quay về trang chủ.",
             ),
           );
       });

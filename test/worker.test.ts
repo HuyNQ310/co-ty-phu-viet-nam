@@ -5694,11 +5694,10 @@ describe("GLB character selection", () => {
     ).toBe("ack");
     expect((await lobbyOf("GLB234")).seats[2].glbId).toBe("ahri-chibi");
 
-    // Kicking seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
+    // Leaving seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
     const p1Closed = waitForClose(p1Socket);
-    expect(
-      await roomOp(hostSocket, "kick-bo-glb", { type: "kick", seat: 1 }),
-    ).toBe("ack");
+    const leaveRes = await leave(p1);
+    expect(leaveRes.status).toBe(200);
     await p1Closed;
     const camWelcome = await p2Socket.next("welcome");
     expect(camWelcome.you.seat).toBe(1);
@@ -5717,6 +5716,69 @@ describe("GLB character selection", () => {
     const afterClear = await lobbyOf("GLB234");
     expect(afterClear.seats[0].glbId).toBeUndefined();
     expect(afterClear.seats[1].glbId).toBe("ahri-chibi");
+  });
+
+  it("shifts glbId when the host kicks a seated player in lobby", async () => {
+    const stub = env.GAME_ROOM.getByName("GLB235");
+    const host = await stub.init(
+      "GLB235",
+      "Alex",
+      {
+        startingCash: 2_000_000,
+        startSalary: 400_000,
+        roundLimit: 10_000,
+        timeLimitMinutes: 120,
+        festivalCount: 3,
+        lineMonopoly: true,
+        tripleMonopoly: true,
+        resortMonopoly: false,
+        hotelsDirectly: false,
+        extraRollOnDouble: true,
+        tripleDoubleToIsland: true,
+        botCanBuild: true,
+        botDifficulty: "medium",
+        giftCanBankrupt: true,
+        auctions: true,
+        decisionSeconds: 30,
+        randomnessMode: "secure",
+      },
+      0,
+      [4, 1, 10, 15],
+      ["yasuo", null, null, null],
+    );
+    if (!host) throw new Error("Expected room initialization");
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    const p1 = await stub.join("Bo");
+    if ("error" in p1) throw new Error(p1.error);
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+
+    const p2 = await stub.join("Cam");
+    if ("error" in p2) throw new Error(p2.error);
+    const p2Socket = await connect(p2);
+    await p2Socket.next("welcome");
+
+    expect(
+      await roomOp(p2Socket, "cam-glb-kick", {
+        type: "character",
+        seat: 2,
+        value: 10,
+        glbId: "ahri-chibi",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf("GLB235")).seats[2].glbId).toBe("ahri-chibi");
+
+    const p1Closed = waitForClose(p1Socket);
+    expect(
+      await roomOp(hostSocket, "kick-bo-glb", { type: "kick", seat: 1 }),
+    ).toBe("ack");
+    await p1Closed;
+    const camWelcome = await p2Socket.next("welcome");
+    expect(camWelcome.you.seat).toBe(1);
+    expect(camWelcome.lobby.seats[1].glbId).toBe("ahri-chibi");
+    expect(camWelcome.lobby.seats[2].glbId).toBeUndefined();
   });
 
   it("preserves updated glbId across match start and WebSocket reconnect", async () => {
