@@ -101,7 +101,7 @@ function at(
 
 function Island() {
   return (
-    <group>
+    <group userData={{ lot: SIDE_STEPS }}>
       <Palm position={at(8, -0.45, -0.4)} scale={0.95} />
       <Palm position={at(8, -0.12, -0.55)} scale={0.72} />
       <BeachUmbrella position={at(8, -0.55, -0.02)} scale={0.9} />
@@ -811,7 +811,11 @@ function Stadium({
   });
 
   return (
-    <group position={stadiumAnchor()} rotation={[0, SCREEN_YAW, 0]}>
+    <group
+      userData={{ lot: SIDE_STEPS * 2 }}
+      position={stadiumAnchor()}
+      rotation={[0, SCREEN_YAW, 0]}
+    >
       <mesh geometry={body} castShadow receiveShadow>
         <Surface vertexColors roughness={0.7} side={THREE.DoubleSide} />
       </mesh>
@@ -1286,7 +1290,11 @@ function Airport({
   });
 
   return (
-    <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
+    <group
+      userData={{ lot: SIDE_STEPS * 3 }}
+      position={airportAnchor()}
+      rotation={[0, SCREEN_YAW, 0]}
+    >
       <mesh geometry={body} castShadow receiveShadow>
         <Surface vertexColors roughness={0.7} />
       </mesh>
@@ -2086,6 +2094,7 @@ function VNLandmark({
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <group
+      userData={{ lot: concert ? SIDE_STEPS * 2 : SIDE_STEPS }}
       position={concert ? stadiumAnchor() : at(8, 0, 0)}
       rotation={[0, SCREEN_YAW, 0]}
       scale={concert ? 1.35 : 1.12}
@@ -2153,6 +2162,7 @@ function CornerLabel({
     return (
       <>
         <CornerLine
+          corner={corner}
           text={words.slice(0, 2).join(" ")}
           x={x}
           z={z}
@@ -2160,6 +2170,7 @@ function CornerLabel({
           width={1.03}
         />
         <CornerLine
+          corner={corner}
           text={words.slice(2).join(" ")}
           x={x}
           z={z}
@@ -2172,6 +2183,7 @@ function CornerLabel({
   const prison = boardMap === "vietnam" && corner === SIDE_STEPS;
   return (
     <CornerLine
+      corner={corner}
       text={name}
       x={x}
       z={z}
@@ -2182,12 +2194,14 @@ function CornerLabel({
 }
 
 function CornerLine({
+  corner,
   text,
   x,
   z,
   drop,
   width,
 }: {
+  corner: number;
   text: string;
   x: number;
   z: number;
@@ -2198,6 +2212,7 @@ function CornerLine({
   useEffect(() => () => texture.dispose(), [texture]);
   return (
     <sprite
+      userData={{ lot: corner }}
       position={[x + drop, LOT_TOP + 0.12, z + drop]}
       scale={[width, width * 0.234, 1]}
       renderOrder={4}
@@ -2241,7 +2256,11 @@ export function Landmarks({
             hasPrisoner={Boolean(state?.players.some((p) => p.onIsland))}
           />
           <VNLandmark concert animated={animated} hostSeat={hostSeat} />
-          <group position={airportAnchor()} rotation={[0, SCREEN_YAW, 0]}>
+          <group
+            userData={{ lot: SIDE_STEPS * 3 }}
+            position={airportAnchor()}
+            rotation={[0, SCREEN_YAW, 0]}
+          >
             <mesh position={[0.09, 0.21, -0.44]}>
               <boxGeometry args={[0.52, 0.14, 0.04]} />
               <meshStandardMaterial color="#0a5973" />
