@@ -73,6 +73,14 @@ export class GameSounds implements SceneAnimator {
 
   notePlayed(sound: SoundId) {
     this.lastStart.set(sound, this.output.now());
+    if (this.waiting?.cue.sound === sound) {
+      this.waiting.cancel();
+      this.waiting = null;
+    }
+  }
+
+  isWaiting(sound: SoundId): boolean {
+    return this.waiting?.cue.sound === sound;
   }
 
   playedRecently(sound: SoundId): boolean {
@@ -141,6 +149,7 @@ export class GameSounds implements SceneAnimator {
   }
 
   private start(cue: Cue, due: number) {
+    if (this.playedRecently(cue.sound)) return;
     const playing = this.playing();
     if (playing) this.output.stop(playing.cue.sound);
     const start = this.output.now();

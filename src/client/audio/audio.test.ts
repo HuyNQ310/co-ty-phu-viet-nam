@@ -12,7 +12,17 @@ type FetchOutcome =
   | { kind: "decode-error" }
   | { kind: "pending" };
 
-function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
+function createMockAudioEnv(
+  savedSettings?: Record<string, unknown>,
+  {
+    canPlayType = (type: string) =>
+      type === 'audio/webm; codecs="opus"' ? "probably" : "",
+    contextState = "running",
+  }: {
+    canPlayType?: (type: string) => CanPlayTypeResult;
+    contextState?: AudioContextState;
+  } = {},
+) {
   const started: string[] = [];
   const stopped: string[] = [];
   const openedMusic: string[] = [];
@@ -23,6 +33,7 @@ function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
   const pendingReleases = new Map<string, () => void>();
   const bufferOwners = new WeakMap<ArrayBuffer, string>();
   const decodedBuffers = new WeakMap<FakeBuffer, string>();
+  let nextStartError: Error | null = null;
 
   class FakeAudio extends EventTarget {
     src: string | null;
@@ -43,12 +54,7 @@ function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
     }
 
     canPlayType(type: string): CanPlayTypeResult {
-      if (
-        type === 'audio/webm; codecs="opus"' ||
-        type === 'audio/mp4; codecs="mp4a.40.2"'
-      )
-        return "probably";
-      return "";
+      return canPlayType(type);
     }
 
     play = async () => {
@@ -89,6 +95,11 @@ function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
     addEventListener = vi.fn();
     removeEventListener = vi.fn();
     start = vi.fn(() => {
+      if (nextStartError) {
+        const error = nextStartError;
+        nextStartError = null;
+        throw error;
+      }
       const sound = this.buffer ? decodedBuffers.get(this.buffer) : undefined;
       if (sound) started.push(sound);
     });
@@ -120,7 +131,7 @@ function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
   const createdGains: FakeGainNode[] = [];
 
   class FakeAudioContext {
-    state: AudioContextState = "running";
+    state: AudioContextState = contextState;
     currentTime = 0;
     destination = {};
     resume = vi.fn(async () => {});
@@ -209,6 +220,9 @@ function createMockAudioEnv(savedSettings?: Record<string, unknown>) {
       pendingReleases.get(sound)?.();
       pendingReleases.delete(sound);
     },
+    failNextStart: (error = new Error("start failed")) => {
+      nextStartError = error;
+    },
     FakeAudio,
     FakeAudioContext,
     fakeFetch,
@@ -233,12 +247,16 @@ async function flushMicrotasks() {
 async function setupEnv({
   savedSettings,
   outcomes = {},
+  canPlayType,
+  contextState,
 }: {
   savedSettings?: Record<string, unknown>;
   outcomes?: Record<string, FetchOutcome>;
+  canPlayType?: (type: string) => CanPlayTypeResult;
+  contextState?: AudioContextState;
 } = {}) {
   vi.resetModules();
-  const env = createMockAudioEnv(savedSettings);
+  const env = createMockAudioEnv(savedSettings, { canPlayType, contextState });
   for (const [sound, outcome] of Object.entries(outcomes))
     env.outcomes.set(sound, outcome);
 
@@ -270,13 +288,19 @@ async function setupEnv({
 async function setup({
   savedSettings,
   outcomes = {},
+  canPlayType,
+  contextState,
 }: {
   savedSettings?: Record<string, unknown>;
   outcomes?: Record<string, FetchOutcome>;
+  canPlayType?: (type: string) => CanPlayTypeResult;
+  contextState?: AudioContextState;
 } = {}) {
   const { env, page, updateSettings } = await setupEnv({
     savedSettings,
     outcomes,
+    canPlayType,
+    contextState,
   });
 
   const { director } = await import("../director/director.js");
@@ -683,4 +707,174 @@ describe("playTurnChime", () => {
     expect(game.started).toEqual(["turn", "turn"]);
     game.stop();
   });
+
+  it("plays the turn chime exactly once when TurnAdvanced waits behind another effect", async () => {
+    const game = await setup();
+    game.play({
+      type: "PropertyBought",
+      seat: 1,
+      tile: 1,
+      level: 0,
+      amount: 60_000,
+    });
+    expect(game.started).toEqual(["buy"]);
+
+    await vi.advanceTimersByTimeAsync(100);
+    game.play(
+      {
+        type: "TurnAdvanced",
+        activeSeat: 0,
+        round: 2,
+        roundSeatsRemaining: [],
+      },
+      [],
+      { previous: humanPlayersState(1), next: humanPlayersState(0) },
+    );
+    game.playTurnChime();
+    expect(game.started).toEqual(["buy"]);
+
+    await vi.advanceTimersByTimeAsync(
+      AUDIO_TIMING.minimumHeard + AUDIO_TIMING.cut,
+    );
+    expect(game.started).toEqual(["buy", "turn"]);
+    expect(game.stopped).toContain("buy");
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(game.started).toEqual(["buy", "turn"]);
+    game.stop();
+  });
+});
+
+it("stays silent for music with no requests and keeps generated effects when WebM/Opus is unsupported", async () => {
+  const game = await setup({
+    canPlayType: (type) =>
+      type === 'audio/mp4; codecs="mp4a.40.2"' ? "probably" : "",
+  });
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(game.openedMusic).toEqual([]);
+  expect(game.fetchedUrls).toEqual([]);
+
+  game.play({
+    type: "PropertyBought",
+    seat: 0,
+    tile: 1,
+    level: 0,
+    amount: 60_000,
+  });
+  expect(game.started).toEqual([]);
+  expect(game.oscillators.length).toBeGreaterThan(0);
+  expect(game.fetchedUrls).toEqual([]);
+  game.stop();
+});
+
+it("does not re-fetch effects after decodeAudioData fails on HTTP 200", async () => {
+  const game = await setup({
+    outcomes: { rent: { kind: "decode-error" } },
+  });
+  const rentFetches = () =>
+    game.fetchedUrls.filter((url) => url.endsWith("/rent.webm")).length;
+
+  expect(rentFetches()).toBe(1);
+  game.play({
+    type: "RentPaid",
+    seat: 1,
+    owner: 0,
+    tile: 1,
+    amount: 30_000,
+  });
+  expect(game.started).toEqual([]);
+  expect(game.oscillators.length).toBeGreaterThan(0);
+
+  await vi.advanceTimersByTimeAsync(35_000);
+  game.play({
+    type: "RentPaid",
+    seat: 1,
+    owner: 0,
+    tile: 1,
+    amount: 30_000,
+  });
+  await flushMicrotasks();
+  expect(rentFetches()).toBe(1);
+  game.stop();
+});
+
+it("cleans up nodes, avoids active leaks when source.start() throws, and clamps non-positive playbackRate", async () => {
+  const { env } = await setupEnv();
+  const { EffectsPlayer } = await import("./effects.js");
+  const player = new EffectsPlayer();
+  player.load();
+  await flushMicrotasks();
+
+  const okIdx = env.createdSources.length;
+  expect(player.play("buy", 1, 0)).toBe(5_000);
+  expect(env.createdSources[okIdx]?.playbackRate.value).toBe(1);
+
+  env.failNextStart();
+  const failedSourceIdx = env.createdSources.length;
+  const failedGainIdx = env.createdGains.length;
+  expect(player.play("buy", 1, -2)).toBe(0);
+  const failedSource = env.createdSources[failedSourceIdx];
+  const failedGain = env.createdGains[failedGainIdx];
+  expect(failedSource?.playbackRate.value).toBe(1);
+  expect(failedSource?.disconnect).toHaveBeenCalledTimes(1);
+  expect(failedGain?.disconnect).toHaveBeenCalledTimes(1);
+
+  player.stop("buy");
+  await vi.advanceTimersByTimeAsync(AUDIO_TIMING.cut);
+  expect(failedSource?.stop).not.toHaveBeenCalled();
+  player.dispose();
+});
+
+it("reclaims music on window focus after yielding to another visible tab", async () => {
+  const channels: {
+    deliver: (data: unknown) => void;
+    sent: unknown[];
+  }[] = [];
+  class FakeChannel extends EventTarget {
+    sent: unknown[] = [];
+    constructor() {
+      super();
+      channels.push(this);
+    }
+    postMessage(data: unknown) {
+      this.sent.push(data);
+    }
+    deliver(data: unknown) {
+      this.dispatchEvent(Object.assign(new Event("message"), { data }));
+    }
+    close() {}
+  }
+  const { env, page, updateSettings } = await setupEnv();
+  vi.stubGlobal("BroadcastChannel", FakeChannel);
+  const { director } = await import("../director/director.js");
+  vi.spyOn(director, "registerPresenter").mockImplementation(() => () => {});
+  const { startAudio } = await import("./audio.js");
+
+  updateSettings({ music: true });
+  const stop = startAudio(() => [0]);
+  await flushMicrotasks();
+  expect(env.musicMedia[0]?.paused).toBe(false);
+  expect(page.hidden).toBe(false);
+
+  const channel = channels[0];
+  expect(channel).toBeDefined();
+  channel?.deliver({ type: "claim", id: "other-tab" });
+  expect(env.musicMedia[0]?.paused).toBe(true);
+
+  const sentBeforeFocus = channel?.sent.length ?? 0;
+  window.dispatchEvent(new Event("focus"));
+  await flushMicrotasks();
+  expect(env.musicMedia[0]?.paused).toBe(false);
+  expect(channel?.sent.length).toBeGreaterThan(sentBeforeFocus);
+
+  stop();
+});
+
+it("does not schedule fallback oscillators when AudioContext is suspended before startAudio()", async () => {
+  const { env } = await setupEnv({ contextState: "suspended" });
+  const { playTurnChime, previewEffect } = await import("./audio.js");
+
+  playTurnChime();
+  previewEffect("buy", true);
+  expect(env.oscillators).toEqual([]);
 });

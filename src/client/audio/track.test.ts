@@ -9,14 +9,8 @@ class FakeAudio extends EventTarget {
   static created: FakeAudio[] = [];
   /** What the browser answers to each play(), in order; then it accepts. */
   static answers: (() => Promise<void>)[] = [];
-  static canPlayTypeImpl: (type: string) => CanPlayTypeResult = (type) => {
-    if (
-      type === 'audio/webm; codecs="opus"' ||
-      type === 'audio/mp4; codecs="mp4a.40.2"'
-    )
-      return "probably";
-    return "";
-  };
+  static canPlayTypeImpl: (type: string) => CanPlayTypeResult = (type) =>
+    type === 'audio/webm; codecs="opus"' ? "probably" : "";
   src: string | null;
   volume = 1;
   paused = true;
@@ -75,14 +69,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeAudio.answers = [];
   FakeAudio.created = [];
-  FakeAudio.canPlayTypeImpl = (type) => {
-    if (
-      type === 'audio/webm; codecs="opus"' ||
-      type === 'audio/mp4; codecs="mp4a.40.2"'
-    )
-      return "probably";
-    return "";
-  };
+  FakeAudio.canPlayTypeImpl = (type) =>
+    type === 'audio/webm; codecs="opus"' ? "probably" : "";
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("window", new FakeWindow());
 });
@@ -222,19 +210,9 @@ describe("a streamed piece", () => {
     expect(media.seeks).toBe(0);
   });
 
-  it("falls back to m4a when WebM/Opus is unsupported", () => {
+  it("reports failure immediately without downloading when WebM/Opus is unsupported", () => {
     FakeAudio.canPlayTypeImpl = (type) =>
       type === 'audio/mp4; codecs="mp4a.40.2"' ? "probably" : "";
-    const { media } = open();
-    expect(media.src).toBe(audioUrl("bossa-antigua", "m4a"));
-    expect(media.src?.endsWith(".m4a")).toBe(true);
-    expect(FakeAudio.created.some((item) => item.src?.endsWith(".webm"))).toBe(
-      false,
-    );
-  });
-
-  it("reports failure immediately without downloading when neither WebM nor M4A is supported", () => {
-    FakeAudio.canPlayTypeImpl = () => "";
     const failed = vi.fn();
     open(failed);
     expect(failed).toHaveBeenCalledTimes(1);

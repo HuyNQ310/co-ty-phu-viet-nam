@@ -39,7 +39,7 @@ export function playTurnChime() {
   )
     return;
   const ctx = ensureSoundContext();
-  if (!ctx) return;
+  if (!ctx || ctx.state !== "running") return;
   playFallbackEffect(
     ctx,
     "turn",
@@ -101,7 +101,12 @@ export function startAudio(localSeats: () => readonly Seat[]) {
   setPreviewHandler(preview);
 
   turnChimeHandler = () => {
-    if (soundGain <= 0 || sounds.playedRecently("turn")) return;
+    if (
+      soundGain <= 0 ||
+      sounds.playedRecently("turn") ||
+      sounds.isWaiting("turn")
+    )
+      return;
     const length = effects.play("turn", MIX.effect * soundGain, 1);
     if (length > 0) sounds.notePlayed("turn");
   };
@@ -129,7 +134,7 @@ export function startAudio(localSeats: () => readonly Seat[]) {
       music.setActive(false, { immediate: hidden });
     }
   };
-  const onVisibilityChange = () => {
+  const onFocus = () => {
     if (typeof document !== "undefined" && !document.hidden) hasTabFocus = true;
     sync();
   };
@@ -142,12 +147,15 @@ export function startAudio(localSeats: () => readonly Seat[]) {
     director.subscribe(follow),
     subscribeSettings(sync),
   ];
-  document.addEventListener("visibilitychange", onVisibilityChange);
+  document.addEventListener("visibilitychange", onFocus);
+  if (typeof window !== "undefined") window.addEventListener("focus", onFocus);
   return () => {
     turnChimeHandler = null;
     setPreviewHandler(null);
     for (const stop of stops) stop();
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    document.removeEventListener("visibilitychange", onFocus);
+    if (typeof window !== "undefined")
+      window.removeEventListener("focus", onFocus);
     tabGuard.dispose();
     music.dispose();
     effects.dispose();

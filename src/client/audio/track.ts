@@ -1,4 +1,4 @@
-import { audioUrl, type MusicFormat, type MusicId } from "./catalogue.js";
+import { audioUrl, type MusicId } from "./catalogue.js";
 import { GESTURES } from "./gestures.js";
 import type { MusicTrack } from "./music.js";
 
@@ -7,19 +7,11 @@ const RAMP_STEP = 40;
 const CAN_PLAY = 3;
 const MAX_READY_WAIT = 15_000;
 
-export function pickMusicFormat(
-  probe?: (type: string) => string,
-): MusicFormat | null {
-  let canPlay = probe;
-  if (!canPlay) {
-    if (typeof Audio === "undefined") return null;
-    const media = new Audio();
-    if (typeof media.canPlayType !== "function") return "webm";
-    canPlay = (type) => media.canPlayType(type);
-  }
-  if (canPlay('audio/webm; codecs="opus"') !== "") return "webm";
-  if (canPlay('audio/mp4; codecs="mp4a.40.2"') !== "") return "m4a";
-  return null;
+function supportsWebmOpus(): boolean {
+  if (typeof Audio === "undefined") return false;
+  const media = new Audio();
+  if (typeof media.canPlayType !== "function") return true;
+  return media.canPlayType('audio/webm; codecs="opus"') !== "";
 }
 
 /**
@@ -31,8 +23,7 @@ export function pickMusicFormat(
  * range requests and seek back to start.
  */
 export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
-  const format = pickMusicFormat();
-  if (!format) {
+  if (!supportsWebmOpus()) {
     onFailure();
     return {
       play: () => {},
@@ -42,7 +33,7 @@ export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
       unload: () => {},
     };
   }
-  const media = new Audio(audioUrl(id, format));
+  const media = new Audio(audioUrl(id));
   media.volume = 0;
   let wanted = false;
   let ramp: ReturnType<typeof setInterval> | undefined;

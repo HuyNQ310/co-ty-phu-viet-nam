@@ -505,6 +505,19 @@ describe("one main sound at a time", () => {
     vi.advanceTimersByTime(500);
     expect(log).toEqual(["750 island"]);
   });
+
+  it("does not start a queued sound again after notePlayed marks it as played", () => {
+    const { sounds, log } = setup();
+    void sounds.animate(buy(1), context());
+    vi.advanceTimersByTime(100);
+    void sounds.animate(turn(ME), context());
+    expect(sounds.isWaiting("turn")).toBe(true);
+
+    sounds.notePlayed("turn");
+    expect(sounds.isWaiting("turn")).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(log).toEqual(["0 buy"]);
+  });
 });
 
 describe("with the Director", () => {

@@ -198,8 +198,17 @@ export class MusicPlayer {
       this.cancelCheck = null;
       return;
     }
-    const handle = this.output.open(id, () => this.failed(handle));
+    let failed = false;
+    let handle: MusicTrack | undefined;
+    handle = this.output.open(id, () => {
+      if (handle) this.failed(handle);
+      else failed = true;
+    });
     this.track = { id, handle };
+    if (failed) {
+      this.failed(handle);
+      return;
+    }
     handle.play();
     handle.fade(this.gain * this.level, fade);
     this.watch();

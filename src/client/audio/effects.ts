@@ -44,7 +44,7 @@ export function previewEffect(sound: SoundId, fallbackIfUnstarted = false) {
   )
     return;
   const ctx = ensureSoundContext();
-  if (!ctx) return;
+  if (!ctx || ctx.state !== "running") return;
   playFallbackEffect(
     ctx,
     sound,
@@ -82,16 +82,23 @@ function decodeAudio(
   });
 }
 
-function disconnectBufferNodes(source: AudioBufferSourceNode, gain: GainNode) {
-  try {
-    source.disconnect();
-  } catch {
-    // Ignore already disconnected source.
+function disconnectBufferNodes(
+  source?: AudioBufferSourceNode,
+  gain?: GainNode,
+) {
+  if (source) {
+    try {
+      source.disconnect();
+    } catch {
+      // Ignore already disconnected source.
+    }
   }
-  try {
-    gain.disconnect();
-  } catch {
-    // Ignore already disconnected gain node.
+  if (gain) {
+    try {
+      gain.disconnect();
+    } catch {
+      // Ignore already disconnected gain node.
+    }
   }
 }
 
@@ -103,9 +110,11 @@ export class EffectsPlayer {
   private buffers = new Map<SoundId, AudioBuffer>();
   private inFlight = new Set<SoundId>();
   private failedAt = new Map<SoundId, number>();
+  private unsupported = new Set<SoundId>();
   private active = new Map<SoundId, Set<ActiveEffect>>();
   private stopTimers = new Set<ReturnType<typeof setTimeout>>();
   private ctx: AudioContext | undefined;
+  private webmSupported: boolean | undefined;
   private disposed = false;
 
   isLoading(sound: SoundId): boolean {
@@ -113,13 +122,18 @@ export class EffectsPlayer {
   }
 
   load() {
-    if (this.disposed) return;
+    if (this.disposed || !this.canLoadWebm()) return;
     const ctx = this.ctx ?? ensureSoundContext();
     if (!ctx) return;
     this.ctx = ctx;
     const now = Date.now();
     for (const id of SOUND_IDS) {
-      if (this.buffers.has(id) || this.inFlight.has(id)) continue;
+      if (
+        this.buffers.has(id) ||
+        this.unsupported.has(id) ||
+        this.inFlight.has(id)
+      )
+        continue;
       const failedTime = this.failedAt.get(id);
       if (failedTime !== undefined && now - failedTime < RETRY_COOLDOWN)
         continue;
@@ -134,14 +148,20 @@ export class EffectsPlayer {
     if (!ctx) return 0;
     this.ctx = ctx;
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    this.load();
+    if (this.buffers.size + this.unsupported.size < SOUND_IDS.length)
+      this.load();
     const buffer = this.buffers.get(sound);
     if (buffer) {
+      let createdSource: AudioBufferSourceNode | undefined;
+      let createdGain: GainNode | undefined;
       try {
+        const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
         const source = ctx.createBufferSource();
+        createdSource = source;
         const gainNode = ctx.createGain();
+        createdGain = gainNode;
         source.buffer = buffer;
-        source.playbackRate.value = rate;
+        source.playbackRate.value = safeRate;
         gainNode.gain.value = gain;
         source.connect(gainNode);
         gainNode.connect(ctx.destination);
@@ -150,15 +170,17 @@ export class EffectsPlayer {
           source,
           gain: gainNode,
         };
-        this.trackActive(sound, entry);
         source.onended = () => {
           this.untrackActive(sound, entry);
           disconnectBufferNodes(source, gainNode);
         };
         source.start();
-        const safeRate = rate > 0 ? rate : 1;
+        this.trackActive(sound, entry);
         return (buffer.duration * 1000) / safeRate;
       } catch {
+        if (createdSource) createdSource.onended = null;
+        if (createdSource || createdGain)
+          disconnectBufferNodes(createdSource, createdGain);
         return 0;
       }
     }
@@ -232,7 +254,22 @@ export class EffectsPlayer {
     this.buffers.clear();
     this.inFlight.clear();
     this.failedAt.clear();
+    this.unsupported.clear();
+    this.webmSupported = undefined;
     this.ctx = undefined;
+  }
+
+  private canLoadWebm(): boolean {
+    if (this.webmSupported !== undefined) return this.webmSupported;
+    if (typeof Audio === "undefined") {
+      this.webmSupported = true;
+      return true;
+    }
+    const media = new Audio();
+    this.webmSupported =
+      typeof media.canPlayType !== "function" ||
+      media.canPlayType('audio/webm; codecs="opus"') !== "";
+    return this.webmSupported;
   }
 
   private trackActive(sound: SoundId, entry: ActiveEffect) {
@@ -265,7 +302,8 @@ export class EffectsPlayer {
       const buffer = await decodeAudio(ctx, data);
       if (this.disposed) return;
       if (!buffer) {
-        this.failedAt.set(id, Date.now());
+        this.failedAt.delete(id);
+        this.unsupported.add(id);
         return;
       }
       this.failedAt.delete(id);
