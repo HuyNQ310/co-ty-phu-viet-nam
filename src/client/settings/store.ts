@@ -34,7 +34,7 @@ export function isSoundEnabled(s: ClientSettings): boolean {
 }
 
 export function isAllMuted(s: ClientSettings): boolean {
-  return Boolean(s.muted) || (s.sound === false && s.music === false);
+  return !audioWanted(s);
 }
 
 export function audioWanted(s: ClientSettings): boolean {

@@ -3411,7 +3411,7 @@ function SceneContent(
             playPrisonClang();
             invalidate();
           } else {
-            playPoliceSiren();
+            if (boardMap === "vietnam") playPoliceSiren();
             onPrisonMomentRef.current?.({
               kind: "caught",
               seat: event.seat,
@@ -3430,7 +3430,7 @@ function SceneContent(
                 },
               );
             }, context);
-            playPrisonClang();
+            if (boardMap === "vietnam") playPrisonClang();
           }
         } else if (event.type === "LeftIsland") {
           const pawn = pawns.current[event.seat];

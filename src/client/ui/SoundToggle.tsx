@@ -1,5 +1,11 @@
 import { useLocale } from "../i18n.js";
-import { isAllMuted, updateSettings, useSettings } from "../settings/store.js";
+import {
+  DEFAULT_MUSIC_VOLUME,
+  DEFAULT_SFX_VOLUME,
+  isAllMuted,
+  updateSettings,
+  useSettings,
+} from "../settings/store.js";
 import Icon from "./Icon.js";
 import "./SoundToggle.css";
 
@@ -28,10 +34,20 @@ export default function SoundToggle({
       data-help-pin="false"
       onClick={() => {
         if (muted) {
+          const bothDisabled =
+            settings.sound === false && settings.music === false;
+          const willSoundEnabled = settings.sound !== false || bothDisabled;
+          const willMusicEnabled = settings.music !== false || bothDisabled;
           updateSettings({
             muted: false,
-            ...(settings.sound === false && settings.music === false
-              ? { sound: true, music: true }
+            ...(bothDisabled ? { sound: true, music: true } : {}),
+            ...(willSoundEnabled &&
+            (settings.sfxVolume ?? DEFAULT_SFX_VOLUME) <= 0
+              ? { sfxVolume: DEFAULT_SFX_VOLUME }
+              : {}),
+            ...(willMusicEnabled &&
+            (settings.musicVolume ?? DEFAULT_MUSIC_VOLUME) <= 0
+              ? { musicVolume: DEFAULT_MUSIC_VOLUME }
               : {}),
           });
         } else {

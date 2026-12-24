@@ -347,6 +347,22 @@ function TurnStrip({ game, own }: { game: PublicState; own: number | null }) {
   );
 }
 
+function YourTurnChime({
+  isOwnTurn,
+  turnKey,
+}: {
+  isOwnTurn: boolean;
+  turnKey: string;
+}) {
+  const lastKey = useRef("");
+  useEffect(() => {
+    if (!isOwnTurn || lastKey.current === turnKey) return;
+    lastKey.current = turnKey;
+    import("./audio/audio.js").then((m) => m.playTurnChime()).catch(() => {});
+  }, [isOwnTurn, turnKey]);
+  return null;
+}
+
 function RegionalGreeting() {
   const { reducedMotion } = useDirector();
   const [greeting, setGreeting] = useState<{ id: number; text: string } | null>(
@@ -2066,6 +2082,15 @@ function MatchView({
             />
           </Suspense>
         )}
+        <YourTurnChime
+          isOwnTurn={
+            game.status === "active" &&
+            own !== null &&
+            decidingSeat === own &&
+            game.pending?.kind === "roll"
+          }
+          turnKey={`${game.round}-${decidingSeat}-${game.doublesInTurn}`}
+        />
       </div>
 
       {game.status === "active" && (

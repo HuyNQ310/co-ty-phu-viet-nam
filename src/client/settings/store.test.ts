@@ -435,8 +435,12 @@ describe("audio settings and helpers", () => {
     const zeroVolumes = baseSettings({ sfxVolume: 0, musicVolume: 0 });
     expect(isSoundEnabled(zeroVolumes)).toBe(false);
     expect(isMusicEnabled(zeroVolumes)).toBe(false);
-    expect(isAllMuted(zeroVolumes)).toBe(false);
+    expect(isAllMuted(zeroVolumes)).toBe(true);
     expect(audioWanted(zeroVolumes)).toBe(false);
+    expect(isAllMuted(baseSettings({ sound: false, musicVolume: 0 }))).toBe(
+      true,
+    );
+    expect(isAllMuted(baseSettings({ music: false, sfxVolume: 0 }))).toBe(true);
   });
 
   it("keeps saved legacy audio settings off across reloads", async () => {
