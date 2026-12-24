@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ClientSettings } from "./store.js";
 
 const KEY = "polytour.settings.v1";
 
@@ -313,5 +314,160 @@ describe("local settings", () => {
     expect(getLocale()).toBe("en");
     expect(store.document.documentElement.lang).toBe("en");
     expect(director.getSnapshot().reducedMotion).toBe(false);
+  });
+});
+
+describe("audio settings and helpers", () => {
+  const baseSettings = (
+    patch: Partial<ClientSettings> = {},
+  ): ClientSettings => ({
+    version: 1,
+    graphics: "high",
+    boardZoom: 1,
+    boardViewLocked: false,
+    reducedMotion: "system",
+    locale: "en",
+    ...patch,
+  });
+
+  it("exports default volumes and omits muted from defaults", async () => {
+    const store = await setup();
+    expect(store.DEFAULT_MUSIC_VOLUME).toBe(0.5);
+    expect(store.DEFAULT_SFX_VOLUME).toBe(0.7);
+    expect("muted" in store.getSettings()).toBe(false);
+    expect(store.getSettings().muted).toBeUndefined();
+  });
+
+  it("preserves boolean muted and drops invalid muted during validation", async () => {
+    const validTrue = await setup({
+      values: { [KEY]: JSON.stringify(baseSettings({ muted: true })) },
+    });
+    expect(validTrue.getSettings().muted).toBe(true);
+
+    const validFalse = await setup({
+      values: { [KEY]: JSON.stringify(baseSettings({ muted: false })) },
+    });
+    expect(validFalse.getSettings().muted).toBe(false);
+
+    for (const invalid of ["yes", 1, null, {}]) {
+      const store = await setup({
+        values: {
+          [KEY]: JSON.stringify({ ...baseSettings(), muted: invalid }),
+        },
+      });
+      expect("muted" in store.getSettings()).toBe(false);
+    }
+  });
+
+  it("notifies subscribers when muted, music, sfxVolume, or musicVolume changes", async () => {
+    const store = await setup();
+    const listener = vi.fn();
+    store.subscribeSettings(listener);
+
+    store.updateSettings({ muted: true });
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.updateSettings({ muted: true });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    store.updateSettings({ music: false });
+    expect(listener).toHaveBeenCalledTimes(2);
+    store.updateSettings({ music: false });
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    store.updateSettings({ sfxVolume: 0.4 });
+    expect(listener).toHaveBeenCalledTimes(3);
+    store.updateSettings({ sfxVolume: 0.4 });
+    expect(listener).toHaveBeenCalledTimes(3);
+
+    store.updateSettings({ musicVolume: 0.25 });
+    expect(listener).toHaveBeenCalledTimes(4);
+    store.updateSettings({ musicVolume: 0.25 });
+    expect(listener).toHaveBeenCalledTimes(4);
+
+    store.saved.set(
+      KEY,
+      JSON.stringify({ ...store.getSettings(), music: true, muted: false }),
+    );
+    store.storageEvent();
+    expect(listener).toHaveBeenCalledTimes(5);
+  });
+
+  it("evaluates pure audio enablement helpers accurately", async () => {
+    const store = await setup();
+    const { isMusicEnabled, isSoundEnabled, isAllMuted, audioWanted } = store;
+
+    const defaults = baseSettings();
+    expect(isMusicEnabled(defaults)).toBe(true);
+    expect(isSoundEnabled(defaults)).toBe(true);
+    expect(isAllMuted(defaults)).toBe(false);
+    expect(audioWanted(defaults)).toBe(true);
+
+    const soundOff = baseSettings({ sound: false });
+    expect(isSoundEnabled(soundOff)).toBe(false);
+    expect(isMusicEnabled(soundOff)).toBe(true);
+    expect(isAllMuted(soundOff)).toBe(false);
+    expect(audioWanted(soundOff)).toBe(true);
+
+    const musicOff = baseSettings({ music: false });
+    expect(isMusicEnabled(musicOff)).toBe(false);
+    expect(isSoundEnabled(musicOff)).toBe(true);
+    expect(isAllMuted(musicOff)).toBe(false);
+    expect(audioWanted(musicOff)).toBe(true);
+
+    const bothOff = baseSettings({ sound: false, music: false });
+    expect(isSoundEnabled(bothOff)).toBe(false);
+    expect(isMusicEnabled(bothOff)).toBe(false);
+    expect(isAllMuted(bothOff)).toBe(true);
+    expect(audioWanted(bothOff)).toBe(false);
+
+    const mutedAll = baseSettings({
+      muted: true,
+      sound: true,
+      music: true,
+      sfxVolume: 1,
+      musicVolume: 1,
+    });
+    expect(isSoundEnabled(mutedAll)).toBe(false);
+    expect(isMusicEnabled(mutedAll)).toBe(false);
+    expect(isAllMuted(mutedAll)).toBe(true);
+    expect(audioWanted(mutedAll)).toBe(false);
+
+    const zeroVolumes = baseSettings({ sfxVolume: 0, musicVolume: 0 });
+    expect(isSoundEnabled(zeroVolumes)).toBe(false);
+    expect(isMusicEnabled(zeroVolumes)).toBe(false);
+    expect(isAllMuted(zeroVolumes)).toBe(false);
+    expect(audioWanted(zeroVolumes)).toBe(false);
+  });
+
+  it("keeps saved legacy audio settings off across reloads", async () => {
+    const soundOff = await setup({
+      values: { [KEY]: JSON.stringify(baseSettings({ sound: false })) },
+    });
+    expect(soundOff.isSoundEnabled(soundOff.getSettings())).toBe(false);
+    expect(soundOff.isMusicEnabled(soundOff.getSettings())).toBe(true);
+
+    const musicOff = await setup({
+      values: { [KEY]: JSON.stringify(baseSettings({ music: false })) },
+    });
+    expect(musicOff.isMusicEnabled(musicOff.getSettings())).toBe(false);
+    expect(musicOff.isSoundEnabled(musicOff.getSettings())).toBe(true);
+
+    const bothOff = await setup({
+      values: {
+        [KEY]: JSON.stringify(baseSettings({ sound: false, music: false })),
+      },
+    });
+    expect(bothOff.isSoundEnabled(bothOff.getSettings())).toBe(false);
+    expect(bothOff.isMusicEnabled(bothOff.getSettings())).toBe(false);
+    expect(bothOff.isAllMuted(bothOff.getSettings())).toBe(true);
+    expect(bothOff.audioWanted(bothOff.getSettings())).toBe(false);
+
+    const muted = await setup({
+      values: { [KEY]: JSON.stringify(baseSettings({ muted: true })) },
+    });
+    expect(muted.isSoundEnabled(muted.getSettings())).toBe(false);
+    expect(muted.isMusicEnabled(muted.getSettings())).toBe(false);
+    expect(muted.isAllMuted(muted.getSettings())).toBe(true);
+    expect(muted.audioWanted(muted.getSettings())).toBe(false);
   });
 });
