@@ -1,0 +1,38 @@
+Apache-2.0 Attribution and Modifications Notice
+
+This repository includes components and assets adapted from an upstream
+Apache License 2.0 board-game project at commit 8ffc420. Upstream project
+names, logos, and trademarks are excluded.
+
+Adapted components from commit 8ffc420:
+
+1. Audio engine architecture (`src/client/audio/`)
+   - Catalogue metadata, gesture list, mix constants, streaming HTMLAudio
+     music track loader, scene/playlist music controller, event-to-cue mapping,
+     Director-integrated sound scheduler, and lazy-loading React hook.
+   - Modifications:
+     - Replaced the third-party Howler dependency with a zero-dependency Web
+       Audio API effects player (`src/client/audio/effects.ts`) sharing the
+       application AudioContext.
+     - Computed board length dynamically in `src/client/audio/cues.ts` using
+       `getBoard(config).length` to support 32-, 40-, and 48-tile boards.
+     - Integrated with legacy sound/music settings flags (`sound`, `music`,
+       `muted`, `sfxVolume`, `musicVolume`) and added settings preview playback.
+
+2. Audio UI components (`src/client/ui/`)
+   - Settings audio controls, volume sliders, mute toggle, and audio credit
+     listings adapted for this application's settings store and translations.
+
+3. Audio processing scripts (`tools/audio/`)
+   - Scripts for downloading, normalizing, trimming, re-encoding, and verifying
+     audio assets and generating `public/assets/audio/CREDITS.md`.
+
+4. Third-party audio assets (`public/assets/audio/`)
+   - Music tracks by Kevin MacLeod (incompetech.com), licensed under Creative
+     Commons Attribution 4.0 (CC BY 4.0), trimmed, normalized, and re-encoded
+     to Opus WebM.
+   - Sound effects by Kenney, CapsLok, madvedj, Mateusz_Chenc, jack126guy,
+     Joseph Sardin, Dj Lio, strongbot, EpicWizard, and AlaskaRobotics,
+     dedicated under CC0 1.0 Universal, normalized and re-encoded to Opus WebM.
+   - Full per-file attributions and source URLs are listed in
+     `public/assets/audio/CREDITS.md` and `src/client/audio/catalogue.ts`.
