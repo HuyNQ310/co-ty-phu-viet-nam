@@ -133,8 +133,8 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-height: 36px;
-  padding: 6px 12px;
+  height: 36px;
+  padding: 4px 12px;
   border: var(--line-w-s) solid transparent;
   border-radius: 10px;
   background: transparent;
@@ -157,8 +157,8 @@
 .room-setting-choice--time .room-setting-pill > span {
   flex-direction: column;
   gap: 0;
-  min-height: 44px;
-  padding: 5px 10px;
+  height: 48px;
+  padding: 4px 10px;
   line-height: 1.15;
 }
 
@@ -355,7 +355,7 @@
 }
 .welcome-quick-settings .room-setting-pill > span {
   width: 100%;
-  min-height: 32px;
+  height: 32px;
   padding: 4px 6px;
   font-size: 14px;
 }
