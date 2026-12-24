@@ -129,11 +129,36 @@ async function switchToVietnamese(page: Page) {
   await switchLocale(page, "vi");
 }
 
+async function expectTopbarRightRow(
+  page: Page,
+  vp: Viewport,
+  expectedCount?: number,
+) {
+  const buttons = page.locator(".topbar-right button");
+  if (expectedCount !== undefined) {
+    await expect(buttons).toHaveCount(expectedCount);
+  }
+  await expectNoOverlap(buttons, 4);
+  await expectContainedInViewport(buttons, vp);
+  const boxes = await collectVisibleBoxes(buttons);
+  expect(boxes.length).toBeGreaterThanOrEqual(expectedCount ?? 4);
+  const first = boxes[0];
+  for (const box of boxes) {
+    expect(
+      Math.abs(box.y - first.y),
+      `Expected ${box.label} on the same row as ${first.label}`,
+    ).toBeLessThanOrEqual(2);
+    expect(
+      box.height,
+      `Expected ${box.label} to be at least 40px high, got ${box.height.toFixed(1)}px`,
+    ).toBeGreaterThanOrEqual(40);
+  }
+}
+
 async function verifyWelcomeScreen(page: Page, vp: Viewport) {
   await expectNoHorizontalOverflow(page);
   await expect(page.locator(".topbar .brand")).toHaveText("Cờ Tỷ Phú");
-  await expectNoOverlap(page.locator(".topbar-right button"), 4);
-  await expectContainedInViewport(page.locator(".topbar-right button"), vp);
+  await expectTopbarRightRow(page, vp);
 
   const mapRow = page.locator(".welcome-copy > div.map-choice");
   const seatRow = page.locator(".welcome-copy > fieldset.map-choice");
@@ -276,6 +301,7 @@ async function verifyRoomLobby(page: Page, vp: Viewport) {
   await page.locator("#player-name").fill("An Khang");
   await page.locator(".welcome-play").click();
   await expect(page.locator(".room-lobby")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(4);
   await expect(
     page.locator('.lobby-connection .connection-dot[data-state="online"]'),
@@ -291,6 +317,7 @@ async function verifyRoomLobby(page: Page, vp: Viewport) {
   await expect(page.locator(".spectator-controls .button")).toHaveCount(2);
 
   await expectNoHorizontalOverflow(page);
+  await expectTopbarRightRow(page, vp, 5);
   if (vp.width <= 640) {
     await expectSpectatorBarStacked(page);
   }
@@ -546,6 +573,8 @@ test("6-seat room lobby grid has no overlap on desktop and mobile", async ({
       .click();
     await page.locator("#player-name").fill("Sáu Ghế");
     await page.locator(".welcome-play").click();
+    await expect(page.locator(".room-lobby")).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(6);
     await expectNoHorizontalOverflow(page);
     await expectNoOverlap(page.locator(".lobby-seat"), 6);
@@ -576,6 +605,8 @@ test("8-seat room lobby fits at 1440x900 and scrolls cleanly at 1280x720", async
       .click();
     await page.locator("#player-name").fill("Tám Ghế");
     await page.locator(".welcome-play").click();
+    await expect(page.locator(".room-lobby")).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(8);
     await expect(
       page.locator('.lobby-connection .connection-dot[data-state="online"]'),
@@ -678,6 +709,7 @@ test("phone spectator bar stacks count and aligns equal buttons at 360px in vi, 
   await page.locator("#player-name").fill("Khán Giả");
   await page.locator(".welcome-play").click();
   await expect(page.locator(".room-lobby")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(
     page.locator('.lobby-connection .connection-dot[data-state="online"]'),
   ).toBeVisible({ timeout: 30_000 });
@@ -741,8 +773,11 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
 
   await page.locator("#player-name").fill("Ngang");
   await page.locator(".welcome-play").click();
+  await expect(page.locator(".room-lobby")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(4);
   await expectNoHorizontalOverflow(page);
+  await expectTopbarRightRow(page, vp, 5);
   await expectNoOverlap(page.locator(".lobby-seat"), 6);
   await expectContainedInViewport(
     page.locator(".room-code-block .ticket-stub"),
@@ -778,6 +813,21 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
   await expect(helpDialog).toBeVisible();
   await expectContainedInViewport(helpDialog, vp);
   await page.keyboard.press("Escape");
+
+  await page.locator('.game-tools button[aria-label="Menu tạm dừng"]').click();
+  const pauseDialog = page.locator("dialog.pause-dialog[open]");
+  await expect(pauseDialog).toBeVisible();
+  await expect(page.locator(".match-topbar button")).toBeVisible();
+  await expectNoOverlap(
+    [
+      page.locator(".match-topbar"),
+      page.locator(".game-tools"),
+      page.locator(".room-chat"),
+    ],
+    4,
+  );
+  await page.keyboard.press("Escape");
+  await expect(pauseDialog).toHaveCount(0);
   await maybeScreenshot(page, `ingame-${vp.width}x${vp.height}`);
 });
 
@@ -813,9 +863,11 @@ test("waiting room and chat trigger do not overlap at 1024x768", async ({
   await page.locator("#player-name").fill("Chủ Phòng");
   await page.locator(".welcome-play").click();
   await expect(page.locator(".room-lobby")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(
     page.locator('.lobby-connection .connection-dot[data-state="online"]'),
   ).toBeVisible({ timeout: 30_000 });
+  await expectTopbarRightRow(page, vp, 5);
 
   await page.locator(".room-lock input").check();
   await expect(page.locator(".lobby-seat .seat-remove").first()).toBeEnabled();
@@ -850,4 +902,6 @@ test("waiting room and chat trigger do not overlap at 1024x768", async ({
   } finally {
     await guestContext.close();
   }
+  await switchLocale(page, "fr");
+  await expectTopbarRightRow(page, vp, 5);
 });

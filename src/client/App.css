@@ -2276,7 +2276,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px), (max-height: 540px) and (orientation: landscape) {
   .topbar {
     gap: 8px;
     padding: 10px var(--page-x) 6px;
@@ -2289,7 +2289,7 @@
   }
   .topbar .text-button {
     width: 44px;
-    min-height: 42px;
+    min-height: 44px;
     padding-inline: 0;
   }
   .topbar .text-button > span {

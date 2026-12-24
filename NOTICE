@@ -31,8 +31,9 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
 Adapted audio components and scripts from commit 8ffc420:
 1. Audio engine architecture (`src/client/audio/`)
    - Catalogue metadata, gesture list, mix constants, streaming HTMLAudio
-     music track loader, scene/playlist music controller, event-to-cue mapping,
-     Director-integrated sound scheduler, and lazy-loading React hook.
+     music track loader, single-tab music guard (`src/client/audio/music-tab.ts`),
+     scene/playlist music controller, event-to-cue mapping, Director-integrated
+     sound scheduler, and lazy-loading React hook.
    - Modifications:
      - Replaced the third-party Howler dependency with a zero-dependency Web
        Audio API effects player (`src/client/audio/effects.ts`) sharing the
@@ -43,8 +44,12 @@ Adapted audio components and scripts from commit 8ffc420:
        `muted`, `sfxVolume`, `musicVolume`) and added settings preview playback.
 
 2. Audio UI components (`src/client/ui/`)
-   - Settings audio controls, volume sliders, mute toggle, and audio credit
-     listings adapted for this application's settings store and translations.
+   - `src/client/ui/AudioSettings.tsx` and `src/client/ui/AudioSettings.css`
+     (settings audio controls, volume sliders, and audio credit listings
+     adapted for this application's settings store and translations).
+   - `src/client/ui/SoundToggle.tsx` and `src/client/ui/SoundToggle.css`
+     (header and game-tools mute toggle adapted for this application's
+     settings store and translations).
 
 3. Audio processing scripts (`tools/audio/`)
    - Scripts for downloading, normalizing, trimming, re-encoding, and verifying

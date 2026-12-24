@@ -407,7 +407,20 @@
   .game-shell .match-topbar {
     left: 6px;
     transform: none;
-    max-width: calc(50vw - 172px);
+    max-width: calc(
+      50vw -
+      var(--edge, 6px) -
+      4.5 *
+      clamp(31px, 5vw, 40px) -
+      14px
+    );
+  }
+  .game-shell .match-topbar .text-button {
+    --depth: 2px;
+    padding: 2px 5px calc(2px + var(--depth));
+    border-radius: 8px;
+    font-size: 10px;
+    line-height: 1.1;
   }
   .game-shell .skill-moment-banner {
     top: 46px;
@@ -442,8 +455,23 @@
     max-height: calc(100dvh - 54px);
   }
 }
+@media (max-width: 900px) and (orientation: landscape) {
+  .game-shell .match-topbar {
+    gap: 4px;
+    padding: 2px 4px;
+  }
+  .game-shell .match-time {
+    gap: 4px;
+    font-size: 9.5px;
+  }
+  .game-shell .match-clock {
+    font-size: 12px;
+  }
+  .game-shell .match-topbar .brand {
+    display: none;
+  }
+}
 @media (max-width: 760px) and (orientation: landscape) {
-  .game-shell .match-topbar .brand,
   .game-shell .player-roster .player-name-row > span,
   .game-shell .player-roster .coin-symbol {
     display: none;
@@ -545,9 +573,6 @@
   .game-shell .player-roster .player-card .player-avatar {
     width: 27px;
     height: 32px;
-  }
-  .game-shell .match-topbar {
-    max-width: 110px;
   }
 }
 

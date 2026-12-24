@@ -5,6 +5,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -3202,6 +3203,22 @@ function App() {
   }
   const game = viewState ?? serverState;
   const isGame = credentials && game;
+  const activeScreen =
+    watchCode !== null && !credentials
+      ? "watch-gate"
+      : !credentials
+        ? invitationCode !== null
+          ? "invitation"
+          : "home"
+        : !game
+          ? "lobby"
+          : "match";
+  const previousScreen = useRef(activeScreen);
+  useLayoutEffect(() => {
+    if (previousScreen.current === activeScreen) return;
+    previousScreen.current = activeScreen;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [activeScreen]);
   useEffect(() => {
     if (isGame) setHomeSettingsTab(null);
   }, [isGame]);
@@ -3340,6 +3357,7 @@ function App() {
               type="button"
               className="text-button help-button"
               aria-label={t("Comment jouer", "How to play", "Cách chơi")}
+              title={t("Comment jouer", "How to play", "Cách chơi")}
               onClick={() => {
                 setHelpLoaded(true);
                 setHelpOpen(true);
@@ -3353,6 +3371,11 @@ function App() {
                 type="button"
                 className="text-button"
                 aria-label={
+                  room.leaving
+                    ? t("Départ en cours…", "Leaving…", "Đang rời…")
+                    : t("Quitter", "Leave", "Rời phòng")
+                }
+                title={
                   room.leaving
                     ? t("Départ en cours…", "Leaving…", "Đang rời…")
                     : t("Quitter", "Leave", "Rời phòng")
