@@ -228,6 +228,30 @@ function Logo({ small = false }: { small?: boolean }) {
     </span>
   );
 }
+function ReconnectButton({
+  leaving,
+  onReconnect,
+}: {
+  leaving: boolean;
+  onReconnect: () => void;
+}) {
+  useLocale();
+  return (
+    <ActionButton
+      type="button"
+      className="text-button"
+      onClick={onReconnect}
+      disabled={leaving}
+      disabledReason={t(
+        "Vous quittez la salle. Veuillez patienter.",
+        "You are leaving the room. Please wait.",
+        "Đang rời phòng. Vui lòng đợi.",
+      )}
+    >
+      {t("Reconnecter", "Reconnect", "Kết nối lại")}
+    </ActionButton>
+  );
+}
 function TurnStrip({ game, own }: { game: PublicState; own: number | null }) {
   const { busy } = useDirector();
   const [motionEvent, setMotionEvent] = useState<Extract<
@@ -2205,9 +2229,17 @@ function MatchView({
           {room.connection !== "online" && (
             <>
               <span className="connection-dot" data-state={room.connection} />
-              {room.connection === "offline"
-                ? t("Hors ligne", "Offline", "Ngoại tuyến")
-                : t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")}
+              {room.connection === "offline" ? (
+                <>
+                  {t("Hors ligne", "Offline", "Ngoại tuyến")}
+                  <ReconnectButton
+                    leaving={room.leaving}
+                    onReconnect={room.reconnect}
+                  />
+                </>
+              ) : (
+                t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")
+              )}
             </>
           )}
         </span>
@@ -3874,32 +3906,35 @@ function App() {
       {credentials && !game && (
         <div className="lobby-connection" role="status">
           <span className="connection-dot" data-state={room.connection} />
-          {room.connection === "online"
-            ? t("Salle connectée", "Room connected", "Đã kết nối phòng")
-            : t(
-                "Connexion à votre salle…",
-                "Connecting to your room…",
-                "Đang kết nối phòng…",
-              )}
+          {room.connection === "online" ? (
+            t("Salle connectée", "Room connected", "Đã kết nối phòng")
+          ) : room.connection === "offline" ? (
+            <>
+              {t("Hors ligne", "Offline", "Ngoại tuyến")}
+              <ReconnectButton
+                leaving={room.leaving}
+                onReconnect={room.reconnect}
+              />
+            </>
+          ) : room.connection === "reconnecting" ? (
+            t("Reconnexion…", "Reconnecting…", "Đang kết nối lại…")
+          ) : (
+            t(
+              "Connexion à votre salle…",
+              "Connecting to your room…",
+              "Đang kết nối phòng…",
+            )
+          )}
         </div>
       )}
       {room.error && (
         <div className="network-error" role="alert">
           <span>{room.error}</span>
           {room.connection !== "online" && (
-            <ActionButton
-              type="button"
-              className="text-button"
-              onClick={room.reconnect}
-              disabled={room.leaving}
-              disabledReason={t(
-                "Vous quittez la salle. Veuillez patienter.",
-                "You are leaving the room. Please wait.",
-                "Đang rời phòng. Vui lòng đợi.",
-              )}
-            >
-              {t("Reconnecter", "Reconnect", "Kết nối lại")}
-            </ActionButton>
+            <ReconnectButton
+              leaving={room.leaving}
+              onReconnect={room.reconnect}
+            />
           )}
           <button
             type="button"

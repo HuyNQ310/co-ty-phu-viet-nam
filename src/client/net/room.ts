@@ -32,6 +32,119 @@ import { RoomDebugController } from "./room-debug.js";
 import { parseRoomResponse, RoomCredentialsSchema } from "./room-response.js";
 import { parseServerMessage } from "./server-message.js";
 
+const TAB_ID_KEY = "polytour-tab-id-v1";
+const TAB_ID_RE = /^[a-f0-9]{16,64}$/;
+const TAB_LISTENER_CLEANUP = Symbol.for("polytour.tabLifecycleCleanup");
+let currentTabId: string | null = null;
+let attachedWindow: Window | null = null;
+
+function newTabId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function readAndTakeStoredTabId(): string | null {
+  try {
+    const stored = sessionStorage.getItem(TAB_ID_KEY);
+    if (stored !== null) {
+      try {
+        sessionStorage.removeItem(TAB_ID_KEY);
+      } catch {
+        // Storage that throws on removal must not break connecting.
+      }
+    }
+    return stored && TAB_ID_RE.test(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function onTabPageHide(): void {
+  if (!currentTabId) return;
+  try {
+    sessionStorage.setItem(TAB_ID_KEY, currentTabId);
+  } catch {
+    // Storage that throws must not break pagehide or connecting.
+  }
+}
+
+function onTabPageShow(event: Pick<PageTransitionEvent, "persisted">): void {
+  if (!event?.persisted) return;
+  try {
+    sessionStorage.removeItem(TAB_ID_KEY);
+  } catch {
+    // Storage that throws must not break bfcache restoration.
+  }
+}
+
+type WindowWithTabCleanup = Window & {
+  [TAB_LISTENER_CLEANUP]?: () => void;
+};
+
+/** Register pagehide/pageshow listeners at most once per living window across StrictMode and HMR. */
+function attachTabLifecycle(): void {
+  if (typeof window === "undefined") return;
+  if (typeof window.addEventListener !== "function") return;
+  if (attachedWindow === window) return;
+  const target = window as WindowWithTabCleanup;
+  try {
+    target[TAB_LISTENER_CLEANUP]?.();
+  } catch {
+    // Ignore cleanup errors from an earlier evaluation.
+  }
+  target.addEventListener("pagehide", onTabPageHide);
+  target.addEventListener("pageshow", onTabPageShow);
+  attachedWindow = target;
+  const cleanup = () => {
+    target.removeEventListener?.("pagehide", onTabPageHide);
+    target.removeEventListener?.("pageshow", onTabPageShow);
+    if (attachedWindow === target) attachedWindow = null;
+    try {
+      if (target[TAB_LISTENER_CLEANUP] === cleanup) {
+        delete target[TAB_LISTENER_CLEANUP];
+      }
+    } catch {
+      // Ignore if window rejects property deletion.
+    }
+  };
+  try {
+    target[TAB_LISTENER_CLEANUP] = cleanup;
+  } catch {
+    // Ignore if window is non-extensible.
+  }
+}
+
+const hotData = import.meta.hot?.data as { tabId?: unknown } | undefined;
+if (typeof hotData?.tabId === "string" && TAB_ID_RE.test(hotData.tabId)) {
+  currentTabId = hotData.tabId;
+}
+
+/** Return this living page's in-memory tab id, initializing from and clearing sessionStorage once. */
+export function getTabId(): string {
+  attachTabLifecycle();
+  if (currentTabId === null) {
+    currentTabId = readAndTakeStoredTabId() ?? newTabId();
+  }
+  return currentTabId;
+}
+
+if (typeof window !== "undefined") {
+  getTabId();
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose((data: { tabId?: unknown }) => {
+    data.tabId = currentTabId;
+    const target = attachedWindow as WindowWithTabCleanup | null;
+    try {
+      target?.[TAB_LISTENER_CLEANUP]?.();
+    } catch {
+      // Ignore HMR cleanup errors.
+    }
+  });
+}
+
 function storageKey() {
   return new URLSearchParams(location.search).has("watch")
     ? "polytour-viewer-v1"
@@ -269,9 +382,9 @@ export function handleRoomSocketClose(
           )
         : event.reason === "Replaced by newer connection"
           ? translate(
-              "Cette place a été reprise dans un autre onglet. Revenez à l’accueil ou actualisez pour y retourner.",
-              "This seat was reopened in another tab. Return to the home screen or refresh to rejoin.",
-              "Vị trí này đã được mở ở thẻ trình duyệt khác. Hãy tải lại trang hoặc về trang chủ.",
+              "Cette place a été reprise dans un autre onglet. Reconnectez-vous ici ou fermez cet onglet.",
+              "This seat was reopened in another tab. Reconnect here or close this tab.",
+              "Vị trí này đã được mở ở thẻ trình duyệt khác. Hãy kết nối lại tại đây hoặc đóng thẻ này.",
             )
           : event.reason === "Room expired"
             ? translate(
@@ -412,11 +525,12 @@ export function useRoom(
       if (disposed || !credentials) return;
       updateConnection(attempt || retry > 0 ? "reconnecting" : "connecting");
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      const tabProtocol = `tab.${getTabId()}`;
       const ws = new WebSocket(
         `${scheme}://${window.location.host}/ws/room/${credentials.roomCode}`,
         credentials.token === ""
-          ? ["polytour", SPECTATOR_PROTOCOL]
-          : ["polytour", `seat.${credentials.token}`],
+          ? ["polytour", SPECTATOR_PROTOCOL, tabProtocol]
+          : ["polytour", `seat.${credentials.token}`, tabProtocol],
       );
       socket.current = ws;
       debugController.setSocket(ws);
