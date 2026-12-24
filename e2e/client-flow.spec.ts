@@ -1947,7 +1947,9 @@ test("travel, rent protections and exchanges show the complete legal choice", as
               position: 24,
               travelPending: true,
               cash: 2_000_000,
+              // Clear both skill and legacy character fallback so skillBonus() is 0.
               skill: undefined,
+              character: undefined,
             }
           : player,
       ),
