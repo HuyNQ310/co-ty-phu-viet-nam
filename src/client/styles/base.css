@@ -53,7 +53,7 @@ h3 {
   line-height: 1.15;
 }
 a {
-  color: var(--violet-deep);
+  color: var(--nuit);
   font-weight: 700;
   text-underline-offset: 3px;
 }
@@ -103,6 +103,8 @@ a {
   *::after {
     transition-duration: 0s;
     animation-duration: 0s;
+    animation-delay: 0s;
+    animation-iteration-count: 1;
     scroll-behavior: auto;
   }
 }
@@ -113,6 +115,8 @@ a {
     *::after {
       transition-duration: 0s;
       animation-duration: 0s;
+      animation-delay: 0s;
+      animation-iteration-count: 1;
       scroll-behavior: auto;
     }
   }

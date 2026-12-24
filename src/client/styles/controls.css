@@ -24,6 +24,7 @@
   font-family: var(--font-display);
   font-weight: 700;
   line-height: 1.15;
+  font-size: 14px;
   text-decoration: none;
   text-align: center;
   user-select: none;
@@ -85,8 +86,22 @@
   --lip: var(--off-lip);
   --on: var(--off-text);
   --icon-tone: var(--off-lip);
+  border-color: var(--nuit);
   box-shadow: inset 0 -2px 0 var(--off-lip);
+  opacity: 1;
   transform: none;
+}
+.button {
+  min-height: 46px;
+  padding: 12px 18px calc(12px + var(--depth));
+}
+.text-button {
+  --depth: var(--lip-s);
+  border-width: var(--line-w-s);
+  border-radius: 12px;
+  padding: 5px 10px calc(5px + var(--depth));
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 /* Keep the hit target steady when a control shifts under the pointer. */
@@ -216,8 +231,12 @@ input::placeholder {
   border-radius: 50%;
   background: var(--yellow);
   box-shadow: inset 0 -4px 0 var(--yellow-lip);
+  transition: transform var(--fast) var(--ease-out);
 }
 .toy-slider:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.toy-slider:is(:hover, :focus-visible)::-moz-range-thumb {
   transform: scale(1.12);
 }
 .toy-slider:focus-visible {
@@ -228,6 +247,11 @@ input::placeholder {
   cursor: not-allowed;
 }
 .toy-slider:disabled::-webkit-slider-thumb {
+  background: var(--off);
+  box-shadow: inset 0 -4px 0 var(--off-lip);
+  transform: none;
+}
+.toy-slider:disabled::-moz-range-thumb {
   background: var(--off);
   box-shadow: inset 0 -4px 0 var(--off-lip);
   transform: none;

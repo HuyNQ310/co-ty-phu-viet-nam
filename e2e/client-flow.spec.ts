@@ -2529,18 +2529,18 @@ for (const locale of ["fr", "en"] as const) {
     await expect(lastCard).toBeFocused();
     await expect(help).toContainText(
       locale === "fr"
-        ? "Cartes de talent & 12 cartes Troll"
-        : "Skill cards & 12 Troll skills",
+        ? "Cartes de talent et ciblage"
+        : "Skill cards and targeting",
     );
     await expect(help).toContainText(
       locale === "fr"
-        ? "Personnages 3D, garde-robe, photo & modèles .glb"
-        : "3D characters, wardrobe, face photo & .glb portal",
+        ? "Personnages et personnalisation"
+        : "Characters and customization",
     );
     await expect(help).toContainText(
       locale === "fr"
-        ? "Spectateurs & encouragements (CheerBurst)"
-        : "Spectators & cheers (CheerBurst)",
+        ? "Farces, bouclier, spectateurs et salon"
+        : "Pranks, shields, spectators, and lobby",
     );
     await help
       .getByRole("button", {

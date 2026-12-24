@@ -3240,7 +3240,7 @@ function App() {
           ? getBoard(game.config).length
           : undefined
       }
-      className={isGame ? "game-shell" : "lobby-shell"}
+      className={isGame ? "game-shell sunburst" : "lobby-shell sunburst"}
       data-reduced-motion={reducedMotion}
     >
       <StartOrderMoment />
