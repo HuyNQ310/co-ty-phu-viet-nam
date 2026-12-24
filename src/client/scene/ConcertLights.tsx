@@ -366,6 +366,7 @@ export function ConcertHost({
   });
   return (
     <group
+      userData={{ lot: tile }}
       position={[x, LOT_TOP + HOST_BASE, z]}
       rotation={[0, faceRotation(tile), 0]}
     >

@@ -95,15 +95,19 @@ import {
   faceRotation,
   INNER_HALF,
   isCorner,
+  isCrowded,
   LAWN_HALF,
   LAWN_TOP,
   LOT_DEPTH,
+  LOT_FLOOR,
   LOT_GAP,
   LOT_TOP,
   LOT_WIDTH,
+  namedAbove,
   passingSpot,
+  pawnScale,
   pawnSpot,
-  ROAD_TOP,
+  RIM_HALF,
   reserveAnchor,
   SIDE_STEPS,
   screenTop,
@@ -126,8 +130,8 @@ import {
   lawnTexture,
   lotTexture,
   noteTexture,
+  pawnSignTexture,
   powerCutTexture,
-  roadTexture,
   scoreTexture,
   shieldTexture,
   weatherEdges,
@@ -135,6 +139,15 @@ import {
 import { Downtown, type DowntownHandle } from "./Downtown.js";
 import { boardDpr, frameBudget } from "./frame-budget.js";
 import { BeachUmbrella, bake, Landmarks } from "./Landmarks.js";
+import {
+  createKeySettler,
+  KEY_DEPTH,
+  KEY_RISE_STEPS,
+  type LotKeys,
+  lotKeys,
+} from "./lot-keys.js";
+import { hidesPrint } from "./pawn-cover.js";
+import { isSolid, pawnOpacity, resolveOwnSignSeat } from "./pawn-look.js";
 import { Fireworks, Transit } from "./Transit.js";
 import { monumentFlagSpot } from "./town-layout.js";
 import { useBoardView } from "./use-board-view.js";
@@ -154,6 +167,8 @@ type BoardProps = {
   state: PublicState | null;
   glbIds?: Partial<Record<Seat, string | null>>;
   customGlbSeats?: readonly Seat[];
+  /** Seats belonging to this viewer/device; at most one shows the "Bạn" sign. */
+  ownSeats?: readonly Seat[];
   /** Frozen room rules for a lobby preview before the first game snapshot. */
   config?: GameConfig;
   selected: number | null;
@@ -170,6 +185,8 @@ type BoardProps = {
   interactiveZoom?: boolean;
   viewLocked?: boolean;
   rotation?: THREE.Quaternion;
+  viewYaw?: number;
+  viewPitch?: number;
   onBoardHitTest?: (test: BoardHitTest) => void;
   onWebGlAvailableChange?: (available: boolean) => void;
   pan?: BoardPan;
@@ -201,11 +218,24 @@ function choiceTargets(props: BoardProps): readonly number[] | null {
 // OWN-WORLD: ivory lots with colored plots, big printed prices, a mown lawn, toy buildings.
 // STORY: roll, travel left from Start, buy, build, collect; the server owns every rule.
 // FIRST VIEWPORT: a diamond board between four corner players, the choice below it.
-// FORM: large corners (a printed Start, three landmarks), seven deep lots per side, a road.
+// FORM: large corners (a printed Start, three landmarks), deep lots on all four sides with pawns on them and a town center.
 
-const PAWN_SCALE = 0.85;
-// The pawn base sits this far below the pawn group's origin.
-const PAWN_LIFT = 0.03 * PAWN_SCALE;
+// The pawn base sits this far below the pawn group's origin, before scaling.
+const PAWN_BASE = 0.03;
+const PAWN_HEAD = 0.86;
+const PLAYING_SCALE = 1.1;
+const ARROW_HEIGHT = 0.7;
+const ARROW_SIZE = 0.6;
+const NAME_SIZE = 0.64;
+const WAITING_NAME_SIZE = 0.54;
+const NAME_LIFT = 0.28;
+const NAME_GAP = 0.3;
+const DISC_RADIUS = 0.28;
+const WAITING_NAME_ORDER = 1.9;
+const SHAPE_ORDER = 2;
+const SOLID_ORDER = 2.5;
+const SEE_THROUGH_ORDER = 3;
+const SIGN_ORDER = 5;
 const DIE_SIZE = 0.6;
 const DIE_SCALE = 1.25;
 const DIE_REST_Y = LAWN_TOP + (DIE_SIZE * DIE_SCALE) / 2;
@@ -222,15 +252,28 @@ function bankPosition() {
   return [BANK_X, LOT_TOP + 0.12, BANK_Z] as const;
 }
 
-function pawnPosition(seat: Seat, tile: number): [number, number, number] {
-  const [x, z] = pawnSpot(seat, tile);
-  return [x, (isCorner(tile) ? LOT_TOP : ROAD_TOP) + PAWN_LIFT, z];
+function pawnPosition(
+  seat: Seat,
+  tile: number,
+  crowded = false,
+): [number, number, number] {
+  const [x, z] = pawnSpot(seat, tile, crowded);
+  return [x, LOT_TOP + PAWN_BASE * pawnScale(crowded), z];
 }
 
 /** Where a walking pawn touches down on a tile it passes without stopping. */
-function passingPosition(seat: Seat, tile: number): [number, number, number] {
-  const [x, z] = passingSpot(seat, tile);
-  return [x, ROAD_TOP + PAWN_LIFT, z];
+function passingPosition(
+  seat: Seat,
+  tile: number,
+  crowded = false,
+): [number, number, number] {
+  const [x, z] = passingSpot(seat, tile, crowded);
+  return [x, LOT_TOP + PAWN_BASE * pawnScale(crowded), z];
+}
+
+function crowdedMatch(state: PublicState | null | undefined): boolean {
+  if (SIDE_STEPS > 8) return true;
+  return isCrowded(state?.players.length ?? 4);
 }
 
 // Falling streaks and expanding impact rings share board-local coordinates.
@@ -364,6 +407,27 @@ function SeasonalParticles({
   );
 }
 
+/** The rim around the lots and the plate under the middle, with a hollow between. */
+function makeRimGeometry() {
+  const height = BOARD_TOP - LOT_FLOOR;
+  const square = (half: number) =>
+    [
+      [-half, -half],
+      [half, -half],
+      [half, half],
+      [-half, half],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+  const frame = new THREE.Shape(square(RIM_HALF));
+  frame.holes.push(new THREE.Path(square(BOARD_HALF - LOT_GAP / 2)));
+  const plate = new THREE.Shape(square(INNER_HALF + LOT_GAP / 2));
+  return new THREE.ExtrudeGeometry([frame, plate], {
+    depth: height,
+    bevelEnabled: false,
+  })
+    .rotateX(-Math.PI / 2)
+    .translate(0, LOT_FLOOR, 0);
+}
+
 function BoardBase({
   season,
   sky,
@@ -382,7 +446,6 @@ function BoardBase({
     () => lawnTexture(boardRule, boardMap === "vietnam", season),
     [boardRule, boardMap, season],
   );
-  const road = useMemo(() => roadTexture(season, sky), [season, sky]);
   const wet = sky === "rain" || sky === "storm";
   const lawnTint = night
     ? wet
@@ -394,12 +457,11 @@ function BoardBase({
         rain: "#abdbe9",
         storm: "#92bfdc",
       }[sky];
+  const rim = useMemo(() => makeRimGeometry(), []);
   useEffect(() => () => lawn.dispose(), [lawn]);
-  useEffect(() => () => road.dispose(), [road]);
-  // A two-tone edge: a darker base under a lighter rim that frames the lots.
+  useEffect(() => () => rim.dispose(), [rim]);
+  // A two-tone edge: a darker base under a lighter rim hollowed out for the lots.
   const lower = BOARD_HALF * 2 + 0.16;
-  const upper = BOARD_HALF * 2 + 0.08;
-  const seam = 0.1;
   return (
     <group>
       <mesh position={[0, BOARD_BOTTOM - 0.002, 0]} receiveShadow>
@@ -407,33 +469,15 @@ function BoardBase({
         <shadowMaterial opacity={0.13} />
       </mesh>
       <mesh
-        position={[0, (BOARD_BOTTOM + seam) / 2, 0]}
+        position={[0, (BOARD_BOTTOM + LOT_FLOOR) / 2, 0]}
         receiveShadow
         castShadow
       >
-        <boxGeometry args={[lower, seam - BOARD_BOTTOM, lower]} />
+        <boxGeometry args={[lower, LOT_FLOOR - BOARD_BOTTOM, lower]} />
         <meshStandardMaterial color="#a597ad" roughness={1} />
       </mesh>
-      <mesh
-        position={[0, (seam + BOARD_TOP) / 2, 0]}
-        receiveShadow
-        castShadow
-        onAfterRender={onRendered}
-      >
-        <boxGeometry args={[upper, BOARD_TOP - seam, upper]} />
+      <mesh geometry={rim} receiveShadow castShadow onAfterRender={onRendered}>
         <meshStandardMaterial color="#e9e3ed" roughness={1} />
-      </mesh>
-      <mesh
-        position={[0, ROAD_TOP, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[INNER_HALF * 2, INNER_HALF * 2]} />
-        <meshBasicMaterial
-          map={road}
-          color={wet ? "#a6d2f6" : night ? "#bbcdec" : "#ffffff"}
-          toneMapped={false}
-        />
       </mesh>
       <mesh
         position={[0, LAWN_TOP, 0]}
@@ -582,11 +626,11 @@ function BoardTiles({
     for (const tile of board) {
       const [x, z] = tileCenter(tile.index);
       const [along, depth] = tileSize(tile.index);
-      transforms.position.set(x, (BOARD_TOP + LOT_TOP) / 2, z);
+      transforms.position.set(x, (LOT_FLOOR + LOT_TOP) / 2, z);
       transforms.rotation.set(0, tileRotation(tile.index), 0);
       transforms.scale.set(
         along - LOT_GAP,
-        LOT_TOP - BOARD_TOP,
+        LOT_TOP - LOT_FLOOR,
         depth - LOT_GAP,
       );
       transforms.updateMatrix();
@@ -1323,6 +1367,7 @@ function Towns({
       {models.map(({ index, geometry }) => (
         <mesh
           key={index}
+          userData={{ lot: index }}
           ref={(node) => {
             monuments.current[index] = node;
           }}
@@ -1391,11 +1436,9 @@ function ResortProps({ boardRule }: { boardRule: BoardRule }) {
             buildingBandZ(tile.index) + screenTop(tile.index) * 0.04,
           );
           return (
-            <BeachUmbrella
-              key={tile.index}
-              position={[x, LOT_TOP, z]}
-              scale={0.8}
-            />
+            <group key={tile.index} userData={{ lot: tile.index }}>
+              <BeachUmbrella position={[x, LOT_TOP, z]} scale={0.8} />
+            </group>
           );
         })}
     </>
@@ -1512,7 +1555,7 @@ function PickHighlights({
         <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
       {picked !== null && (
-        <group position={[pinX, LOT_TOP, pinZ]}>
+        <group userData={{ lot: picked }} position={[pinX, LOT_TOP, pinZ]}>
           <group ref={pin}>
             <group position={[0, 0.82, 0]}>
               <mesh
@@ -1576,6 +1619,7 @@ function ShieldMarkers({ state }: { state: PublicState | null }) {
           return (
             <sprite
               key={property.tile}
+              userData={{ lot: property.tile }}
               position={[x, LOT_TOP + 0.8, z]}
               scale={[0.46, 0.52, 1]}
               renderOrder={4}
@@ -1613,6 +1657,7 @@ function PowerCutMarker({
   const [x, z] = tileCenter(tile);
   return (
     <sprite
+      userData={{ lot: tile }}
       position={[x, LOT_TOP + (shielded ? 1.16 : 0.72), z]}
       scale={[0.58, 0.29, 1]}
       renderOrder={4}
@@ -1817,8 +1862,12 @@ function FestivalMarkers({
           animated={animated}
         />
       ) : (
-        hostSpot && (
-          <group position={[hostSpot[0], LOT_TOP, hostSpot[1]]}>
+        hostSpot &&
+        hostTile !== null && (
+          <group
+            userData={{ lot: hostTile }}
+            position={[hostSpot[0], LOT_TOP, hostSpot[1]]}
+          >
             <FestivalBeams />
           </group>
         )
@@ -1957,6 +2006,47 @@ function Die({
   );
 }
 
+type NamePlace = "feet" | "head" | "high";
+
+function PawnSign({
+  text,
+  seat,
+  playing,
+  place,
+  y,
+}: {
+  text: string | null;
+  seat: Seat;
+  playing: boolean;
+  place: NamePlace;
+  y: number;
+}) {
+  const below = text !== null && place === "feet";
+  const lift = text !== null && place === "high" ? NAME_LIFT : 0;
+  const texture = useMemo(
+    () => pawnSignTexture(text, seat, playing, below),
+    [text, seat, playing, below],
+  );
+  useEffect(() => () => texture.dispose(), [texture]);
+  const size = text ? (playing ? NAME_SIZE : WAITING_NAME_SIZE) : ARROW_SIZE;
+  return (
+    <sprite
+      name={`pawn-sign-${seat}`}
+      position={[0, below ? 0 : y + lift + size * 0.3, 0]}
+      center={[0.5, below ? 1 + NAME_GAP : 0.5]}
+      scale={[size, size * 0.625, 1]}
+      renderOrder={below && !playing ? WAITING_NAME_ORDER : SIGN_ORDER}
+    >
+      <spriteMaterial
+        map={texture}
+        transparent
+        depthTest={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
 function Pawn({
   leader,
   poor,
@@ -1969,6 +2059,14 @@ function Pawn({
   seat,
   night,
   active,
+  own = false,
+  signed = false,
+  namePlace = "feet",
+  solid = true,
+  place = 0,
+  viewYaw = 0,
+  viewPitch = 0,
+  crowded = false,
   jailed = false,
   animated = true,
   castShadow = true,
@@ -1977,6 +2075,14 @@ function Pawn({
   seat: Seat;
   night: boolean;
   active: boolean;
+  own?: boolean;
+  signed?: boolean;
+  namePlace?: NamePlace;
+  solid?: boolean;
+  place?: number;
+  viewYaw?: number;
+  viewPitch?: number;
+  crowded?: boolean;
   jailed?: boolean;
   animated?: boolean;
   castShadow?: boolean;
@@ -1990,6 +2096,8 @@ function Pawn({
   customGlbSeats?: readonly Seat[];
   groupRef: (group: THREE.Group | null) => void;
 }) {
+  const { t } = useLocale();
+  const { invalidate } = useThree();
   const {
     kind,
     hat,
@@ -2021,6 +2129,11 @@ function Pawn({
     setGlbReadyFor(null);
   }, [glbUrl]);
   const useGlb = glbUrl !== null && glbFailedFor !== glbUrl;
+  const hiding = hidesPrint(seat, place, crowded, viewYaw, viewPitch, useGlb);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: translucency changes require a new frame in demand mode.
+  useEffect(() => {
+    invalidate();
+  }, [solid, hiding, crowded, invalidate]);
   const showMascotFallback = !useGlb || glbReadyFor !== glbUrl;
   const figure = useMemo(
     () =>
@@ -2030,16 +2143,51 @@ function Pawn({
     [showMascotFallback, kind, hat, mood, color, outfit, tone, hair, facePhoto],
   );
   useEffect(() => () => figure?.dispose(), [figure]);
+  const opacity = pawnOpacity(solid, hiding);
   const mascotNode = figure ? (
     <>
-      <mesh geometry={figure} castShadow={castShadow}>
-        <meshStandardMaterial
-          key={String(night)}
-          {...(night ? { onBeforeCompile: litPawns } : {})}
-          vertexColors
-          roughness={0.68}
-        />
-      </mesh>
+      {solid ? (
+        <mesh
+          geometry={figure}
+          castShadow={castShadow}
+          renderOrder={SOLID_ORDER}
+        >
+          <meshStandardMaterial
+            key={`${night}-solid`}
+            {...(night ? { onBeforeCompile: litPawns } : {})}
+            vertexColors
+            roughness={0.68}
+            transparent
+          />
+        </mesh>
+      ) : (
+        <>
+          <mesh
+            geometry={figure}
+            castShadow={castShadow}
+            renderOrder={SHAPE_ORDER}
+          >
+            <meshBasicMaterial
+              transparent
+              colorWrite={false}
+              polygonOffset
+              polygonOffsetFactor={1}
+              polygonOffsetUnits={1}
+            />
+          </mesh>
+          <mesh geometry={figure} renderOrder={SEE_THROUGH_ORDER}>
+            <meshStandardMaterial
+              key={`${night}-wait`}
+              {...(night ? { onBeforeCompile: litPawns } : {})}
+              vertexColors
+              roughness={0.68}
+              transparent
+              opacity={opacity}
+              depthWrite={false}
+            />
+          </mesh>
+        </>
+      )}
       {facePhoto && <FacePhotoHead photo={facePhoto} rimColor={color} />}
     </>
   ) : null;
@@ -2057,8 +2205,14 @@ function Pawn({
     const rattle = animated && t % 4.5 < 0.45 ? Math.sin(t * 28) * 0.015 : 0;
     cageRef.current.position.set(rattle, cageDrop.current * 0.9, 0);
   });
+  const scale = pawnScale(crowded) * (active && crowded ? PLAYING_SCALE : 1);
   return (
-    <group ref={groupRef} position={pawnPosition(seat, 0)}>
+    <group
+      ref={groupRef}
+      name={`pawn-${seat}`}
+      userData={{ seeThrough: !solid }}
+      position={pawnPosition(seat, 0, crowded)}
+    >
       <PartyPawn
         seat={seat}
         flood={flood}
@@ -2067,15 +2221,26 @@ function Pawn({
         stars={stars}
       >
         {active && (
-          <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.2, 0.245, 24]} />
-            <meshBasicMaterial color="#ffcf59" toneMapped={false} />
+          <mesh
+            position={[0, 0.012, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={scale}
+            renderOrder={SOLID_ORDER}
+          >
+            <circleGeometry args={[DISC_RADIUS, 28]} />
+            <meshBasicMaterial color="#ffcf59" transparent toneMapped={false} />
           </mesh>
         )}
-        <group
-          rotation={[0, Math.PI / 4, 0]}
-          scale={SIDE_STEPS === 8 ? PAWN_SCALE : 0.56}
-        >
+        {signed && (active || own) && (
+          <PawnSign
+            text={own ? t("Vous", "You", "Bạn") : null}
+            seat={seat}
+            playing={active}
+            place={namePlace}
+            y={Math.max(PAWN_HEAD * scale, ARROW_HEIGHT)}
+          />
+        )}
+        <group rotation={[0, Math.PI / 4, 0]} scale={scale}>
           {useGlb && glbUrl ? (
             <GlbCharacter
               url={glbUrl}
@@ -2088,6 +2253,8 @@ function Pawn({
               night={night}
               animated={animated}
               castShadow={castShadow}
+              opacity={opacity}
+              renderOrder={solid ? SOLID_ORDER : SEE_THROUGH_ORDER}
               fallback={mascotNode}
               onReady={() => setGlbReadyFor(glbUrl)}
               onError={() => setGlbFailedFor(glbUrl)}
@@ -2148,18 +2315,38 @@ function Pawn({
                   <mesh key={`${bx}-${bz}`} position={[bx, 0.45, bz]}>
                     <cylinderGeometry args={[0.018, 0.018, 0.9, 6]} />
                     <meshStandardMaterial
-                      color="#3a4048"
-                      metalness={0.65}
-                      roughness={0.32}
+                      color="#4f5763"
+                      metalness={0.35}
+                      roughness={0.55}
                     />
                   </mesh>
                 ))}
+                {[-0.28, 0.28].map((edge) => (
+                  <group key={`rim-${edge}`}>
+                    <mesh position={[0, 0.88, edge]}>
+                      <boxGeometry args={[0.6, 0.032, 0.032]} />
+                      <meshStandardMaterial
+                        color="#4f5763"
+                        metalness={0.35}
+                        roughness={0.55}
+                      />
+                    </mesh>
+                    <mesh position={[edge, 0.88, 0]}>
+                      <boxGeometry args={[0.032, 0.032, 0.6]} />
+                      <meshStandardMaterial
+                        color="#4f5763"
+                        metalness={0.35}
+                        roughness={0.55}
+                      />
+                    </mesh>
+                  </group>
+                ))}
                 <mesh position={[0, 0.88, 0]}>
-                  <boxGeometry args={[0.62, 0.035, 0.62]} />
+                  <boxGeometry args={[0.58, 0.024, 0.024]} />
                   <meshStandardMaterial
-                    color="#2f353d"
-                    metalness={0.6}
-                    roughness={0.38}
+                    color="#4f5763"
+                    metalness={0.35}
+                    roughness={0.55}
                   />
                 </mesh>
               </group>
@@ -2453,6 +2640,7 @@ function SceneContent(
   const budget = useMemo(frameBudget, []);
   const lastShadow = useRef({ at: -Infinity, frame: 0, state, rotation, busy });
   useFrame(({ clock }, delta) => {
+    keys.current?.hold();
     const light = sun.current;
     if (!document.hidden && (ambient || busy)) {
       const next = budget(delta * 1000);
@@ -2517,6 +2705,10 @@ function SceneContent(
   const towns = useRef<TownsHandle | null>(null);
   const downtown = useRef<DowntownHandle | null>(null);
   const growth = useMemo(() => ({ tile: 0, progress: 0 }), []);
+  /** Everything that stands on the spaces, except the pawns. */
+  const lots = useRef<THREE.Group>(null);
+  /** The spaces while a pawn walks over them, and the last one springing back. */
+  const keys = useRef<LotKeys | null>(null);
   const pulse = useRef<THREE.Mesh>(null);
   const destination = useRef<THREE.Mesh>(null);
   const destinationOutlines = useMemo(
@@ -2635,6 +2827,27 @@ function SceneContent(
     }
     let propertyEffectGeneration = 0;
     let cashEffectGeneration = 0;
+    let mounted = true;
+    const keySettler = createKeySettler({
+      invalidate,
+      getActive: () => keys.current,
+      setActive: (next) => {
+        keys.current = next;
+      },
+      tween: (key, rate, onUpdate, onComplete) => {
+        const tween = gsap.to(key, {
+          offset: 0,
+          duration: 0.3,
+          ease: "back.out(1.4)",
+          onUpdate,
+          onComplete,
+        });
+        tween.timeScale(rate);
+        return tween;
+      },
+    });
+    const restKeys = keySettler.rest;
+    const settleKey = keySettler.settle;
     function showScore(roll: PublicState["lastRoll"]) {
       const sprite = score.current;
       if (!sprite) return;
@@ -2668,11 +2881,13 @@ function SceneContent(
       const mark = destination.current;
       if (!mark) return;
       mark.visible = tile !== null;
+      mark.userData.lot = tile ?? null;
       if (tile !== null) {
         const [x, z] = tileCenter(tile);
         mark.geometry = isCorner(tile)
           ? destinationOutlines.corner
           : destinationOutlines.lot;
+        mark.userData.lot = tile;
         mark.position.set(x, LOT_TOP + 0.004, z);
         mark.rotation.set(-Math.PI / 2, 0, tileRotation(tile));
         if (mark.material instanceof THREE.MeshBasicMaterial)
@@ -2681,14 +2896,21 @@ function SceneContent(
       invalidate();
     }
     function snap(next: PublicState | null) {
+      restKeys();
       if (diceFx.current) diceFx.current.visible = false;
       clearTrip();
-      if (destination.current) destination.current.visible = false;
+      if (destination.current) {
+        destination.current.visible = false;
+        destination.current.userData.lot = null;
+      }
       if (cashFlight.current) cashFlight.current.visible = false;
+      const crowded = crowdedMatch(next);
       for (const player of next?.players ?? []) {
         const pawn = pawns.current[player.seat];
         if (!pawn) continue;
-        pawn.position.set(...pawnPosition(player.seat, player.position));
+        pawn.position.set(
+          ...pawnPosition(player.seat, player.position, crowded),
+        );
         pawn.scale.set(1, 1, 1);
         pawn.visible = !player.bankrupt;
       }
@@ -2715,11 +2937,15 @@ function SceneContent(
         done();
       }
       timelines.current.clear();
+      restKeys();
       if (pulse.current) pulse.current.visible = false;
-      if (destination.current) destination.current.visible = false;
+      if (destination.current) {
+        destination.current.visible = false;
+        destination.current.userData.lot = null;
+      }
       if (sparks.current) sparks.current.visible = false;
       if (cashFlight.current) cashFlight.current.visible = false;
-      invalidate();
+      if (mounted) invalidate();
     }
     function play(
       build: (timeline: gsap.core.Timeline) => void,
@@ -2952,7 +3178,7 @@ function SceneContent(
       invalidate();
       return true;
     }
-    return director.register({
+    const unregister = director.register({
       snap,
       cancel,
       animate: async (event, context) => {
@@ -3178,11 +3404,13 @@ function SceneContent(
               showGain(0, salary.event.amount, context),
             );
           };
+          const crowded = crowdedMatch(context.next);
+          restKeys();
           const jet = plane.current;
           if (flightSeat === event.seat && jet) {
             flightSeat = null;
             const generation = ++trip;
-            const [x, y, z] = pawnPosition(event.seat, event.position);
+            const [x, y, z] = pawnPosition(event.seat, event.position, crowded);
             const start = pawn.position.clone(),
               progress = { t: 0 };
             const duration =
@@ -3222,11 +3450,17 @@ function SceneContent(
             pawn.position.set(x, y, z);
             pawn.visible = true;
             invalidate();
-          } else
+          } else {
+            let walked: LotKeys | null = null;
+            let landedY = LOT_TOP + PAWN_BASE * pawnScale(crowded);
             await play((timeline) => {
               if (steps === 0) {
                 // A move without a route: one long leap to the destination.
-                const [x, y, z] = pawnPosition(event.seat, event.position);
+                const [x, y, z] = pawnPosition(
+                  event.seat,
+                  event.position,
+                  crowded,
+                );
                 const half = DECISION_TIMING.jumpAnimation / 2000;
                 timeline.to(pawn.position, {
                   x,
@@ -3246,10 +3480,9 @@ function SceneContent(
                 );
                 timeline.call(paySalary, [], half * 2);
               } else {
-                // A board-game walk: one hop per tile, a settle on the last.
-                // Corners passed on the way are turned on the road. World Tour
-                // and card moves follow the same road past Start, hopping
-                // faster and lower to fit the longest dice walk.
+                // A board-game walk: pawns hop from lot to lot with no inner road.
+                // Each space sinks like a piano key as the pawn lands and springs
+                // back up over the next KEY_RISE_STEPS hops. Off with reduced motion.
                 const count = Math.abs(steps);
                 const pace =
                   Math.min(
@@ -3258,14 +3491,25 @@ function SceneContent(
                   ) / DECISION_TIMING.stepAnimation;
                 const duration = (DECISION_TIMING.stepAnimation / 1000) * pace;
                 const lift = 0.5 * pace;
+                const offsets = Array.from({ length }, () => 0);
+                if (!context.reducedMotion && lots.current) {
+                  walked = keys.current = lotKeys(
+                    lots.current,
+                    pawns.current.filter(
+                      (other): other is THREE.Group =>
+                        other !== null && other !== pawn,
+                    ),
+                  );
+                }
                 for (let step = 1; step <= count; step++) {
                   const tile =
                     (((from + step * Math.sign(steps)) % length) + length) %
                     length;
                   const last = step === count;
                   const [x, y, z] = last
-                    ? pawnPosition(event.seat, tile)
-                    : passingPosition(event.seat, tile);
+                    ? pawnPosition(event.seat, tile, crowded)
+                    : passingPosition(event.seat, tile, crowded);
+                  if (last) landedY = y;
                   const at = (step - 1) * duration;
                   if (tile === 0)
                     timeline.call(paySalary, [], at + duration * 0.9);
@@ -3287,35 +3531,73 @@ function SceneContent(
                     pawn.position,
                     {
                       y,
-                      duration: duration * 0.58,
+                      duration: context.reducedMotion
+                        ? duration * 0.58
+                        : duration * 0.46,
                       ease: last ? "bounce.out" : "power2.in",
                     },
                     at + duration * 0.42,
                   );
-                  if (last && !context.reducedMotion) {
-                    timeline.fromTo(
-                      pawn.scale,
-                      { y: 0.82, x: 1.12, z: 1.12 },
-                      {
-                        y: 1,
-                        x: 1,
-                        z: 1,
-                        duration: 0.22,
-                        ease: "elastic.out(1, 0.45)",
-                        immediateRender: false,
-                      },
-                      at + duration * 0.82,
+                  if (!context.reducedMotion) {
+                    const press = {
+                      duration: duration * 0.12,
+                      ease: "power1.out",
+                    };
+                    const onUpdate = () =>
+                      keys.current?.move(tile, offsets[tile]);
+                    timeline.to(
+                      pawn.position,
+                      { y: y - KEY_DEPTH, ...press },
+                      at + duration * 0.88,
                     );
+                    timeline.to(
+                      offsets,
+                      { [tile]: -KEY_DEPTH, onUpdate, ...press },
+                      at + duration * 0.88,
+                    );
+                    if (!last) {
+                      const rise =
+                        duration * Math.min(KEY_RISE_STEPS, count - step);
+                      timeline.to(
+                        offsets,
+                        {
+                          [tile]: 0,
+                          onUpdate,
+                          duration: rise,
+                          ease: "back.out(1.4)",
+                        },
+                        at + duration,
+                      );
+                    } else {
+                      timeline.fromTo(
+                        pawn.scale,
+                        { y: 0.82, x: 1.12, z: 1.12 },
+                        {
+                          y: 1,
+                          x: 1,
+                          z: 1,
+                          duration: 0.22,
+                          ease: "elastic.out(1, 0.45)",
+                          immediateRender: false,
+                        },
+                        at + duration * 0.82,
+                      );
+                    }
                   }
                 }
               }
             }, context);
+            if (walked && walked === keys.current) {
+              settleKey(event.position, pawn, landedY, context.playbackRate);
+            }
+          }
           paySalary();
           await Promise.all(pending);
         } else if (
           event.type === "SentToIsland" ||
           event.type === "PlayerBankrupt"
         ) {
+          restKeys();
           const pawn = pawns.current[event.seat];
           if (!pawn) return;
           if (event.type === "PlayerBankrupt") {
@@ -3371,7 +3653,11 @@ function SceneContent(
           } else if (patrol.current && boardMap === "vietnam") {
             const car = patrol.current;
             const generation = ++trip;
-            const [x, y, z] = pawnPosition(event.seat, SIDE_STEPS);
+            const [x, y, z] = pawnPosition(
+              event.seat,
+              SIDE_STEPS,
+              crowdedMatch(context.next),
+            );
             playPoliceSiren();
             onPrisonMomentRef.current?.({
               kind: "caught",
@@ -3433,6 +3719,7 @@ function SceneContent(
             if (boardMap === "vietnam") playPrisonClang();
           }
         } else if (event.type === "LeftIsland") {
+          restKeys();
           const pawn = pawns.current[event.seat];
           playFreedomFanfare();
           onPrisonMomentRef.current?.({
@@ -3460,6 +3747,7 @@ function SceneContent(
           event.type === "PropertyUpgraded" ||
           event.type === "BoughtOut"
         ) {
+          restKeys();
           const ring = pulse.current;
           if (!ring) return;
           const effectGeneration = ++propertyEffectGeneration;
@@ -3539,6 +3827,7 @@ function SceneContent(
             invalidate();
           }
         } else if (event.type === "PropertySold") {
+          restKeys();
           const ring = pulse.current;
           const burst = sparks.current;
           if (ring && burst && !context.reducedMotion) {
@@ -3572,6 +3861,7 @@ function SceneContent(
             }, context);
           }
         } else if (event.type === "PropertyDowngraded") {
+          restKeys();
           // Earthquake: the city shakes on its lot, sinks into a cloud of
           // dust, then whatever still stands rises again. The roofs keep the
           // owner's colour, so everyone sees whose city was hit.
@@ -3675,6 +3965,7 @@ function SceneContent(
             context,
           );
         } else if (event.type === "PropertyGiven") {
+          restKeys();
           towns.current?.draw(context.next, null);
           await flash(
             event.tile,
@@ -3692,6 +3983,7 @@ function SceneContent(
             context,
           );
         } else if (event.type === "PropertiesSwapped") {
+          restKeys();
           // Both cities change roofs at once; a ring in each new owner's
           // colour marks one lot after the other.
           towns.current?.draw(context.next, null);
@@ -3713,6 +4005,11 @@ function SceneContent(
         }
       },
     });
+    return () => {
+      mounted = false;
+      keySettler.dispose();
+      unregister();
+    };
   }, [
     boardMap,
     preview,
@@ -3814,25 +4111,6 @@ function SceneContent(
             KEEP_CARDS.map((card) => (
               <HeldCards key={card} state={state} card={card} />
             ))}
-          <BoardTiles {...props} />
-          <TileFocus {...props} />
-          {!preview && props.targets && (
-            <PickHighlights
-              key={props.pickKey}
-              targets={props.targets}
-              picked={
-                chosen != null && props.targets.includes(chosen) ? chosen : null
-              }
-              color={PLAYER_COLORS[props.pickSeat ?? state?.pending?.seat ?? 0]}
-              lowGraphics={props.lowGraphics}
-            />
-          )}
-          <Towns
-            state={state}
-            config={boardConfig}
-            preview={preview}
-            handle={towns}
-          />
           <group scale={TOWN_SCALE} position-y={LAWN_TOP * (1 - TOWN_SCALE)}>
             <Downtown
               state={state}
@@ -3842,63 +4120,147 @@ function SceneContent(
               handle={downtown}
             />
           </group>
-          <ResortProps boardRule={rule} />
-          <FestivalMarkers state={state} animated={ambient} />
-          {!preview && <ShieldMarkers state={state} />}
-          {!preview && <PowerCutMarkers state={state} />}
-          <Landmarks
-            boardRule={rule}
-            state={state}
-            animated={ambient}
-            lowGraphics={props.lowGraphics}
-          />
-          {(state && !preview
-            ? state.players.map((player) => player.seat)
-            : ([0, 1, 2, 3, 4, 5, 6, 7] as const).slice(0, SIDE_STEPS - 4)
-          ).map((seat) => (
-            <Pawn
-              leader={leader === seat}
-              poor={
-                !!state?.players.some(
-                  (p) => p.seat === seat && !p.bankrupt && p.cash <= 100000,
-                )
-              }
-              stars={state?.wanted?.seat === seat ? state.wanted.stars : 0}
-              flood={
-                state?.worldEvent?.kind === "flood" &&
-                state.config.partyEffects !== false &&
-                state.config.vietnamEvents !== false
-              }
-              look={state?.players.find((p) => p.seat === seat)?.character}
-              glbId={props.glbIds?.[seat]}
-              customGlbSeats={props.customGlbSeats}
-              night={night}
-              jailed={Boolean(
-                !preview &&
-                  state?.players.find((p) => p.seat === seat)?.onIsland,
-              )}
-              animated={ambient}
-              castShadow={!props.lowGraphics && props.quality === 0}
-              expression={
-                state?.players.find((p) => p.seat === seat)?.onIsland
-                  ? 3
-                  : state?.lastRoll?.seat === seat &&
-                      state.lastRoll.dice[0] === state.lastRoll.dice[1]
-                    ? 2
-                    : undefined
-              }
-              key={seat}
-              seat={seat}
-              active={
-                !preview &&
-                state?.status === "active" &&
-                (state.pending?.seat ?? state.activeSeat) === seat
-              }
-              groupRef={(group) => {
-                pawns.current[seat] = group;
-              }}
+          <group ref={lots}>
+            <BoardTiles {...props} />
+            <TileFocus {...props} />
+            {!preview && props.targets && (
+              <PickHighlights
+                key={props.pickKey}
+                targets={props.targets}
+                picked={
+                  chosen != null && props.targets.includes(chosen)
+                    ? chosen
+                    : null
+                }
+                color={
+                  PLAYER_COLORS[props.pickSeat ?? state?.pending?.seat ?? 0]
+                }
+                lowGraphics={props.lowGraphics}
+              />
+            )}
+            <Towns
+              state={state}
+              config={boardConfig}
+              preview={preview}
+              handle={towns}
             />
-          ))}
+            <ResortProps boardRule={rule} />
+            <FestivalMarkers state={state} animated={ambient} />
+            {!preview && <ShieldMarkers state={state} />}
+            {!preview && <PowerCutMarkers state={state} />}
+            <Landmarks
+              boardRule={rule}
+              state={state}
+              animated={ambient}
+              lowGraphics={props.lowGraphics}
+            />
+            <mesh
+              ref={destination}
+              visible={false}
+              geometry={destinationOutlines.lot}
+              renderOrder={2}
+            >
+              <meshBasicMaterial color="#e8a321" toneMapped={false} />
+            </mesh>
+            {!preview &&
+              hazard &&
+              disasterIcon(hazard.kind) &&
+              hazard.tiles.map((tile) => (
+                <DisasterSite
+                  key={`${state?.round}-${tile}`}
+                  tile={tile}
+                  kind={hazard.kind}
+                  animate={!reducedMotion && !!festival && !props.lowGraphics}
+                />
+              ))}
+          </group>
+          {(() => {
+            const crowded = crowdedMatch(state);
+            const seated =
+              state && !preview
+                ? state.players.map((player) => player.seat)
+                : ([0, 1, 2, 3, 4, 5, 6, 7] as const).slice(0, SIDE_STEPS - 4);
+            const positionOf = (s: Seat) =>
+              state?.players.find((p) => p.seat === s)?.position ?? 0;
+            const activeSeat =
+              !preview && state?.status === "active"
+                ? (state.pending?.seat ?? state.activeSeat)
+                : null;
+            const yaw = props.viewYaw ?? 0;
+            const pitch = props.viewPitch ?? 0;
+            const signedSeat = preview
+              ? null
+              : resolveOwnSignSeat(props.ownSeats, activeSeat);
+            return seated.map((seat) => {
+              const place = positionOf(seat);
+              const neighbours = seated.filter(
+                (other) => positionOf(other) === place,
+              );
+              const above = namedAbove(seat, place, neighbours, crowded);
+              const beside =
+                activeSeat !== null &&
+                activeSeat !== seat &&
+                positionOf(activeSeat) === place;
+              const namePlace: NamePlace = above
+                ? beside
+                  ? "high"
+                  : "head"
+                : "feet";
+              const own = signedSeat === seat;
+              return (
+                <Pawn
+                  leader={leader === seat}
+                  own={own}
+                  signed={!preview && state?.status === "active"}
+                  namePlace={namePlace}
+                  crowded={crowded}
+                  solid={isSolid(state, seat, preview)}
+                  place={place}
+                  viewYaw={yaw}
+                  viewPitch={pitch}
+                  poor={
+                    !!state?.players.some(
+                      (p) => p.seat === seat && !p.bankrupt && p.cash <= 100000,
+                    )
+                  }
+                  stars={state?.wanted?.seat === seat ? state.wanted.stars : 0}
+                  flood={
+                    state?.worldEvent?.kind === "flood" &&
+                    state.config.partyEffects !== false &&
+                    state.config.vietnamEvents !== false
+                  }
+                  look={state?.players.find((p) => p.seat === seat)?.character}
+                  glbId={props.glbIds?.[seat]}
+                  customGlbSeats={props.customGlbSeats}
+                  night={night}
+                  jailed={Boolean(
+                    !preview &&
+                      state?.players.find((p) => p.seat === seat)?.onIsland,
+                  )}
+                  animated={ambient}
+                  castShadow={!props.lowGraphics && props.quality === 0}
+                  expression={
+                    state?.players.find((p) => p.seat === seat)?.onIsland
+                      ? 3
+                      : state?.lastRoll?.seat === seat &&
+                          state.lastRoll.dice[0] === state.lastRoll.dice[1]
+                        ? 2
+                        : undefined
+                  }
+                  key={seat}
+                  seat={seat}
+                  active={
+                    !preview &&
+                    state?.status === "active" &&
+                    (state.pending?.seat ?? state.activeSeat) === seat
+                  }
+                  groupRef={(group) => {
+                    pawns.current[seat] = group;
+                  }}
+                />
+              );
+            });
+          })()}
           <group scale={TOWN_SCALE} position-y={LAWN_TOP * (1 - TOWN_SCALE)}>
             {!preview && (
               <instancedMesh
@@ -3945,14 +4307,7 @@ function SceneContent(
               />
             </sprite>
           </group>
-          <mesh
-            ref={destination}
-            visible={false}
-            geometry={destinationOutlines.lot}
-            renderOrder={2}
-          >
-            <meshBasicMaterial color="#e8a321" toneMapped={false} />
-          </mesh>
+
           <sprite ref={gain} visible={false} renderOrder={6}>
             <spriteMaterial depthTest={false} transparent toneMapped={false} />
           </sprite>
@@ -3978,30 +4333,34 @@ function SceneContent(
           {!preview && (
             <>
               <Transit plane={plane} patrol={patrol} />
-              {hazard &&
-                disasterIcon(hazard.kind) &&
-                hazard.tiles.map((tile) => (
-                  <DisasterSite
-                    key={state?.round + "-" + tile}
-                    tile={tile}
-                    kind={hazard.kind}
-                    animate={!reducedMotion && !!festival && !props.lowGraphics}
-                  />
-                ))}
+
               {state?.wanted && (
-                <group position={pawnPosition(0, state.wanted.checkpoint)}>
+                <group
+                  position={pawnPosition(
+                    0,
+                    state.wanted.checkpoint,
+                    crowdedMatch(state),
+                  )}
+                >
                   <Badge icon="🚧" size={0.66} y={0.55} />
                 </group>
               )}
               <Fireworks launch={fireworks} />
               {celebration === "victory" &&
                 [0, 1, 2, 3].map((n) => (
-                  <group key={n} position={pawnPosition(0, n * SIDE_STEPS)}>
+                  <group
+                    key={n}
+                    position={pawnPosition(
+                      0,
+                      n * SIDE_STEPS,
+                      crowdedMatch(state),
+                    )}
+                  >
                     <Badge icon="🇻🇳" y={1.15} />
                   </group>
                 ))}
               {celebration === "danang" && site !== undefined && (
-                <group position={pawnPosition(0, site)}>
+                <group position={pawnPosition(0, site, crowdedMatch(state))}>
                   <Badge icon="🎆" y={1.25} />
                 </group>
               )}
@@ -4216,12 +4575,19 @@ export default function BoardScene(props: BoardProps) {
     (index: number) => selectRef.current(index),
     [],
   );
+  const viewPitch = THREE.MathUtils.clamp(
+    orientation.pitch + opening.pitch,
+    BOARD_ELEVATION.min - BOARD_ELEVATION.default,
+    BOARD_ELEVATION.max - BOARD_ELEVATION.default,
+  );
   const resolvedProps = {
     ...props,
     onSelect: handleSelect,
     zoom,
     pan,
     rotation,
+    viewYaw: orientation.yaw + opening.yaw,
+    viewPitch,
     onBoardHitTest: setHitTest,
     targets: choiceTargets(props),
   };
@@ -4341,7 +4707,7 @@ function DisasterSite({
     };
   }, [animate, active, invalidate, kind]);
   return (
-    <group position={[x, LOT_TOP + 0.018, z]}>
+    <group userData={{ lot: tile }} position={[x, LOT_TOP + 0.018, z]}>
       <mesh rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.44, 0.51, 24]} />
         <meshBasicMaterial color={color} toneMapped={false} />

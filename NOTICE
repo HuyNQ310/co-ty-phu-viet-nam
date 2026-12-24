@@ -2,8 +2,8 @@ Co Ty Phu Viet Nam
 ==================
 
 This repository includes UI design tokens, stylesheet patterns, SVG icon shapes,
-player-contrast helpers, audio engine architecture, audio UI components, and
-audio processing scripts adapted from Polytour
+player-contrast helpers, 3D board mechanics, audio engine architecture, audio UI
+components, and audio processing scripts adapted from Polytour
 (https://github.com/Rusutsu-Studios/Polytour, branch `claude/ui-grand-jeu`,
 commit `8ffc420`), licensed under the Apache License, Version 2.0 (Apache-2.0).
 See LICENSE for the full license text.
@@ -44,6 +44,21 @@ Adapted audio components and scripts from commit 8ffc420:
 3. Audio processing scripts (`tools/audio/`)
    - Scripts for downloading, normalizing, trimming, re-encoding, and verifying
      audio assets and generating `public/assets/audio/CREDITS.md`.
+
+Adapted board and scene mechanics (3D board layout, piano-key lot depression,
+pawn translucency, card and pavement textures) from commit 8ffc420, including
+concepts from commits `835ff35` and `82abffc`:
+- `src/client/scene/board-layout.ts` (no inner road, 4-band lot layout with
+  PAWN_BAND, ROOMY/CROWDED multi-pawn slots, scaled town center support)
+- `src/client/scene/lot-keys.ts` (piano-key lot depression and spring-back for
+  slabs, prints, buildings, markers, landmarks, and waiting pawns)
+- `src/client/scene/pawn-look.ts` (active vs. waiting pawn translucency rule)
+- `src/client/scene/pawn-cover.ts` (screen-space lot print coverage checks)
+- `src/client/scene/board-textures.ts` (4-band lot texture, pawn pavement band,
+  Chance drawn cards, viewer pawn sign)
+- `src/client/scene/BoardScene.tsx`, `GlbCharacter.tsx`, `Landmarks.tsx`,
+  `ConcertLights.tsx` (hollow rim geometry, lot-key integration, translucent
+  GLB characters, owner-tinted rent strip and viewer sign)
 
 Third-party assets and fonts:
 1. Audio assets (`public/assets/audio/`)
