@@ -80,7 +80,7 @@
   justify-content: center;
   border-radius: 14px;
   color: #fffaf0;
-  background: #236cce;
+  background: var(--violet);
   box-shadow: 0 4px 0 #194d99;
 }
 .chance-continue:hover:not(:disabled) {

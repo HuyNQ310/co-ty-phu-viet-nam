@@ -9,15 +9,15 @@
   border: 0;
   border-radius: 16px;
   overflow: visible;
-  color: #173b45;
+  color: var(--nuit);
   background: #fffaf0;
   box-shadow:
     0 5px 0 #8b9879,
-    0 20px 58px #173b454d;
+    0 20px 58px color-mix(in srgb, var(--nuit) 30%, transparent);
 }
 
 .pause-dialog::backdrop {
-  background: #173b456b;
+  background: color-mix(in srgb, var(--nuit) 42%, transparent);
 }
 
 .pause-dialog[data-debug="true"] {
@@ -38,8 +38,8 @@
   padding: 12px 64px;
   border-radius: 6px;
   color: #fffaf0;
-  background: #236cce;
-  box-shadow: 0 4px 0 #e5b344;
+  background: var(--violet);
+  box-shadow: 0 4px 0 var(--yellow-lip);
 }
 
 .pause-dialog-header h2 {
@@ -70,7 +70,7 @@
   border: 0;
   border-radius: 7px;
   color: #fffaf0;
-  background: #1856a7;
+  background: var(--violet-deep);
 }
 
 .pause-close {
@@ -183,22 +183,22 @@
 
 .pause-primary {
   color: #fffaf0;
-  background: #236cce;
-  box-shadow: 0 4px 0 #1856a7;
+  background: var(--violet);
+  box-shadow: 0 4px 0 var(--violet-deep);
 }
 
 .pause-primary:hover {
-  background: #185dbb;
+  background: var(--violet-high);
 }
 
 .pause-secondary {
-  color: #173b45;
-  background: #e4f2e8;
-  box-shadow: 0 3px 0 #a9cabc;
+  color: var(--nuit);
+  background: var(--surface-soft);
+  box-shadow: 0 3px 0 var(--edge);
 }
 
 .pause-secondary:hover {
-  background: #d6eade;
+  background: var(--surface-deep);
 }
 
 .pause-leave {
@@ -242,12 +242,12 @@
 }
 
 .pause-tabs button:hover {
-  background: #e4f2e8;
+  background: var(--surface-soft);
 }
 
 .pause-tabs button[aria-selected="true"] {
   color: #fffaf0;
-  background: #236cce;
+  background: var(--violet);
 }
 
 .pause-tab-panel {
@@ -284,7 +284,7 @@
   padding: 9px 12px;
   border: 1px solid #759ca4;
   border-radius: 7px;
-  color: #173b45;
+  color: var(--nuit);
   background: #fffaf0;
   font-size: 15px;
 }
@@ -317,7 +317,7 @@
   min-height: 44px;
   padding: 8px 12px;
   border-radius: 7px;
-  background: #e4f2e8;
+  background: var(--surface-soft);
   font-size: 15px;
   font-weight: 700;
 }
@@ -351,7 +351,7 @@
   padding: 12px;
   border: 2px solid #759ca4;
   border-radius: 8px;
-  color: #173b45;
+  color: var(--nuit);
   background: #fffaf0;
   font-size: 16px;
   font-weight: 750;
@@ -359,28 +359,28 @@
 }
 
 .graphics-quality-option:hover {
-  background: #e4f2e8;
+  background: var(--surface-soft);
 }
 
 .graphics-quality-option[data-selected="true"] {
-  border-color: #1856a7;
+  border-color: var(--violet-deep);
   color: #fffaf0;
-  background: #236cce;
+  background: var(--violet);
 }
 
 .graphics-quality-option[data-selected="true"]:hover {
-  background: #185dbb;
+  background: var(--violet-high);
 }
 
 .graphics-quality-option input {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: #1856a7;
+  accent-color: var(--violet-deep);
 }
 
 .graphics-quality-option:has(input:focus-visible) {
-  outline: 3px solid #173b45;
+  outline: 3px solid var(--nuit);
   outline-offset: 4px;
 }
 
@@ -423,24 +423,24 @@
 }
 
 .settings-motion-options label:hover {
-  background: #e4f2e8;
+  background: var(--surface-soft);
 }
 
 .settings-motion-options label[data-selected="true"] {
-  border-color: #1856a7;
+  border-color: var(--violet-deep);
   color: #fffaf0;
-  background: #236cce;
+  background: var(--violet);
 }
 
 .settings-motion-options input {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: #1856a7;
+  accent-color: var(--violet-deep);
 }
 
 .settings-motion-options label:has(input:focus-visible) {
-  outline: 3px solid #173b45;
+  outline: 3px solid var(--nuit);
   outline-offset: 4px;
 }
 
@@ -479,11 +479,11 @@
   padding: 8px 12px;
   border: 0;
   border-radius: 7px;
-  color: #173b45;
-  background: #e4f2e8;
+  color: var(--nuit);
+  background: var(--surface-soft);
   font-size: 20px;
   font-weight: 650;
-  box-shadow: 0 3px 0 #a9cabc;
+  box-shadow: 0 3px 0 var(--edge);
 }
 
 .pause-view-default {
@@ -509,7 +509,7 @@
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: #1856a7;
+  accent-color: var(--violet-deep);
 }
 
 .pause-zoom-row {
@@ -532,7 +532,7 @@
   min-width: 0;
   height: 32px;
   margin: 0;
-  accent-color: #236cce;
+  accent-color: var(--violet);
   cursor: pointer;
 }
 
@@ -542,7 +542,7 @@
 }
 
 .pause-zoom button:hover:not(:is(:disabled, [aria-disabled="true"])) {
-  background: #d6eade;
+  background: var(--surface-deep);
 }
 
 .pause-zoom button:is(:disabled, [aria-disabled="true"]) {
@@ -727,7 +727,7 @@
 }
 
 .room-debug-peers li[data-own="true"] .room-debug-player {
-  color: #1856a7;
+  color: var(--violet-deep);
 }
 
 .room-debug-arrow {
@@ -746,7 +746,7 @@
   margin: 10px 0 18px;
   padding: 10px 12px;
   border-radius: 7px;
-  background: #e4f2e8;
+  background: var(--surface-soft);
   font-size: 14px;
 }
 
@@ -829,14 +829,14 @@
 
 .room-debug-chart-line {
   fill: none;
-  stroke: #236cce;
+  stroke: var(--violet);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .room-debug-chart-point {
-  fill: #236cce;
+  fill: var(--violet);
 }
 
 .room-debug-chart-empty {
@@ -870,7 +870,7 @@
 }
 
 .pause-dialog :is(button, select, input, .pause-tab-panel):focus-visible {
-  outline: 3px solid #173b45;
+  outline: 3px solid var(--nuit);
   outline-offset: 4px;
 }
 

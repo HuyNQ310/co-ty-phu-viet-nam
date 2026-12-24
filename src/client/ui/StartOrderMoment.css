@@ -167,7 +167,7 @@
   min-width: 180px;
   justify-content: center;
   color: #fffaf0;
-  background: #236cce;
+  background: var(--violet);
   box-shadow: 0 4px 0 #194d99;
 }
 .start-order-continue:hover:not(:disabled) {

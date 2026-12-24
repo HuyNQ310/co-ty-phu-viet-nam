@@ -73,3 +73,88 @@ describe("player contrast colours", () => {
     expect(vars["--player-ink"]).toBe("#2a1a5e");
   });
 });
+
+describe("Grand Jeu softened palette contrast", () => {
+  // Mirrors src/client/styles/tokens.css (workerd Vitest strips CSS imports).
+  const TOKENS = {
+    nuit: "#3a2f63",
+    "nuit-soft": "#5f5580",
+    edge: "#6e6599",
+    sky: "#a9dcf0",
+    "sky-ray": "#b7e3f4",
+    surface: "#ffffff",
+    "surface-soft": "#f1eefb",
+    violet: "#6e5cb8",
+    "violet-high": "#7a68c8",
+    "violet-deep": "#524096",
+    yellow: "#ffd977",
+    "yellow-high": "#ffe59e",
+    "pink-deep": "#b33f6b",
+    mint: "#5cc4a3",
+    "mint-text": "#27765e",
+    "red-text": "#b33b42",
+    "red-soft": "#fce8e9",
+    off: "#e6e2ee",
+    "off-text": "#585073",
+  } as const;
+  type TokenName = keyof typeof TOKENS;
+
+  it("keeps text pairs at least 4.5:1", () => {
+    const pairs: [TokenName, TokenName, string][] = [
+      ["nuit", "sky", "nuit on sky"],
+      ["nuit", "sky-ray", "nuit on sky-ray"],
+      ["nuit", "surface", "nuit on surface"],
+      ["nuit", "surface-soft", "nuit on surface-soft"],
+      ["nuit", "yellow", "nuit on yellow"],
+      ["nuit", "yellow-high", "nuit on yellow-high"],
+      ["nuit", "mint", "nuit on mint"],
+      ["nuit-soft", "surface", "nuit-soft on surface"],
+      ["nuit-soft", "surface-soft", "nuit-soft on surface-soft"],
+      ["nuit-soft", "sky", "nuit-soft on sky"],
+      ["mint-text", "surface", "mint-text on surface"],
+      ["red-text", "surface", "red-text on surface"],
+      ["red-text", "red-soft", "red-text on red-soft"],
+      ["off-text", "off", "off-text on off"],
+    ];
+    for (const [fg, bg, label] of pairs) {
+      expect(
+        contrastRatio(TOKENS[fg], TOKENS[bg]),
+        label,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const bg of [
+      "violet",
+      "violet-high",
+      "violet-deep",
+      "mint-text",
+      "red-text",
+      "pink-deep",
+    ] as const) {
+      expect(
+        contrastRatio("#ffffff", TOKENS[bg]),
+        `#ffffff on ${bg}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps control edge and focus ring pairs at least 3:1", () => {
+    const pairs: [TokenName, TokenName, string][] = [
+      ["edge", "sky", "edge on sky"],
+      ["edge", "sky-ray", "edge on sky-ray"],
+      ["edge", "surface", "edge on surface"],
+      ["edge", "surface-soft", "edge on surface-soft"],
+      ["edge", "yellow", "edge on yellow"],
+      ["edge", "off", "edge on off"],
+      ["violet", "surface", "violet focus on surface"],
+      ["violet", "surface-soft", "violet focus on surface-soft"],
+      ["nuit", "sky", "nuit focus on sky"],
+      ["nuit", "surface", "nuit focus on surface"],
+    ];
+    for (const [fg, bg, label] of pairs) {
+      expect(
+        contrastRatio(TOKENS[fg], TOKENS[bg]),
+        label,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

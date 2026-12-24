@@ -3,39 +3,40 @@
    Adapted from Polytour (Apache-2.0); see NOTICE. */
 :root {
   /* Colour palette. Text pairs are checked for at least 4.5:1 contrast. */
-  --nuit: #2a1a5e;
-  --nuit-soft: #5b4d8f;
-  --sky: #45bdf5;
-  --sky-ray: #5cc8f9;
-  --sky-soft: #d9f2ff;
+  --nuit: #3a2f63;
+  --nuit-soft: #5f5580;
+  --edge: #6e6599;
+  --sky: #a9dcf0;
+  --sky-ray: #b7e3f4;
+  --sky-soft: #e4f4fb;
   --surface: #ffffff;
-  --surface-soft: #ece7ff;
-  --surface-deep: #d5caff;
-  --line: #cfc5f4;
-  --violet: #6b4de6;
-  --violet-high: #7658eb;
-  --violet-deep: #4a2fc0;
-  --yellow: #ffc928;
-  --yellow-high: #ffd960;
-  --yellow-lip: #e09600;
-  --yellow-soft: #fff1bf;
-  --pink: #ff4f8b;
-  --pink-deep: #c4255f;
-  --pink-soft: #ffe1ec;
-  --mint: #1fbf8c;
-  --mint-lip: #128a63;
-  --mint-text: #0b7a56;
-  --mint-text-lip: #075a40;
-  --mint-soft: #d5f7ea;
-  --red: #e8352e;
-  --red-text: #c21f19;
-  --red-text-lip: #8d140f;
-  --red-soft: #ffe2df;
-  --off: #d8d2ea;
-  --off-lip: #b9b0d6;
-  --off-text: #5d5485;
-  --scrim: rgb(42 26 94 / 62%);
-  --scrim-light: rgb(42 26 94 / 26%);
+  --surface-soft: #f1eefb;
+  --surface-deep: #e0daf4;
+  --line: #d7d0ed;
+  --violet: #6e5cb8;
+  --violet-high: #7a68c8;
+  --violet-deep: #524096;
+  --yellow: #ffd977;
+  --yellow-high: #ffe59e;
+  --yellow-lip: #dfae4a;
+  --yellow-soft: #fff6dc;
+  --pink: #e87ea3;
+  --pink-deep: #b33f6b;
+  --pink-soft: #fceaf1;
+  --mint: #5cc4a3;
+  --mint-lip: #39967a;
+  --mint-text: #27765e;
+  --mint-text-lip: #1c5a47;
+  --mint-soft: #e0f5ee;
+  --red: #de686e;
+  --red-text: #b33b42;
+  --red-text-lip: #86262c;
+  --red-soft: #fce8e9;
+  --off: #e6e2ee;
+  --off-lip: #cac4d8;
+  --off-text: #585073;
+  --scrim: rgb(58 47 99 / 52%);
+  --scrim-light: rgb(58 47 99 / 22%);
 
   /* Type: Baloo 2 for bold Vietnamese-safe titles, Nunito for body copy. */
   --font-display:
@@ -48,13 +49,13 @@
   --title-m: 26px;
   --title-l: 34px;
 
-  /* Shape: 4 px frames groups, 3 px frames controls, 2 px marks details. */
-  --line-w-l: 4px;
-  --line-w: 3px;
-  --line-w-s: 2px;
-  --outline-l: var(--line-w-l) solid var(--nuit);
-  --outline: var(--line-w) solid var(--nuit);
-  --outline-s: var(--line-w-s) solid var(--nuit);
+  /* Shape: 3 px frames groups, 2 px frames controls, 1.5 px marks details. */
+  --line-w-l: 3px;
+  --line-w: 2px;
+  --line-w-s: 1.5px;
+  --outline-l: var(--line-w-l) solid var(--edge);
+  --outline: var(--line-w) solid var(--edge);
+  --outline-s: var(--line-w-s) solid var(--edge);
   --air: 8px;
   --radius-tag: 10px;
   --radius-control: 16px;

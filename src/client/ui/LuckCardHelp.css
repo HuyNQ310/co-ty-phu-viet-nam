@@ -91,7 +91,7 @@
   cursor: pointer;
 }
 .luck-card-button:hover {
-  border-color: #236cce;
+  border-color: var(--violet);
   background: #e7f2f8;
 }
 .luck-card-thumb {
@@ -140,7 +140,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 24px;
-  background: #236cce;
+  background: var(--violet);
   color: #fffaf0;
   font-size: 16px;
   font-weight: 700;
@@ -249,6 +249,6 @@
   font-weight: 500;
 }
 .luck-search input:focus {
-  outline: 2px solid #236cce;
+  outline: 2px solid var(--violet);
   outline-offset: 1px;
 }

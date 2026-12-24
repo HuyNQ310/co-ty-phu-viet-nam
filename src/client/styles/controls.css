@@ -45,6 +45,7 @@
   --hover: var(--violet-high);
   --lip: var(--violet-deep);
   --on: #ffffff;
+  border-color: var(--violet-deep);
 }
 .button.secondary {
   --fill: var(--surface);
@@ -86,7 +87,7 @@
   --lip: var(--off-lip);
   --on: var(--off-text);
   --icon-tone: var(--off-lip);
-  border-color: var(--nuit);
+  border-color: var(--edge);
   box-shadow: inset 0 -2px 0 var(--off-lip);
   opacity: 1;
   transform: none;
@@ -296,7 +297,7 @@ input::placeholder {
   background: var(--surface);
 }
 .toy-segment:has(input:checked) {
-  border-color: var(--nuit);
+  border-color: var(--edge);
   background: var(--yellow);
   box-shadow: inset 0 -3px 0 var(--yellow-lip);
 }
@@ -311,24 +312,24 @@ input::placeholder {
 
 /* Outlined display lettering backed by the #ink SVG filter in index.html. */
 .stroked {
-  --edge: max(1px, 0.012em) var(--nuit);
+  --stroke-ring: max(1px, 0.012em) var(--nuit);
   color: #ffffff;
   text-shadow:
-    0.08em 0 var(--edge),
-    0.07em 0.04em var(--edge),
-    0.04em 0.07em var(--edge),
-    0 0.08em var(--edge),
-    -0.04em 0.07em var(--edge),
-    -0.07em 0.04em var(--edge),
-    -0.08em 0 var(--edge),
-    -0.07em -0.04em var(--edge),
-    -0.04em -0.07em var(--edge),
-    0 -0.08em var(--edge),
-    0.04em -0.07em var(--edge),
-    0.07em -0.04em var(--edge),
-    0.07em 0.08em var(--edge),
-    0 0.14em var(--edge),
-    -0.07em 0.08em var(--edge);
+    0.08em 0 var(--stroke-ring),
+    0.07em 0.04em var(--stroke-ring),
+    0.04em 0.07em var(--stroke-ring),
+    0 0.08em var(--stroke-ring),
+    -0.04em 0.07em var(--stroke-ring),
+    -0.07em 0.04em var(--stroke-ring),
+    -0.08em 0 var(--stroke-ring),
+    -0.07em -0.04em var(--stroke-ring),
+    -0.04em -0.07em var(--stroke-ring),
+    0 -0.08em var(--stroke-ring),
+    0.04em -0.07em var(--stroke-ring),
+    0.07em -0.04em var(--stroke-ring),
+    0.07em 0.08em var(--stroke-ring),
+    0 0.14em var(--stroke-ring),
+    -0.07em 0.08em var(--stroke-ring);
 }
 .stroked[data-lettering] {
   position: relative;

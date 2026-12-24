@@ -1,7 +1,7 @@
 .room-settings {
-  --settings-blue: #236cce;
-  --settings-track: #cde1e4;
-  --settings-lime: #d5e698;
+  --settings-blue: var(--violet);
+  --settings-track: var(--surface-soft);
+  --settings-lime: var(--yellow);
   color: var(--ink);
   font-size: 14px;
   line-height: 1.45;
@@ -244,12 +244,12 @@
 }
 
 .room-setting-time-value input:disabled {
-  color: #47666c;
-  background: #e2e9df;
+  color: var(--off-text);
+  background: var(--off);
 }
 
 .room-setting-pill input:checked + span {
-  border-color: #557122;
+  border-color: var(--edge);
   background: var(--settings-lime);
 }
 
@@ -355,13 +355,13 @@
 }
 
 .room-setting-range:disabled {
-  --settings-blue: #67858c;
+  --settings-blue: var(--edge);
 }
 
 .room-setting-precise input:disabled,
 .room-setting-pill input:disabled + span {
-  color: #47666c;
-  background: #e2e9df;
+  color: var(--off-text);
+  background: var(--off);
 }
 
 .room-setting-pill input:disabled:checked + span {
