@@ -19,11 +19,13 @@ function stubDocument() {
 }
 
 let roomMod: typeof import("./room.js");
+let i18nMod: typeof import("../i18n.js");
 
 beforeAll(async () => {
   stubDocument();
   vi.stubGlobal("location", { search: "" });
   roomMod = await import("./room.js");
+  i18nMod = await import("../i18n.js");
 }, 20_000);
 
 describe("enterRoom request payloads", () => {
@@ -237,6 +239,110 @@ describe("handleRoomSocketClose", () => {
       expect(onRemoved).not.toHaveBeenCalled();
       expect(setError).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("keeps credentials, stops auto-reconnect, and advises reconnecting or closing tab on Replaced by newer connection", () => {
+    const store = new Map<string, string>([
+      [
+        "polytour-room-v1",
+        JSON.stringify({ roomCode: "ABCD23", seat: 0, token: "tok" }),
+      ],
+    ]);
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+
+    const previousLocale = i18nMod.getLocale();
+    try {
+      const checks: readonly [
+        locale: "fr" | "en" | "vi",
+        reconnect: RegExp,
+        closeTab: RegExp,
+        home: RegExp,
+      ][] = [
+        ["fr", /Reconnectez-vous ici/i, /fermez cet onglet/i, /accueil/i],
+        ["en", /Reconnect here/i, /close this tab/i, /home screen/i],
+        ["vi", /kết nối lại tại đây/i, /đóng thẻ này/i, /trang chủ/i],
+      ];
+      for (const [locale, reconnect, closeTab, home] of checks) {
+        i18nMod.setLocale(locale);
+        const updateConnection = vi.fn();
+        const setError = vi.fn();
+        const onRemoved = vi.fn();
+
+        const handled = roomMod.handleRoomSocketClose(
+          { code: 1000, reason: "Replaced by newer connection" },
+          {
+            leavingRequest: false,
+            updateConnection,
+            setError,
+            onRemoved,
+          },
+        );
+
+        expect(handled).toBe(true);
+        expect(store.has("polytour-room-v1")).toBe(true);
+        expect(updateConnection).toHaveBeenCalledWith("offline");
+        expect(onRemoved).not.toHaveBeenCalled();
+        expect(setError).toHaveBeenCalledTimes(1);
+        const message = String(setError.mock.calls[0][0]);
+        expect(message).toMatch(reconnect);
+        expect(message).toMatch(closeTab);
+        expect(message).not.toMatch(home);
+      }
+    } finally {
+      i18nMod.setLocale(previousLocale);
+    }
+  });
+});
+
+describe("getTabId", () => {
+  beforeEach(() => {
+    stubDocument();
+    vi.stubGlobal("location", { search: "" });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("persists a valid hex tab id in sessionStorage and replaces malformed stored values", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+
+    const first = roomMod.getTabId();
+    expect(first).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(store.get("polytour-tab-id-v1")).toBe(first);
+    expect(roomMod.getTabId()).toBe(first);
+
+    store.set("polytour-tab-id-v1", "not-valid-hex!");
+    const regenerated = roomMod.getTabId();
+    expect(regenerated).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(regenerated).not.toBe("not-valid-hex!");
+    expect(store.get("polytour-tab-id-v1")).toBe(regenerated);
+  });
+
+  it("falls back safely when sessionStorage throws", () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => {
+        throw new Error("storage blocked");
+      },
+      setItem: () => {
+        throw new Error("storage blocked");
+      },
+      removeItem: () => {},
+    });
+
+    const first = roomMod.getTabId();
+    expect(first).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(roomMod.getTabId()).toBe(first);
   });
 });
 

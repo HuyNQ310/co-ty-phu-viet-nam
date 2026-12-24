@@ -32,6 +32,34 @@ import { RoomDebugController } from "./room-debug.js";
 import { parseRoomResponse, RoomCredentialsSchema } from "./room-response.js";
 import { parseServerMessage } from "./server-message.js";
 
+const TAB_ID_KEY = "polytour-tab-id-v1";
+const TAB_ID_RE = /^[a-f0-9]{16,64}$/;
+let fallbackTabId: string | null = null;
+
+function newTabId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+export function getTabId(): string {
+  try {
+    const stored = sessionStorage.getItem(TAB_ID_KEY);
+    if (stored && TAB_ID_RE.test(stored)) return stored;
+    const id = newTabId();
+    try {
+      sessionStorage.setItem(TAB_ID_KEY, id);
+      return id;
+    } catch {
+      fallbackTabId ??= id;
+      return fallbackTabId;
+    }
+  } catch {
+    fallbackTabId ??= newTabId();
+    return fallbackTabId;
+  }
+}
+
 function storageKey() {
   return new URLSearchParams(location.search).has("watch")
     ? "polytour-viewer-v1"
@@ -269,9 +297,9 @@ export function handleRoomSocketClose(
           )
         : event.reason === "Replaced by newer connection"
           ? translate(
-              "Cette place a été reprise dans un autre onglet. Revenez à l’accueil ou actualisez pour y retourner.",
-              "This seat was reopened in another tab. Return to the home screen or refresh to rejoin.",
-              "Vị trí này đã được mở ở thẻ trình duyệt khác. Hãy tải lại trang hoặc về trang chủ.",
+              "Cette place a été reprise dans un autre onglet. Reconnectez-vous ici ou fermez cet onglet.",
+              "This seat was reopened in another tab. Reconnect here or close this tab.",
+              "Vị trí này đã được mở ở thẻ trình duyệt khác. Hãy kết nối lại tại đây hoặc đóng thẻ này.",
             )
           : event.reason === "Room expired"
             ? translate(
@@ -412,11 +440,12 @@ export function useRoom(
       if (disposed || !credentials) return;
       updateConnection(attempt || retry > 0 ? "reconnecting" : "connecting");
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      const tabProtocol = `tab.${getTabId()}`;
       const ws = new WebSocket(
         `${scheme}://${window.location.host}/ws/room/${credentials.roomCode}`,
         credentials.token === ""
-          ? ["polytour", SPECTATOR_PROTOCOL]
-          : ["polytour", `seat.${credentials.token}`],
+          ? ["polytour", SPECTATOR_PROTOCOL, tabProtocol]
+          : ["polytour", `seat.${credentials.token}`, tabProtocol],
       );
       socket.current = ws;
       debugController.setSocket(ws);
