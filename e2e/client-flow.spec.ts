@@ -2567,9 +2567,29 @@ for (const startLandingBonus of [undefined, true]) {
     await page.goto("/");
     await page.getByLabel("Votre nom de joueur").fill("Card help match");
     await playWithBots(page);
-    await expect(
-      page.getByRole("button", { name: "Lancer les dés", exact: true }),
-    ).toBeEnabled({ timeout: 60_000 });
+    // Wait for the live match to start (do not depend on random turn order:
+    // if all 3 bots roll ahead of seat 0, CI SwiftShader can spend >60s on
+    // their turns before this test replaces the presentation snapshot anyway).
+    await expect(page.locator(".game-shell")).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const modulePath =
+              performance
+                .getEntriesByType("resource")
+                .find((entry) =>
+                  entry.name.includes("/src/client/director/director.ts"),
+                )?.name ?? "/src/client/director/director.ts";
+            const { director } = await import(modulePath);
+            return director.getSnapshot().serverState?.status ?? null;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe("active");
+    await expect(page.locator(".start-order-dialog[open]")).toHaveCount(0, {
+      timeout: 60_000,
+    });
     // A legacy presentation fixture differs deliberately from welcome settings.
     // It does not modify the authoritative room or send a game action.
     await page.evaluate(async (startLandingBonus) => {
