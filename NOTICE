@@ -1,0 +1,22 @@
+Cờ Tỷ Phú - Third-Party Notices
+
+This project adapts selected 3D board layout, piano-key lot depression, pawn
+translucency, and card/pavement texture mechanics from the Apache-2.0 licensed
+Polytour branch `claude/ui-grand-jeu` at commit `8ffc420` (including concepts
+from commits `835ff35` and `82abffc`).
+
+Adapted modules in this branch:
+- `src/client/scene/board-layout.ts` (no inner road, 4-band lot layout with
+  PAWN_BAND, ROOMY/CROWDED multi-pawn slots, scaled town center support)
+- `src/client/scene/lot-keys.ts` (piano-key lot depression and spring-back for
+  slabs, prints, buildings, markers, landmarks, and waiting pawns)
+- `src/client/scene/pawn-look.ts` (active vs. waiting pawn translucency rule)
+- `src/client/scene/pawn-cover.ts` (screen-space lot print coverage checks)
+- `src/client/scene/board-textures.ts` (4-band lot texture, pawn pavement band,
+  Chance drawn cards, viewer pawn sign)
+- `src/client/scene/BoardScene.tsx`, `GlbCharacter.tsx`, `Landmarks.tsx`,
+  `ConcertLights.tsx` (hollow rim geometry, lot-key integration, translucent
+  GLB characters, owner-tinted rent strip and viewer sign)
+
+Original work is licensed under the Apache License, Version 2.0.
+No original trademarks, names, or logos are copied into the product UI.
