@@ -1,36 +1,71 @@
 .watch-banner {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: 4px 12px;
   align-items: baseline;
   justify-content: center;
-  padding: 0.4rem 0.95rem;
+  padding: 8px 16px calc(8px + var(--lip-s));
   border-radius: 999px;
-  background: #fffaf0;
-  color: #173b45;
-  border: 2px solid #526f5f;
-  box-shadow:
-    0 3px 0 #526f5f,
-    0 8px 18px rgba(23, 59, 69, 0.22);
-  font-size: 0.9rem;
-  font-weight: 700;
+  background: var(--surface);
+  color: var(--nuit);
+  border: var(--outline);
+  box-shadow: inset 0 calc(-1 * var(--lip-s)) 0 var(--surface-deep);
+  font-size: 15px;
+  font-weight: 800;
   pointer-events: none;
 }
 
 .spectator-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 12px;
   align-items: center;
-  margin: 8px 0 14px;
-  font-size: 0.9rem;
+  margin: 0;
+  padding: 8px 14px calc(8px + var(--lip-s));
+  border: var(--outline-s);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 calc(-1 * var(--lip-s)) 0 var(--surface-deep);
+  color: var(--nuit);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.spectator-controls > span {
+  margin-right: auto;
 }
 
 .spectator-controls .button.secondary {
-  min-height: 36px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  border-radius: 999px;
+  --depth: var(--lip-s);
+  min-height: 38px;
+  padding: 6px 14px calc(6px + var(--lip-s));
+  font-size: 14px;
+  border-radius: 14px;
+}
+
+@media (max-width: 640px) {
+  .spectator-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .spectator-controls > span {
+    grid-column: 1 / -1;
+    margin-right: 0;
+  }
+
+  .spectator-controls .button.secondary {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+
+  .spectator-controls > .button.secondary:only-of-type {
+    grid-column: 1 / -1;
+  }
 }
 
 .watch-gate {
@@ -56,24 +91,22 @@
   margin: 0;
   padding: 0.35rem 0.75rem;
   border-radius: 12px;
-  background: #fffaf0;
-  color: #173b45;
-  border: 2px solid #526f5f;
-  box-shadow: 0 3px 0 #526f5f;
+  background: var(--surface);
+  color: var(--nuit);
+  border: var(--outline-s);
+  box-shadow: inset 0 -3px 0 var(--surface-deep);
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .chat-badge {
   margin-left: 0.4rem;
   font-size: 0.7rem;
   font-style: normal;
-  opacity: 0.7;
-}
-.audience-chat p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  opacity: 0.75;
 }

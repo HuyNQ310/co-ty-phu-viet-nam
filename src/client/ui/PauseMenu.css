@@ -87,7 +87,7 @@
 
 .pause-close:hover,
 .pause-back:hover {
-  background: #114886;
+  background: var(--nuit);
 }
 
 .pause-dialog-body {

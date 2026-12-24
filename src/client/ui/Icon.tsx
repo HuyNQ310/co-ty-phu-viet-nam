@@ -87,6 +87,7 @@ const ICONS = {
     </>
   ),
   check: <path className="bold" d="m4.6 12.8 5 5L19.4 7" />,
+  plus: <path className="bold" d="M12 5v14M5 12h14" />,
   close: <path className="bold" d="m6.2 6.2 11.6 11.6M17.8 6.2 6.2 17.8" />,
   minimize: <path className="bold" d="M5.4 17.4h13.2" />,
   bank: (

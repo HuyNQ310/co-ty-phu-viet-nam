@@ -89,6 +89,8 @@
 
   /* Interface zoom on large screens. */
   --ui-zoom: 1;
+  --uvw: calc(1vw / var(--ui-zoom));
+  --uvh: calc(1svh / var(--ui-zoom));
 }
 /* Steps keep the 1920x1080 proportions on 1440p and 4K screens at 100 %. */
 @media (min-width: 2400px) and (min-height: 1350px) {
