@@ -69,6 +69,7 @@ import {
   levelName,
   money,
   PLAYER_COLORS,
+  playerStyle,
   TILE_ICONS,
   tileColor,
   tileName,
@@ -620,12 +621,7 @@ function MatchResults({
       ?.netWorth ?? 0;
   return (
     <>
-      <div
-        className="winner-portrait"
-        style={
-          { "--player-color": PLAYER_COLORS[result.winner] } as CSSProperties
-        }
-      >
+      <div className="winner-portrait" style={playerStyle(result.winner)}>
         <PlayerAvatar
           seat={result.winner}
           look={winner?.character}
@@ -675,7 +671,7 @@ function MatchResults({
               data-place={pos + 1}
               style={
                 {
-                  "--player-color": PLAYER_COLORS[entry.seat],
+                  ...playerStyle(entry.seat),
                 } as CSSProperties
               }
             >
@@ -693,7 +689,7 @@ function MatchResults({
             data-winner={standing.seat === result.winner}
             style={
               {
-                "--player-color": PLAYER_COLORS[standing.seat],
+                ...playerStyle(standing.seat),
               } as CSSProperties
             }
           >
@@ -2353,7 +2349,7 @@ function MatchView({
               className={`player-card ${active ? "active" : ""} ${player.bankrupt ? "bankrupt" : ""}`}
               style={
                 {
-                  "--player-color": PLAYER_COLORS[player.seat],
+                  ...playerStyle(player.seat),
                 } as CSSProperties
               }
               animate={{ opacity: player.bankrupt ? 0.7 : 1 }}

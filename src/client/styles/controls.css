@@ -1,0 +1,391 @@
+/* Shared chunky toy controls. A control is an outline around a flat fill, with
+   its lip drawn inside the outline; pressing moves the piece down and flattens
+   the lip. Adapted from Polytour (Apache-2.0); see NOTICE. */
+.button,
+.text-button,
+.icon-button,
+.toy-button {
+  --fill: var(--surface);
+  --hover: var(--surface-soft);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+  --depth: var(--lip-m);
+  --icon-tone: var(--yellow);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: none;
+  text-align: center;
+  user-select: none;
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    background-color var(--fast) var(--ease-out);
+}
+.button.primary {
+  --fill: var(--yellow);
+  --hover: var(--yellow-high);
+  --lip: var(--yellow-lip);
+  --on: var(--nuit);
+  --icon-tone: var(--surface);
+}
+.button.ink {
+  --fill: var(--violet);
+  --hover: var(--violet-high);
+  --lip: var(--violet-deep);
+  --on: #ffffff;
+}
+.button.secondary {
+  --fill: var(--surface);
+  --hover: var(--surface-soft);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+}
+.button.quiet {
+  --fill: var(--surface-soft);
+  --hover: var(--surface);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+}
+:is(.button.secondary, .text-button, .toy-button)[aria-pressed="true"] {
+  --fill: var(--yellow);
+  --hover: var(--yellow-high);
+  --lip: var(--yellow-lip);
+  --icon-tone: var(--surface);
+}
+:is(.button, .text-button, .icon-button, .toy-button):hover:not(
+  :is(:disabled, [aria-disabled="true"])
+) {
+  background: var(--hover);
+  transform: translateY(-2px);
+}
+:is(.button, .text-button, .icon-button, .toy-button):active:not(
+  :is(:disabled, [aria-disabled="true"])
+) {
+  background: var(--fill);
+  box-shadow: inset 0 -1px 0 var(--lip);
+  transform: translateY(3px);
+}
+:is(.button, .text-button, .icon-button, .toy-button):is(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  --fill: var(--off);
+  --hover: var(--off);
+  --lip: var(--off-lip);
+  --on: var(--off-text);
+  --icon-tone: var(--off-lip);
+  box-shadow: inset 0 -2px 0 var(--off-lip);
+  transform: none;
+}
+
+/* Keep the hit target steady when a control shifts under the pointer. */
+:where(.button, .text-button, .icon-button, .toy-button, .game-tool-button):is(
+  :hover,
+  :active
+):not(:is(:disabled, [aria-disabled="true"]))::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--moves, 4px) - var(--line-w)) 0;
+  border-radius: inherit;
+}
+
+/* Carved fields: the shade sits at the top edge. */
+:where(input:not([type="range"], [type="checkbox"], [type="radio"]), select) {
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--nuit);
+  box-shadow: inset 0 4px 0 var(--surface-soft);
+  font-weight: 700;
+}
+input[aria-invalid="true"] {
+  border-color: var(--red-text);
+  background: var(--red-soft);
+  box-shadow: none;
+}
+input::placeholder {
+  color: #6b5f94;
+  opacity: 1;
+}
+:where(input):is(:disabled, [readonly]) {
+  background: var(--surface-soft);
+  color: var(--off-text);
+}
+
+/* Oversized toy switch on a native checkbox. */
+.toy-switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 62px;
+  height: 36px;
+  margin: 0;
+  border: var(--outline);
+  border-radius: 999px;
+  background: var(--off);
+  box-shadow: inset 0 4px 0 var(--off-lip);
+  cursor: pointer;
+  transition: background-color var(--medium) var(--ease-out);
+}
+.toy-switch::before {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  top: -6px;
+  left: -5px;
+  width: 42px;
+  height: 42px;
+  border: var(--outline);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 -4px 0 var(--surface-deep);
+  transition: transform var(--medium) var(--ease-spring);
+}
+.toy-switch:checked {
+  background: var(--mint);
+  box-shadow: inset 0 4px 0 var(--mint-lip);
+}
+.toy-switch:checked::before {
+  transform: translateX(24px);
+}
+.toy-switch:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+/* Thick outlined slider with a round knob. */
+.toy-slider {
+  --knob: 28px;
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  cursor: grab;
+}
+.toy-slider:active {
+  cursor: grabbing;
+}
+.toy-slider::-webkit-slider-runnable-track {
+  height: 16px;
+  border: var(--outline-s);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--violet) var(--setting-progress, 0%),
+    var(--surface-soft) var(--setting-progress, 0%)
+  );
+}
+.toy-slider::-moz-range-track {
+  height: 12px;
+  border: var(--outline-s);
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
+.toy-slider::-moz-range-progress {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--violet);
+}
+.toy-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: calc((12px - var(--knob)) / 2);
+  border: var(--outline);
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: inset 0 -4px 0 var(--yellow-lip);
+  transition: transform var(--fast) var(--ease-out);
+}
+.toy-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: var(--outline);
+  border-radius: 50%;
+  background: var(--yellow);
+  box-shadow: inset 0 -4px 0 var(--yellow-lip);
+}
+.toy-slider:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.toy-slider:focus-visible {
+  outline-offset: 0;
+  border-radius: 999px;
+}
+.toy-slider:disabled {
+  cursor: not-allowed;
+}
+.toy-slider:disabled::-webkit-slider-thumb {
+  background: var(--off);
+  box-shadow: inset 0 -4px 0 var(--off-lip);
+  transform: none;
+}
+
+/* Segmented radio pills. */
+.toy-segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: var(--outline-s);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.toy-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: var(--line-w-s) solid transparent;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease-out);
+}
+.toy-segment input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+}
+.toy-segment:hover {
+  background: var(--surface);
+}
+.toy-segment:has(input:checked) {
+  border-color: var(--nuit);
+  background: var(--yellow);
+  box-shadow: inset 0 -3px 0 var(--yellow-lip);
+}
+.toy-segment:has(input:focus-visible) {
+  outline: 4px solid var(--nuit);
+  outline-offset: 2px;
+}
+.toy-segment:has(input:disabled) {
+  color: var(--off-text);
+  cursor: not-allowed;
+}
+
+/* Outlined display lettering backed by the #ink SVG filter in index.html. */
+.stroked {
+  --edge: max(1px, 0.012em) var(--nuit);
+  color: #ffffff;
+  text-shadow:
+    0.08em 0 var(--edge),
+    0.07em 0.04em var(--edge),
+    0.04em 0.07em var(--edge),
+    0 0.08em var(--edge),
+    -0.04em 0.07em var(--edge),
+    -0.07em 0.04em var(--edge),
+    -0.08em 0 var(--edge),
+    -0.07em -0.04em var(--edge),
+    -0.04em -0.07em var(--edge),
+    0 -0.08em var(--edge),
+    0.04em -0.07em var(--edge),
+    0.07em -0.04em var(--edge),
+    0.07em 0.08em var(--edge),
+    0 0.14em var(--edge),
+    -0.07em 0.08em var(--edge);
+}
+.stroked[data-lettering] {
+  position: relative;
+  isolation: isolate;
+  line-height: 1.12;
+  word-spacing: 0.08em;
+}
+.stroked[data-lettering]::before {
+  content: attr(data-lettering) / "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  color: var(--nuit);
+  filter: blur(0.07em) url("#ink");
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .stroked[data-lettering]::before {
+    display: none;
+  }
+}
+
+.toy-plate {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px 20px 30px;
+  border-bottom: var(--outline);
+  background: var(--violet);
+  box-shadow: inset 0 -6px 0 var(--violet-deep);
+  color: #ffffff;
+}
+.toy-plate button:focus-visible {
+  outline-color: #ffffff;
+}
+.toy-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 4px;
+  border: var(--outline-s);
+  border-radius: var(--radius-tag);
+  background: var(--surface);
+  color: var(--nuit);
+  font-weight: 800;
+  font-size: var(--text-s);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+dialog::backdrop {
+  background: var(--scrim);
+}
+
+/* Chunky icons: filled shapes in currentColor with an optional --icon-tone accent. */
+.icon {
+  flex-shrink: 0;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(button, a) > .icon {
+  pointer-events: none;
+}
+.icon :is(.solid, .flat, .tone) {
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke-width: 1.2;
+}
+.icon .flat {
+  stroke: none;
+}
+.icon .tone {
+  fill: var(--icon-tone, color-mix(in srgb, currentColor 45%, transparent));
+  stroke: var(--icon-tone, transparent);
+}
+.icon .bold {
+  stroke-width: 3.4;
+}

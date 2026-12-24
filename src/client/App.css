@@ -5020,3 +5020,331 @@ dialog .world-notice {
     height: 27px;
   }
 }
+
+/* ==========================================================================
+   Grand Jeu Step 1 theme layer (tokens, chunky toy controls, sky sunburst,
+   Vietnamese-safe Baloo 2 + Nunito typography, and WCAG player contrast).
+   Adapted from Polytour (Apache-2.0); see NOTICE.
+   ========================================================================== */
+.lobby-shell,
+.game-shell {
+  --rays-x: 50%;
+  --rays-y: 48%;
+  background: repeating-conic-gradient(
+    from 6deg at var(--rays-x) var(--rays-y),
+    var(--sky) 0deg 11.9deg,
+    var(--sky-ray) 12.1deg 23.9deg,
+    var(--sky) 24deg
+  );
+  color: var(--nuit);
+}
+.game-shell .scene-loading {
+  color: var(--nuit);
+  font-family: var(--font-display);
+}
+.brand,
+.welcome-copy h1,
+.room-lobby-main h1,
+.game-shell .decision-panel h2,
+.winner-heading,
+#winner-heading,
+dialog h2,
+dialog h3 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.005em;
+}
+.title-period {
+  color: var(--pink);
+}
+.welcome-intro,
+.match-time > span,
+.match-connection {
+  color: var(--nuit);
+}
+.match-time .match-clock {
+  font-family: var(--font-display);
+  color: var(--nuit);
+}
+
+/* Chunky toy buttons: thick night-violet outline, flat fill, solid sinking lip. */
+.button {
+  --fill: var(--surface);
+  --hover: var(--surface-soft);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+  --depth: var(--lip-m);
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+  padding-bottom: calc(10px + var(--depth));
+  font-family: var(--font-display);
+  font-weight: 700;
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    background-color var(--fast) var(--ease-out);
+}
+.button.primary {
+  --fill: var(--yellow);
+  --hover: var(--yellow-high);
+  --lip: var(--yellow-lip);
+  --on: var(--nuit);
+  --icon-tone: var(--surface);
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+}
+.button.primary:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--hover);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+  transform: translateY(-2px);
+}
+.button.secondary {
+  --fill: var(--surface);
+  --hover: var(--surface-soft);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+}
+.button.secondary:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--hover);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+  transform: translateY(-2px);
+}
+.button.ink {
+  --fill: var(--violet);
+  --hover: var(--violet-high);
+  --lip: var(--violet-deep);
+  --on: #ffffff;
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+}
+.button.ink:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--hover);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+  transform: translateY(-2px);
+}
+.button.quiet {
+  --fill: var(--surface-soft);
+  --hover: var(--surface);
+  --lip: var(--surface-deep);
+  --on: var(--nuit);
+  background: var(--fill);
+  color: var(--on);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip);
+}
+.button:active:not(:is(:disabled, [aria-disabled="true"])),
+.button.primary:active:not(:is(:disabled, [aria-disabled="true"])),
+.button.secondary:active:not(:is(:disabled, [aria-disabled="true"])),
+.button.ink:active:not(:is(:disabled, [aria-disabled="true"])),
+.button.quiet:active:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--fill);
+  box-shadow: inset 0 -1px 0 var(--lip);
+  transform: translateY(3px);
+}
+.button:is(:disabled, [aria-disabled="true"]) {
+  --fill: var(--off);
+  --hover: var(--off);
+  --lip: var(--off-lip);
+  --on: var(--off-text);
+  background: var(--off);
+  color: var(--off-text);
+  border-color: var(--nuit);
+  box-shadow: inset 0 -2px 0 var(--off-lip);
+  opacity: 1;
+  transform: none;
+}
+
+/* Header & inline text buttons become compact outlined pills. */
+.text-button {
+  --depth: var(--lip-s);
+  border: var(--outline-s);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--nuit);
+  padding: 5px 10px calc(5px + var(--depth));
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--surface-deep);
+  font-family: var(--font-display);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.text-button:is(:hover, :focus-visible):not(
+  :is(:disabled, [aria-disabled="true"])
+) {
+  background: var(--surface-soft);
+  color: var(--nuit);
+  transform: translateY(-1px);
+}
+.text-button:active:not(:is(:disabled, [aria-disabled="true"])) {
+  box-shadow: inset 0 -1px 0 var(--surface-deep);
+  transform: translateY(2px);
+}
+.text-button:is(:disabled, [aria-disabled="true"]) {
+  background: var(--off);
+  color: var(--off-text);
+  box-shadow: inset 0 -1px 0 var(--off-lip);
+  opacity: 1;
+}
+
+.icon-button,
+.game-tool-button {
+  --depth: var(--lip-s);
+  border: var(--outline-s);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--nuit);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--surface-deep);
+  padding-bottom: var(--depth);
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    background-color var(--fast) var(--ease-out);
+}
+.icon-button:hover:not(:is(:disabled, [aria-disabled="true"])),
+.game-tool-button:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--yellow-soft);
+  transform: translateY(-1px);
+}
+.icon-button:active:not(:is(:disabled, [aria-disabled="true"])),
+.game-tool-button:active:not(:is(:disabled, [aria-disabled="true"])) {
+  box-shadow: inset 0 -1px 0 var(--surface-deep);
+  transform: translateY(2px);
+}
+.game-tool-button[aria-expanded="true"],
+.streamer-toggle[aria-pressed="true"] {
+  background: var(--yellow);
+  color: var(--nuit);
+  box-shadow: inset 0 calc(-1 * var(--lip-s)) 0 var(--yellow-lip);
+}
+.game-tool-button.proof-verified {
+  color: var(--mint-text);
+}
+
+/* Carved fields and chunky character selector button on welcome screen. */
+.welcome-form > input,
+.welcome-name-col > input,
+.join-form input,
+.settings-fields select,
+.destination-choice select {
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--nuit);
+  box-shadow: inset 0 4px 0 var(--surface-soft);
+  font-weight: 700;
+}
+.welcome-character-btn {
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--nuit);
+  box-shadow: inset 0 calc(-1 * var(--lip-s)) 0 var(--surface-deep);
+  padding-bottom: calc(4px + var(--lip-s));
+  font-family: var(--font-display);
+  font-weight: 700;
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    background-color var(--fast) var(--ease-out);
+}
+.welcome-character-btn:hover:not(:disabled) {
+  background: var(--surface-soft);
+  transform: translateY(-2px);
+}
+.welcome-character-btn:active:not(:disabled) {
+  box-shadow: inset 0 -1px 0 var(--surface-deep);
+  transform: translateY(2px);
+}
+
+/* Cards, panels, and dialogs pick up the thick outline and soft shadow. */
+.lobby-seat,
+.game-shell
+  .decision-panel:not([data-kind="roll"][data-own="true"][data-busy="false"]),
+dialog {
+  border: var(--outline);
+  border-radius: var(--radius-panel);
+  color: var(--nuit);
+}
+.player-card-body {
+  border: var(--outline-s);
+  color: var(--nuit);
+}
+.game-shell .decision-panel .roll-button {
+  --icon-tone: #1c64a8;
+}
+.player-name-row {
+  background: var(--player-color);
+  color: var(--player-ink, #ffffff);
+  font-family: var(--font-display);
+}
+.podium-block {
+  background: var(--player-color);
+  color: var(--player-ink, #ffffff);
+  border: var(--outline-s);
+  box-shadow: inset 0 -4px 0 var(--player-shade, var(--nuit));
+}
+.podium-name {
+  color: var(--player-text, var(--nuit));
+}
+.lobby-seat {
+  border-width: var(--line-w-s);
+  border-radius: 16px;
+  border-top: 6px solid var(--player-color);
+  box-shadow: inset 0 -4px 0 var(--surface-deep);
+}
+.lobby-seat .seat-number,
+.seat-badge {
+  color: var(--player-text, var(--nuit));
+}
+.lobby-seat .seat-number {
+  background: var(--player-color);
+  color: var(--player-ink, #ffffff);
+}
+.welcome-copy .settings-trigger {
+  border-top: 2px solid var(--line);
+}
+.lobby-debug-bar {
+  color: var(--nuit-soft);
+}
+
+/* Keep small viewports airy and prevent header text-button wrapping/clipping. */
+@media (max-width: 640px) {
+  .game-shell .player-roster .player-card[data-seat] .player-card-body {
+    align-self: flex-start;
+    min-height: var(--seat-height);
+    height: auto;
+    box-sizing: border-box;
+  }
+  .game-shell .player-roster .player-name-row {
+    height: calc((var(--seat-height) - 4px) / 2);
+    flex: 0 0 auto;
+  }
+  .game-shell .player-roster .player-cash {
+    min-height: calc((var(--seat-height) - 4px) / 2);
+    height: auto;
+    flex: 0 0 auto;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  .text-button {
+    padding: 4px 8px calc(4px + var(--lip-s));
+    font-size: 12px;
+  }
+  .button {
+    padding: 10px 14px calc(10px + var(--depth));
+    font-size: 14px;
+  }
+}
+@media (max-height: 460px) {
+  .button {
+    --depth: var(--lip-s);
+    padding-bottom: calc(8px + var(--depth));
+  }
+}

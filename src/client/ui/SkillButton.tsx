@@ -1,8 +1,7 @@
-import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Action, PublicState, Seat } from "../../shared/engine/index.js";
 import { translate as t } from "../i18n.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { playerStyle } from "./board-display.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import { SkillCardArt } from "./SkillCardArt.js";
 import {
@@ -95,9 +94,7 @@ export function SkillButton({
                 type="button"
                 className="skill-target"
                 disabled={blocked}
-                style={
-                  { "--player-color": PLAYER_COLORS[seat] } as CSSProperties
-                }
+                style={playerStyle(seat)}
                 onClick={() => {
                   list.current?.close();
                   onUse(action);

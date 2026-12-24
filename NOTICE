@@ -1,0 +1,26 @@
+Co Ty Phu Viet Nam
+==================
+
+This repository includes UI design tokens, stylesheet patterns, SVG icon shapes,
+and player-contrast helpers adapted from Polytour
+(https://github.com/Rusutsu-Studios/Polytour, branch `claude/ui-grand-jeu`,
+commit `8ffc420`), licensed under the Apache License, Version 2.0.
+See LICENSE for the full license text.
+
+Adapted files (modified for Co Ty Phu Viet Nam):
+- src/client/styles/tokens.css
+- src/client/styles/base.css
+- src/client/styles/controls.css
+- src/client/styles/fonts.css (uses Baloo 2 Variable instead of Lilita One for
+  Vietnamese glyph coverage, plus Nunito Variable, loading only the vietnamese,
+  latin-ext, and latin subsets)
+- src/client/ui/Icon.tsx
+- src/client/ui/board-display.ts (player contrast variables and helpers)
+- index.html (hidden SVG `#ink` filter definition only)
+
+No Rusutsu Studios or Polytour trademarks, product names, or logos were copied
+into the adapted design system assets.
+
+Third-party fonts bundled via Fontsource (SIL Open Font License 1.1):
+- Baloo 2 Variable (@fontsource-variable/baloo-2) - Copyright 2019 The Baloo 2 Project Authors
+- Nunito Variable (@fontsource-variable/nunito) - Copyright 2014 The Nunito Project Authors

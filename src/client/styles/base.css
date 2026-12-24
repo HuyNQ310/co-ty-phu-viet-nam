@@ -1,0 +1,143 @@
+:root {
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--nuit);
+  background: var(--sky);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+summary,
+label {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+}
+button:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+}
+input,
+select {
+  min-width: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.15;
+}
+a {
+  color: var(--violet-deep);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+:is(button, input, select, summary, a, [tabindex]):focus-visible {
+  outline: 4px solid var(--nuit);
+  outline-offset: 3px;
+}
+:is(
+  input:not([type="range"], [type="checkbox"], [type="radio"]),
+  select
+):focus-visible {
+  outline-color: var(--violet);
+  outline-offset: 0;
+}
+::selection {
+  background: var(--yellow);
+  color: var(--nuit);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Broad sky rays behind the transparent 3D canvas. */
+.sunburst {
+  --rays-x: 50%;
+  --rays-y: 48%;
+  background: repeating-conic-gradient(
+    from 6deg at var(--rays-x) var(--rays-y),
+    var(--sky) 0deg 11.9deg,
+    var(--sky-ray) 12.1deg 23.9deg,
+    var(--sky) 24deg
+  );
+}
+
+/* Respect both the in-app reduced-motion toggle and OS preference. */
+:root:root[data-reduced-motion="true"] {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s;
+    animation-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0s;
+      animation-duration: 0s;
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  html:root[lang]
+    :is(
+      .toy-segment:has(input:checked),
+      .settings-tabs [aria-selected="true"]
+    ) {
+    border-color: ButtonText;
+    background: Highlight;
+    box-shadow: none;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  html:root[lang] .toy-switch,
+  html:root[lang] .toy-switch::before {
+    border-color: ButtonText;
+    background: Canvas;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+  html:root[lang] .toy-switch:checked {
+    background: Highlight;
+  }
+}
