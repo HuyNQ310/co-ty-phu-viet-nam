@@ -77,5 +77,7 @@ export type SoundId = keyof typeof SOUNDS;
 
 export const SOUND_IDS = Object.keys(SOUNDS) as SoundId[];
 
-export const audioUrl = (id: MusicId | SoundId) =>
-  `/assets/audio/${id in MUSIC ? "music-" : ""}${id}.webm`;
+export type MusicFormat = "webm" | "m4a";
+
+export const audioUrl = (id: MusicId | SoundId, format: MusicFormat = "webm") =>
+  `/assets/audio/${id in MUSIC ? `music-${id}.${format}` : `${id}.webm`}`;

@@ -5,9 +5,12 @@
 // Usage: node tools/audio/build.ts [folder of originals] [id ...]
 //        (default folder: .local/audio-sources; default ids: all)
 //
-// It uses the Chromium that Playwright already installs for the e2e tests, so
-// there is no audio converter to install.
+// It uses the Chromium that Playwright already installs for the e2e tests to
+// produce the Opus WebM files, and requires `ffmpeg` on PATH alongside the
+// original files in `.local/audio-sources` to encode the AAC `.m4a` music
+// fallbacks.
 
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { chromium, type Page } from "@playwright/test";
@@ -140,6 +143,48 @@ async function build(page: Page, id: MusicId | SoundId) {
   console.log(
     `${file.padEnd(36)} ${before.toFixed(1)} LUFS, peak ${peakBefore.toFixed(1)} dB -> ${checked.loudness.toFixed(1)} LUFS, peak ${checked.peak.toFixed(1)} dB, ${checked.seconds.toFixed(2)} s`,
   );
+  if (isMusic(id)) encodeM4a(id, original);
+}
+
+/**
+ * Encodes the AAC `.m4a` music fallback from the original file in `folder`.
+ * Requires `ffmpeg` on PATH and the original recordings in `.local/audio-sources`.
+ */
+function encodeM4a(id: MusicId, original: string) {
+  const sourcePath = join(folder, original);
+  const m4aFile = basename(audioUrl(id, "m4a"));
+  const m4aPath = join(out, m4aFile);
+  const cut = CUTS[id];
+  const loudnorm = `loudnorm=I=${LOUDNESS}:TP=${PEAK}:LRA=11`;
+  const args = ["-y", "-i", sourcePath];
+  if (cut.loop) {
+    const { every, times } = cut.loop;
+    const splits = Array.from({ length: times }, (_, i) => `[s${i}]`).join("");
+    const delays = Array.from(
+      { length: times },
+      (_, i) => `[s${i}]adelay=${Math.round(i * every * 1000)}:all=1[d${i}]`,
+    ).join(";");
+    const inputs = Array.from({ length: times }, (_, i) => `[d${i}]`).join("");
+    args.push(
+      "-filter_complex",
+      `[0:a]asplit=${times}${splits};${delays};${inputs}amix=inputs=${times}:duration=longest:normalize=0,${loudnorm}[a]`,
+      "-map",
+      "[a]",
+    );
+  } else {
+    args.push("-af", loudnorm);
+  }
+  args.push(
+    "-vn",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "96k",
+    "-movflags",
+    "+faststart",
+    m4aPath,
+  );
+  execFileSync("ffmpeg", args, { stdio: "inherit" });
 }
 // Three at a time: a long piece takes a few hundred megabytes once decoded.
 await Promise.all(

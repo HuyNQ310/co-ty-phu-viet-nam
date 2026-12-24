@@ -1,21 +1,48 @@
-import { audioUrl, type MusicId } from "./catalogue.js";
+import { audioUrl, type MusicFormat, type MusicId } from "./catalogue.js";
 import { GESTURES } from "./gestures.js";
 import type { MusicTrack } from "./music.js";
 
 const RAMP_STEP = 40;
 /** HTMLMediaElement.HAVE_FUTURE_DATA: there is something to hear. */
 const CAN_PLAY = 3;
+const MAX_READY_WAIT = 15_000;
+
+export function pickMusicFormat(
+  probe?: (type: string) => string,
+): MusicFormat | null {
+  let canPlay = probe;
+  if (!canPlay) {
+    if (typeof Audio === "undefined") return null;
+    const media = new Audio();
+    if (typeof media.canPlayType !== "function") return "webm";
+    canPlay = (type) => media.canPlayType(type);
+  }
+  if (canPlay('audio/webm; codecs="opus"') !== "") return "webm";
+  if (canPlay('audio/mp4; codecs="mp4a.40.2"') !== "") return "m4a";
+  return null;
+}
 
 /**
  * Streams a piece instead of decoding minutes of audio into memory.
  *
- * A bare media element rather than a third-party audio wrapper, which seeks on
- * every resume. The host ignores range requests, so Chromium can only seek
- * such a file to its start: each unmute would begin the piece again. Never set
- * `currentTime` here.
+ * Uses a bare media element and never sets `currentTime`: pausing/resuming in
+ * place avoids restarting or seeking unnecessarily, and while Cloudflare Workers
+ * Static Assets serves HTTP 206 byte ranges, some proxies or dev hosts ignore
+ * range requests and seek back to start.
  */
 export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
-  const media = new Audio(audioUrl(id));
+  const format = pickMusicFormat();
+  if (!format) {
+    onFailure();
+    return {
+      play: () => {},
+      pause: () => {},
+      fade: () => {},
+      remaining: () => null,
+      unload: () => {},
+    };
+  }
+  const media = new Audio(audioUrl(id, format));
   media.volume = 0;
   let wanted = false;
   let ramp: ReturnType<typeof setInterval> | undefined;
@@ -46,19 +73,40 @@ export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
     pause: () => {
       wanted = false;
       forget();
+      clearInterval(ramp);
+      ramp = undefined;
       media.pause();
     },
     // Two overlapping pieces keep a constant power. A piece that comes in waits
     // for its first sound, so a slow connection does not swallow the fade.
     fade: (gain, duration) => {
       clearInterval(ramp);
+      ramp = undefined;
+      if (duration <= 0) {
+        media.volume = gain;
+        return;
+      }
       const from = media.volume;
-      let since = performance.now();
+      const waitStarted = performance.now();
+      let since = waitStarted;
       ramp = setInterval(() => {
         const now = performance.now();
+        if (gain > from && media.paused && !wanted) {
+          clearInterval(ramp);
+          ramp = undefined;
+          return;
+        }
         const silent = media.paused || media.readyState < CAN_PLAY;
         // A clock set back would ask for a volume the element refuses.
-        if (now < since || (gain > from && silent)) since = now;
+        if (now < since || (gain > from && silent)) {
+          if (gain > from && silent && now - waitStarted >= MAX_READY_WAIT) {
+            clearInterval(ramp);
+            ramp = undefined;
+            return;
+          }
+          since = now;
+          return;
+        }
         const progress = Math.min(1, (now - since) / duration);
         const angle = (progress * Math.PI) / 2;
         media.volume =
@@ -67,7 +115,10 @@ export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
             : gain > from
               ? from + (gain - from) * Math.sin(angle)
               : gain + (from - gain) * Math.cos(angle);
-        if (progress === 1) clearInterval(ramp);
+        if (progress === 1) {
+          clearInterval(ramp);
+          ramp = undefined;
+        }
       }, RAMP_STEP);
     },
     remaining: () => {
@@ -80,6 +131,7 @@ export function openTrack(id: MusicId, onFailure: () => void): MusicTrack {
       wanted = false;
       forget();
       clearInterval(ramp);
+      ramp = undefined;
       media.removeEventListener("error", onFailure);
       media.pause();
       // Dropping the source is what frees the download.

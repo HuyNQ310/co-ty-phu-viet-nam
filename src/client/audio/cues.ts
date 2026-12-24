@@ -81,7 +81,7 @@ export function cuesFor(
     | "salary"
     | "playbackRate"
     | "reducedMotion"
-  >,
+  > & { readonly boardMap?: "world" | "vietnam" },
   localSeats: readonly Seat[],
 ): EventCues {
   const still = context.reducedMotion;
@@ -138,7 +138,9 @@ export function cuesFor(
     case "RentPaid":
       return event.amount > 0 && local(event.owner) ? main("rent") : SILENT;
     case "SentToIsland":
-      return main("island", ISLAND_IMPACT, local(event.seat));
+      return context.boardMap === "vietnam"
+        ? SILENT
+        : main("island", ISLAND_IMPACT, local(event.seat));
     case "ChampionshipChanged":
       return event.host ? main("championship") : SILENT;
     case "TurnAdvanced": {

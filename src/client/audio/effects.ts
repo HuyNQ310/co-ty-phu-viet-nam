@@ -1,11 +1,25 @@
+import {
+  DEFAULT_SFX_VOLUME,
+  getSettings,
+  isSoundEnabled,
+} from "../settings/store.js";
 import { ensureSoundContext } from "../sound.js";
 import { audioUrl, SOUND_IDS, type SoundId } from "./catalogue.js";
-import { AUDIO_TIMING } from "./mix.js";
+import { playFallbackEffect } from "./fallback.js";
+import { AUDIO_TIMING, MIX, volumeGain } from "./mix.js";
 
-type ActiveEffect = {
-  source: AudioBufferSourceNode;
-  gain: GainNode;
-};
+const RETRY_COOLDOWN = 30_000;
+
+type ActiveEffect =
+  | {
+      kind: "buffer";
+      source: AudioBufferSourceNode;
+      gain: GainNode;
+    }
+  | {
+      kind: "fallback";
+      stop: () => void;
+    };
 
 let previewHandler: ((sound: SoundId) => void) | null = null;
 
@@ -14,9 +28,29 @@ export function setPreviewHandler(handler: ((sound: SoundId) => void) | null) {
   previewHandler = handler;
 }
 
-/** Plays a loaded UI/settings preview effect when sound is enabled. */
-export function previewEffect(sound: SoundId) {
-  previewHandler?.(sound);
+/**
+ * Plays a loaded UI/settings preview effect when sound is enabled, optionally
+ * falling back to synthesized Web Audio before `startAudio` mounts.
+ */
+export function previewEffect(sound: SoundId, fallbackIfUnstarted = false) {
+  if (previewHandler) {
+    previewHandler(sound);
+    return;
+  }
+  if (!fallbackIfUnstarted) return;
+  if (
+    (typeof document !== "undefined" && document.hidden) ||
+    !isSoundEnabled(getSettings())
+  )
+    return;
+  const ctx = ensureSoundContext();
+  if (!ctx) return;
+  playFallbackEffect(
+    ctx,
+    sound,
+    MIX.effect * volumeGain(getSettings().sfxVolume ?? DEFAULT_SFX_VOLUME),
+    1,
+  );
 }
 
 function decodeAudio(
@@ -48,113 +82,198 @@ function decodeAudio(
   });
 }
 
+function disconnectBufferNodes(source: AudioBufferSourceNode, gain: GainNode) {
+  try {
+    source.disconnect();
+  } catch {
+    // Ignore already disconnected source.
+  }
+  try {
+    gain.disconnect();
+  } catch {
+    // Ignore already disconnected gain node.
+  }
+}
+
 /**
  * Loads and plays sampled sound effects using the shared Web Audio API
  * context with zero external dependencies.
  */
 export class EffectsPlayer {
   private buffers = new Map<SoundId, AudioBuffer>();
-  private active = new Map<SoundId, ActiveEffect>();
+  private inFlight = new Set<SoundId>();
+  private failedAt = new Map<SoundId, number>();
+  private active = new Map<SoundId, Set<ActiveEffect>>();
   private stopTimers = new Set<ReturnType<typeof setTimeout>>();
   private ctx: AudioContext | undefined;
-  private loaded = false;
   private disposed = false;
 
+  isLoading(sound: SoundId): boolean {
+    return !this.buffers.has(sound) && this.inFlight.has(sound);
+  }
+
   load() {
-    if (this.loaded || this.disposed) return;
-    const ctx = ensureSoundContext();
+    if (this.disposed) return;
+    const ctx = this.ctx ?? ensureSoundContext();
     if (!ctx) return;
     this.ctx = ctx;
-    this.loaded = true;
-    for (const id of SOUND_IDS) void this.loadOne(id, ctx);
+    const now = Date.now();
+    for (const id of SOUND_IDS) {
+      if (this.buffers.has(id) || this.inFlight.has(id)) continue;
+      const failedTime = this.failedAt.get(id);
+      if (failedTime !== undefined && now - failedTime < RETRY_COOLDOWN)
+        continue;
+      this.inFlight.add(id);
+      void this.loadOne(id, ctx);
+    }
   }
 
   play(sound: SoundId, gain: number, rate: number): number {
     if (this.disposed) return 0;
-    const buffer = this.buffers.get(sound);
-    if (!buffer) return 0;
     const ctx = this.ctx ?? ensureSoundContext();
     if (!ctx) return 0;
     this.ctx = ctx;
     if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    try {
-      const source = ctx.createBufferSource();
-      const gainNode = ctx.createGain();
-      source.buffer = buffer;
-      source.playbackRate.value = rate;
-      gainNode.gain.value = gain;
-      source.connect(gainNode);
-      gainNode.connect(ctx.destination);
-      const entry: ActiveEffect = { source, gain: gainNode };
-      this.active.set(sound, entry);
-      source.onended = () => {
-        if (this.active.get(sound) === entry) this.active.delete(sound);
-      };
-      source.start();
-      const safeRate = rate > 0 ? rate : 1;
-      return (buffer.duration * 1000) / safeRate;
-    } catch {
-      return 0;
+    this.load();
+    const buffer = this.buffers.get(sound);
+    if (buffer) {
+      try {
+        const source = ctx.createBufferSource();
+        const gainNode = ctx.createGain();
+        source.buffer = buffer;
+        source.playbackRate.value = rate;
+        gainNode.gain.value = gain;
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        const entry: ActiveEffect = {
+          kind: "buffer",
+          source,
+          gain: gainNode,
+        };
+        this.trackActive(sound, entry);
+        source.onended = () => {
+          this.untrackActive(sound, entry);
+          disconnectBufferNodes(source, gainNode);
+        };
+        source.start();
+        const safeRate = rate > 0 ? rate : 1;
+        return (buffer.duration * 1000) / safeRate;
+      } catch {
+        return 0;
+      }
     }
+    const fallback = playFallbackEffect(ctx, sound, gain, rate);
+    if (!fallback) return 0;
+    const entry: ActiveEffect = { kind: "fallback", stop: fallback.stop };
+    this.trackActive(sound, entry);
+    const timer = setTimeout(() => {
+      this.stopTimers.delete(timer);
+      this.untrackActive(sound, entry);
+    }, fallback.durationMs + 50);
+    this.stopTimers.add(timer);
+    return fallback.durationMs;
   }
 
   stop(sound: SoundId) {
-    const entry = this.active.get(sound);
-    if (!entry) return;
+    const entries = this.active.get(sound);
+    if (!entries) return;
     this.active.delete(sound);
     const ctx = this.ctx;
-    if (ctx) {
-      const now = ctx.currentTime;
-      try {
-        entry.gain.gain.cancelScheduledValues(now);
-        entry.gain.gain.setValueAtTime(entry.gain.gain.value, now);
-        entry.gain.gain.linearRampToValueAtTime(
-          0,
-          now + AUDIO_TIMING.cut / 1000,
-        );
-      } catch {
-        // Ignore ramp errors on detached or mock gain nodes.
+    const now = ctx?.currentTime ?? 0;
+    for (const entry of entries) {
+      if (entry.kind === "fallback") {
+        entry.stop();
+        continue;
       }
+      if (ctx) {
+        try {
+          entry.gain.gain.cancelScheduledValues(now);
+          entry.gain.gain.setValueAtTime(entry.gain.gain.value, now);
+          entry.gain.gain.linearRampToValueAtTime(
+            0,
+            now + AUDIO_TIMING.cut / 1000,
+          );
+        } catch {
+          // Ignore ramp errors on detached or mock gain nodes.
+        }
+      }
+      const timer = setTimeout(() => {
+        this.stopTimers.delete(timer);
+        try {
+          entry.source.stop();
+        } catch {
+          // Source may already be stopped.
+        }
+        disconnectBufferNodes(entry.source, entry.gain);
+      }, AUDIO_TIMING.cut);
+      this.stopTimers.add(timer);
     }
-    const timer = setTimeout(() => {
-      this.stopTimers.delete(timer);
-      try {
-        entry.source.stop();
-      } catch {
-        // Source may already be stopped.
-      }
-    }, AUDIO_TIMING.cut);
-    this.stopTimers.add(timer);
   }
 
   dispose() {
     this.disposed = true;
     for (const timer of this.stopTimers) clearTimeout(timer);
     this.stopTimers.clear();
-    for (const entry of this.active.values()) {
-      try {
-        entry.source.stop();
-      } catch {
-        // Source may already be stopped.
+    for (const entries of this.active.values()) {
+      for (const entry of entries) {
+        if (entry.kind === "fallback") {
+          entry.stop();
+          continue;
+        }
+        try {
+          entry.source.stop();
+        } catch {
+          // Source may already be stopped.
+        }
+        disconnectBufferNodes(entry.source, entry.gain);
       }
     }
     this.active.clear();
     this.buffers.clear();
+    this.inFlight.clear();
+    this.failedAt.clear();
     this.ctx = undefined;
+  }
+
+  private trackActive(sound: SoundId, entry: ActiveEffect) {
+    let entries = this.active.get(sound);
+    if (!entries) {
+      entries = new Set();
+      this.active.set(sound, entries);
+    }
+    entries.add(entry);
+  }
+
+  private untrackActive(sound: SoundId, entry: ActiveEffect) {
+    const entries = this.active.get(sound);
+    if (!entries) return;
+    entries.delete(entry);
+    if (entries.size === 0) this.active.delete(sound);
   }
 
   private async loadOne(id: SoundId, ctx: AudioContext) {
     try {
       if (typeof fetch !== "function") return;
       const response = await fetch(audioUrl(id));
-      if (!response.ok || this.disposed) return;
+      if (this.disposed) return;
+      if (!response.ok) {
+        this.failedAt.set(id, Date.now());
+        return;
+      }
       const data = await response.arrayBuffer();
       if (this.disposed) return;
       const buffer = await decodeAudio(ctx, data);
-      if (this.disposed || !buffer) return;
+      if (this.disposed) return;
+      if (!buffer) {
+        this.failedAt.set(id, Date.now());
+        return;
+      }
+      this.failedAt.delete(id);
       this.buffers.set(id, buffer);
     } catch {
-      // Missing or undecodable audio is ignored quietly.
+      if (!this.disposed) this.failedAt.set(id, Date.now());
+    } finally {
+      this.inFlight.delete(id);
     }
   }
 }

@@ -170,4 +170,41 @@ describe("background music", () => {
     player.setScene("lobby");
     expect(opened).toHaveLength(4);
   });
+
+  it("never retries a failed piece again in the same session", () => {
+    const { player, opened } = setup();
+    player.setScene("lobby");
+    player.setActive(true);
+    expect(opened.map(({ id }) => id)).toEqual(["local-forecast-elevator"]);
+
+    opened[0]?.fail();
+    vi.advanceTimersByTime(10_000);
+    expect(opened).toHaveLength(1);
+
+    player.setActive(false);
+    player.setActive(true);
+    expect(opened).toHaveLength(1);
+
+    player.setScene("game");
+    expect(opened).toHaveLength(2);
+    expect(PLAYLISTS.game).toContain(opened[1]?.id);
+
+    player.setScene("lobby");
+    expect(opened).toHaveLength(2);
+    expect(
+      opened.filter(({ id }) => id === "local-forecast-elevator"),
+    ).toHaveLength(1);
+  });
+
+  it("pauses synchronously with gain 0 when setActive(false, { immediate: true }) is called", () => {
+    const { player, opened } = setup();
+    player.setScene("game");
+    player.setActive(true);
+    expect(opened[0]).toMatchObject({ playing: true, gain: 0.2 });
+
+    player.setActive(false, { immediate: true });
+    expect(opened[0]).toMatchObject({ playing: false, gain: 0 });
+    expect(opened[0]?.fades.at(-1)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

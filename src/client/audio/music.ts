@@ -46,6 +46,7 @@ export class MusicPlayer {
   private scene: MusicScene | null = null;
   private track: { id: MusicId; handle: MusicTrack } | null = null;
   private bag: MusicId[] = [];
+  private unplayable = new Set<MusicId>();
   private lastId: MusicId | null = null;
   private gain = 0;
   private level = 1;
@@ -76,8 +77,19 @@ export class MusicPlayer {
   }
 
   /** Muted or hidden, the music pauses and later resumes where it was. */
-  setActive(active: boolean) {
-    if (active === this.active) return;
+  setActive(active: boolean, options?: { immediate?: boolean }) {
+    if (active === this.active) {
+      if (!active && options?.immediate && this.cancelPause) {
+        this.cancelPause();
+        this.cancelPause = null;
+        const handle = this.track?.handle;
+        if (handle) {
+          handle.fade(0, 0);
+          handle.pause();
+        }
+      }
+      return;
+    }
     this.active = active;
     this.cancelPause?.();
     this.cancelPause = null;
@@ -91,6 +103,11 @@ export class MusicPlayer {
       }
       this.leaving.clear();
       if (!handle) return;
+      if (options?.immediate) {
+        handle.fade(0, 0);
+        handle.pause();
+        return;
+      }
       handle.fade(0, AUDIO_TIMING.pauseFade);
       this.cancelPause = this.output.after(AUDIO_TIMING.pauseFade, () => {
         this.cancelPause = null;
@@ -140,10 +157,12 @@ export class MusicPlayer {
     this.track = null;
   }
 
-  /** Every piece once in a random order, never the same one twice in a row. */
-  private draw(scene: MusicScene): MusicId {
+  /** Every playable piece once in a random order, never the same one twice in a row. */
+  private draw(scene: MusicScene): MusicId | null {
+    this.bag = this.bag.filter((id) => !this.unplayable.has(id));
     if (!this.bag.length) {
-      this.bag = [...PLAYLISTS[scene]];
+      this.bag = PLAYLISTS[scene].filter((id) => !this.unplayable.has(id));
+      if (!this.bag.length) return null;
       for (let index = this.bag.length - 1; index > 0; index--) {
         const other = Math.floor(this.output.random() * (index + 1));
         const swapped = this.bag[index] as MusicId;
@@ -153,8 +172,8 @@ export class MusicPlayer {
       if (this.bag.length > 1 && this.bag.at(-1) === this.lastId)
         this.bag.reverse();
     }
-    const id = this.bag.pop() as MusicId;
-    this.lastId = id;
+    const id = this.bag.pop() ?? null;
+    if (id) this.lastId = id;
     return id;
   }
 
@@ -173,6 +192,12 @@ export class MusicPlayer {
       );
     }
     const id = this.draw(scene);
+    if (!id) {
+      this.track = null;
+      this.cancelCheck?.();
+      this.cancelCheck = null;
+      return;
+    }
     const handle = this.output.open(id, () => this.failed(handle));
     this.track = { id, handle };
     handle.play();
@@ -182,11 +207,17 @@ export class MusicPlayer {
 
   private failed(handle: MusicTrack) {
     if (this.track?.handle !== handle) return;
+    this.unplayable.add(this.track.id);
     this.drop();
     this.cancelCheck?.();
     this.cancelCheck = null;
     this.failures += 1;
-    if (this.active && this.failures < MAX_FAILURES)
+    if (
+      this.active &&
+      this.failures < MAX_FAILURES &&
+      this.scene &&
+      PLAYLISTS[this.scene].some((id) => !this.unplayable.has(id))
+    )
       this.cancelCheck = this.output.after(RETRY_AFTER, () =>
         this.next(AUDIO_TIMING.sceneFade),
       );

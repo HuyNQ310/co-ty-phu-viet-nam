@@ -32,14 +32,24 @@ export class GameSounds implements SceneAnimator {
   private timers = new Set<() => void>();
   private output: SoundOutput;
   private localSeats: () => readonly Seat[];
+  private boardMap: () => "world" | "vietnam" | undefined;
 
-  constructor(output: SoundOutput, localSeats: () => readonly Seat[]) {
+  constructor(
+    output: SoundOutput,
+    localSeats: () => readonly Seat[],
+    boardMap: () => "world" | "vietnam" | undefined = () => undefined,
+  ) {
     this.output = output;
     this.localSeats = localSeats;
+    this.boardMap = boardMap;
   }
 
   animate = (event: GameEvent, context: AnimationContext) => {
-    const { main, steps } = cuesFor(event, context, this.localSeats());
+    const { main, steps } = cuesFor(
+      event,
+      { ...context, boardMap: this.boardMap() },
+      this.localSeats(),
+    );
     // First, so the knock that falls at the same moment gives way.
     if (main) this.schedule(main.at, () => this.request(main));
     steps.forEach((at, index) => {
@@ -60,6 +70,17 @@ export class GameSounds implements SceneAnimator {
       this.output.stop(this.current.cue.sound);
     this.current = null;
   };
+
+  notePlayed(sound: SoundId) {
+    this.lastStart.set(sound, this.output.now());
+  }
+
+  playedRecently(sound: SoundId): boolean {
+    const last = this.lastStart.get(sound);
+    return (
+      last !== undefined && this.output.now() - last < AUDIO_TIMING.repeatGap
+    );
+  }
 
   private schedule(delay: number, callback: () => void) {
     if (delay <= 0) {

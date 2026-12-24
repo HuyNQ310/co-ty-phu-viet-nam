@@ -6,8 +6,17 @@ const LENGTH = 180;
 
 class FakeAudio extends EventTarget {
   static last: FakeAudio;
+  static created: FakeAudio[] = [];
   /** What the browser answers to each play(), in order; then it accepts. */
   static answers: (() => Promise<void>)[] = [];
+  static canPlayTypeImpl: (type: string) => CanPlayTypeResult = (type) => {
+    if (
+      type === 'audio/webm; codecs="opus"' ||
+      type === 'audio/mp4; codecs="mp4a.40.2"'
+    )
+      return "probably";
+    return "";
+  };
   src: string | null;
   volume = 1;
   paused = true;
@@ -17,10 +26,14 @@ class FakeAudio extends EventTarget {
   seeks = 0;
   private position = 0;
 
-  constructor(src: string) {
+  constructor(src?: string) {
     super();
-    this.src = src;
+    this.src = src ?? null;
     FakeAudio.last = this;
+    FakeAudio.created.push(this);
+  }
+  canPlayType(type: string): CanPlayTypeResult {
+    return FakeAudio.canPlayTypeImpl(type);
   }
   get currentTime() {
     return this.position;
@@ -61,6 +74,15 @@ const refuse = (name: string) => () =>
 beforeEach(() => {
   vi.useFakeTimers();
   FakeAudio.answers = [];
+  FakeAudio.created = [];
+  FakeAudio.canPlayTypeImpl = (type) => {
+    if (
+      type === 'audio/webm; codecs="opus"' ||
+      type === 'audio/mp4; codecs="mp4a.40.2"'
+    )
+      return "probably";
+    return "";
+  };
   vi.stubGlobal("Audio", FakeAudio);
   vi.stubGlobal("window", new FakeWindow());
 });
@@ -198,5 +220,62 @@ describe("a streamed piece", () => {
     expect(media.src).toBeNull();
     expect(media.load).toHaveBeenCalled();
     expect(media.seeks).toBe(0);
+  });
+
+  it("falls back to m4a when WebM/Opus is unsupported", () => {
+    FakeAudio.canPlayTypeImpl = (type) =>
+      type === 'audio/mp4; codecs="mp4a.40.2"' ? "probably" : "";
+    const { media } = open();
+    expect(media.src).toBe(audioUrl("bossa-antigua", "m4a"));
+    expect(media.src?.endsWith(".m4a")).toBe(true);
+    expect(FakeAudio.created.some((item) => item.src?.endsWith(".webm"))).toBe(
+      false,
+    );
+  });
+
+  it("reports failure immediately without downloading when neither WebM nor M4A is supported", () => {
+    FakeAudio.canPlayTypeImpl = () => "";
+    const failed = vi.fn();
+    open(failed);
+    expect(failed).toHaveBeenCalledTimes(1);
+    for (const item of FakeAudio.created) {
+      expect(item.src).toBeFalsy();
+      expect(item.play).not.toHaveBeenCalled();
+    }
+  });
+
+  it("sets volume synchronously without leaving a timer when fade duration is 0", () => {
+    const { track, media } = open();
+    track.play();
+    track.fade(0.4, 0);
+    expect(media.volume).toBe(0.4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops an active fade interval when paused", async () => {
+    const { track, media } = open();
+    track.play();
+    track.fade(0.4, 1_000);
+    await vi.advanceTimersByTimeAsync(200);
+    const pausedAt = media.volume;
+    expect(pausedAt).toBeGreaterThan(0);
+    expect(pausedAt).toBeLessThan(0.4);
+    track.pause();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(media.volume).toBe(pausedAt);
+  });
+
+  it("stops polling if readyState stays below HAVE_FUTURE_DATA past 15 seconds", async () => {
+    const { track, media } = open();
+    media.readyState = 2;
+    track.play();
+    track.fade(0.4, 300);
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(media.volume).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    media.readyState = 3;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(media.volume).toBe(0);
   });
 });

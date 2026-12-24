@@ -25,7 +25,8 @@ const state: PublicState = {
   ).state,
   activeSeat: 1,
 };
-const context = (patch: Partial<AnimationContext> = {}): AnimationContext => ({
+type SoundContext = AnimationContext & { boardMap?: "world" | "vietnam" };
+const context = (patch: Partial<SoundContext> = {}): SoundContext => ({
   previous: state,
   next: state,
   upcoming: [],
@@ -284,13 +285,27 @@ describe("the sound of an event", () => {
     expect(late(ME).main).toMatchObject({ sound: "travel", own: true });
     expect(late(1)).toEqual({ steps: [] });
   });
+
+  it("keeps SentToIsland silent on the vietnam board and plays island on world/default", () => {
+    const arrest: GameEvent = { type: "SentToIsland", seat: 1, reason: "tile" };
+    expect(cuesFor(arrest, context({ boardMap: "vietnam" }), [ME])).toEqual({
+      steps: [],
+    });
+    expect(
+      cuesFor(arrest, context({ boardMap: "world" }), [ME]).main?.sound,
+    ).toBe("island");
+    expect(cuesFor(arrest, context(), [ME]).main?.sound).toBe("island");
+  });
 });
 
 describe("one main sound at a time", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  function setup(length: number | ((sound: SoundId) => number) = 1_000) {
+  function setup(
+    length: number | ((sound: SoundId) => number) = 1_000,
+    boardMap?: () => "world" | "vietnam" | undefined,
+  ) {
     const log: string[] = [];
     const gains: number[] = [];
     const rates: number[] = [];
@@ -312,7 +327,7 @@ describe("one main sound at a time", () => {
       random: () => 0.5,
     };
     const start = Date.now();
-    const sounds = new GameSounds(output, () => [ME]);
+    const sounds = new GameSounds(output, () => [ME], boardMap);
     return { sounds, log, gains, rates };
   }
 
@@ -474,6 +489,21 @@ describe("one main sound at a time", () => {
     sounds.cancel();
     vi.advanceTimersByTime(10_000);
     expect(log).toEqual(["0 buy", "100 stop buy"]);
+  });
+
+  it("forwards the optional boardMap callback to cuesFor", () => {
+    let map: "world" | "vietnam" | undefined = "vietnam";
+    const { sounds, log } = setup(1_000, () => map);
+    const arrest: GameEvent = { type: "SentToIsland", seat: 1, reason: "tile" };
+
+    void sounds.animate(arrest, context());
+    vi.advanceTimersByTime(500);
+    expect(log).toEqual([]);
+
+    map = "world";
+    void sounds.animate(arrest, context());
+    vi.advanceTimersByTime(500);
+    expect(log).toEqual(["750 island"]);
   });
 });
 
