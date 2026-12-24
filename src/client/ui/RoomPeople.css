@@ -91,23 +91,37 @@
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 5px;
   width: 100%;
-  margin-top: 8px;
+  min-height: 73px;
+  margin-top: 9px;
 }
 .seat-status {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  color: var(--player-ink);
-  font-size: 14px;
-  font-weight: 800;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 10px calc(4px + var(--lip-s));
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+span.seat-status {
+  border: var(--outline-s);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 calc(-1 * var(--lip-s)) 0 var(--surface-deep);
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
 }
 span.seat-status::before {
   content: "";
+  flex-shrink: 0;
   width: 11px;
   height: 11px;
   border: 2px solid currentColor;
@@ -121,10 +135,7 @@ span.seat-status[data-here]::before {
   display: none;
 }
 .seat-bot-difficulty {
-  min-height: 34px;
-  padding: 4px 10px calc(4px + var(--lip-s));
   color: var(--nuit);
-  font-size: 13px;
   white-space: nowrap;
 }
 .seat-choice {
@@ -159,8 +170,8 @@ span.seat-status[data-here]::before {
   transform: rotate(-5deg);
   --icon-tone: var(--surface);
 }
-.seat-remove,
-.seat-kick {
+.lobby-seat .seat-remove,
+.lobby-seat .seat-kick {
   position: absolute;
   z-index: 2;
   top: var(--air);
@@ -173,7 +184,7 @@ span.seat-status[data-here]::before {
 ) {
   --hover: var(--pink-soft);
 }
-.seat-promote {
+.lobby-seat .seat-promote {
   position: absolute;
   z-index: 2;
   top: var(--air);
@@ -300,14 +311,27 @@ span.seat-status[data-here]::before {
 }
 .lobby-seats[data-crowded="true"] .seat-line {
   gap: 5px;
-  margin-top: 5px;
+  min-height: 0;
+  margin-top: 9px;
 }
 .lobby-seats[data-crowded="true"] :is(.seat-status, .seat-choice) {
   min-height: 32px;
   font-size: 13px;
 }
+.lobby-seats[data-seats="6"] .lobby-seat {
+  --card-height: clamp(152px, 23.2 * var(--uvh), 210px);
+}
+.lobby-seats[data-seats="6"] .lobby-seat.filled {
+  padding: 0 6px 8px;
+}
+.lobby-seats[data-seats="6"] .player-avatar {
+  flex: 0 0 auto;
+  height: 96px;
+  min-height: 96px;
+  padding-top: 4px;
+}
 .lobby-seats[data-seats="8"] .lobby-seat {
-  --card-height: clamp(148px, 22 * var(--uvh), 206px);
+  --card-height: clamp(148px, 22.3 * var(--uvh), 206px);
 }
 .lobby-seats[data-seats="8"] .lobby-seat.filled {
   padding: 0 6px 8px;
@@ -319,8 +343,15 @@ span.seat-status[data-here]::before {
   padding-top: 4px;
 }
 @media (max-height: 879px) {
+  .lobby-seats[data-seats="6"] .lobby-seat {
+    --card-height: clamp(180px, 20.5 * var(--uvh), 192px);
+  }
+  .lobby-seats[data-seats="6"] .player-avatar {
+    height: 68px;
+    min-height: 68px;
+  }
   .lobby-seats[data-seats="8"] .lobby-seat {
-    --card-height: clamp(148px, 18 * var(--uvh), 178px);
+    --card-height: clamp(168px, 19 * var(--uvh), 178px);
   }
   .lobby-seats[data-seats="8"] .player-avatar {
     height: 56px;
@@ -641,11 +672,15 @@ span.seat-status[data-here]::before {
   .lobby-seats[data-seats="8"] .lobby-seat {
     --card-height: 204px;
   }
+  .lobby-seats[data-seats="6"] .player-avatar,
   .lobby-seats[data-seats="8"] .player-avatar {
     flex: 1;
     height: auto;
     min-height: 54px;
     padding-top: 8px;
+  }
+  .seat-line {
+    min-height: 0;
   }
 }
 
@@ -661,11 +696,15 @@ span.seat-status[data-here]::before {
   .lobby-seats[data-seats="8"] .lobby-seat {
     --card-height: 152px;
   }
+  .lobby-seats[data-seats="6"] .player-avatar,
   .lobby-seats[data-seats="8"] .player-avatar {
     flex: 1;
     height: auto;
     min-height: 54px;
     padding-top: 8px;
+  }
+  .seat-line {
+    min-height: 0;
   }
   .seat-local-form {
     min-height: 112px;
@@ -673,7 +712,7 @@ span.seat-status[data-here]::before {
     gap: 5px;
   }
   .seat-choice,
-  .seat-bot-difficulty {
+  .seat-status {
     min-height: 32px;
     padding: 3px 8px calc(3px + var(--lip-s));
     font-size: 12px;

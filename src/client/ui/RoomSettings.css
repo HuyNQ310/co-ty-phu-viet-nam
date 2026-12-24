@@ -316,7 +316,7 @@
 }
 .welcome-quick-settings .room-setting {
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: minmax(68px, auto) minmax(0, 1fr);
   align-items: center;
   gap: 4px 8px;
 }

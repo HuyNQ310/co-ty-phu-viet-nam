@@ -347,6 +347,22 @@ async function verifyRoomLobby(page: Page, vp: Viewport) {
     await expectContainedInViewport(page.locator(".seat-bot-difficulty"), vp);
   }
 
+  const iconActions = page.locator(
+    ".lobby-seat .seat-remove, .lobby-seat .seat-kick, .lobby-seat .seat-promote",
+  );
+  const iconActionCount = await iconActions.count();
+  expect(iconActionCount).toBeGreaterThan(0);
+  for (let i = 0; i < iconActionCount; i++) {
+    const action = iconActions.nth(i);
+    if (!(await action.isVisible())) continue;
+    const box = await action.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.width).toBeGreaterThanOrEqual(35.5);
+      expect(box.height).toBeGreaterThanOrEqual(35.5);
+    }
+  }
+
   await expectNoOverlap(
     [
       page.locator(".room-lobby-main .welcome-play"),
@@ -599,7 +615,7 @@ test("8-seat room lobby fits at 1440x900 and scrolls cleanly at 1280x720", async
       );
     }
     const targets = page.locator(
-      ".lobby-seat .seat-bot-difficulty, .lobby-seat .seat-choice, .lobby-seat .seat-remove, .lobby-seat .seat-promote",
+      ".lobby-seat .seat-bot-difficulty, .lobby-seat .seat-choice",
     );
     const targetCount = await targets.count();
     expect(targetCount).toBeGreaterThan(0);
@@ -608,6 +624,19 @@ test("8-seat room lobby fits at 1440x900 and scrolls cleanly at 1280x720", async
       expect(box).not.toBeNull();
       if (box) {
         expect(box.height).toBeGreaterThanOrEqual(31.5);
+      }
+    }
+    const iconActions = page.locator(
+      ".lobby-seat .seat-remove, .lobby-seat .seat-kick, .lobby-seat .seat-promote",
+    );
+    const iconActionCount = await iconActions.count();
+    expect(iconActionCount).toBeGreaterThan(0);
+    for (let i = 0; i < iconActionCount; i++) {
+      const box = await iconActions.nth(i).boundingBox();
+      expect(box).not.toBeNull();
+      if (box) {
+        expect(box.width).toBeGreaterThanOrEqual(35.5);
+        expect(box.height).toBeGreaterThanOrEqual(35.5);
       }
     }
     const allowScrollY = vp.height < 780;
@@ -692,6 +721,24 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
     8,
   );
 
+  const welcomeWorld = page.locator(".welcome-world");
+  await expect(welcomeWorld).toBeVisible();
+  const scrolledY = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
+  });
+  expect(scrolledY).toBeGreaterThan(0);
+  await expectNoHorizontalOverflow(page);
+  const worldAfterScroll = await welcomeWorld.boundingBox();
+  expect(worldAfterScroll).not.toBeNull();
+  if (worldAfterScroll) {
+    expect(worldAfterScroll.y).toBeGreaterThanOrEqual(-0.5);
+    expect(worldAfterScroll.y + worldAfterScroll.height).toBeLessThanOrEqual(
+      vp.height + 0.5,
+    );
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   await page.locator("#player-name").fill("Ngang");
   await page.locator(".welcome-play").click();
   await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(4);
@@ -754,3 +801,53 @@ for (const locale of ["en", "fr"] as const) {
     }
   });
 }
+
+test("waiting room and chat trigger do not overlap at 1024x768", async ({
+  page,
+  browser,
+}) => {
+  const vp = { width: 1024, height: 768 };
+  await page.setViewportSize(vp);
+  await page.goto("/");
+  await switchToVietnamese(page);
+  await page.locator("#player-name").fill("Chủ Phòng");
+  await page.locator(".welcome-play").click();
+  await expect(page.locator(".room-lobby")).toBeVisible();
+  await expect(
+    page.locator('.lobby-connection .connection-dot[data-state="online"]'),
+  ).toBeVisible({ timeout: 30_000 });
+
+  await page.locator(".room-lock input").check();
+  await expect(page.locator(".lobby-seat .seat-remove").first()).toBeEnabled();
+  await expect(page.locator(".room-lock input")).toBeChecked();
+  const code = (
+    await page.locator(".room-code-block strong").innerText()
+  ).trim();
+
+  const guestContext = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+    reducedMotion: "reduce",
+  });
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`/?room=${code}`);
+    await guest.locator("#player-name").fill("Khách Chờ");
+    await guest.locator(".welcome-play").click();
+
+    const waitingRoom = page.locator(".waiting-room");
+    await expect(waitingRoom).toBeVisible({ timeout: 15_000 });
+    await expectNoHorizontalOverflow(page);
+    await expectNoOverlap(
+      [page.locator(".lobby-shell .room-chat .chat-trigger"), waitingRoom],
+      4,
+    );
+    await expectChatTriggerClear(page, vp, [
+      waitingRoom,
+      page.locator(".room-code-block"),
+      page.locator(".room-lobby-main .welcome-play"),
+      page.locator(".settings-trigger"),
+    ]);
+  } finally {
+    await guestContext.close();
+  }
+});

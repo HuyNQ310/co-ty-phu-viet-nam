@@ -276,7 +276,7 @@
 }
 
 /* Short laptop windows: keep everything above the fold. */
-@media (max-height: 719px) and (min-width: 1001px) {
+@media (max-height: 719px) and (min-width: 1051px) {
   .room-lobby-main {
     gap: 8px;
   }
@@ -313,7 +313,7 @@
   gap: clamp(8px, 1.2 * var(--uvh), 14px);
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1050px) {
   .lobby-shell:has(> .room-lobby) {
     --rays-x: 50%;
   }
@@ -347,14 +347,15 @@
     gap: 10px;
   }
   .lobby-head h1 {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    padding-right: 108px;
+    width: fit-content;
+    max-width: calc(100% - 116px);
+    min-height: 46px;
   }
   .lobby-head .room-lock {
     width: fit-content;
-    margin-top: 12px;
+    margin-top: 14px;
   }
   .lobby-launch,
   .lobby-notes {

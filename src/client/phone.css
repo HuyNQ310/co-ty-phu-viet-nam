@@ -13,9 +13,7 @@
   }
   .topbar-right .text-button {
     min-width: 42px;
-    min-height: 40px;
     justify-content: center;
-    padding: 5px 10px calc(5px + var(--lip-s));
     font-size: 14px;
   }
   .topbar-right .text-button svg {
