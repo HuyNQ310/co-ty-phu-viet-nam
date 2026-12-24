@@ -1,0 +1,68 @@
+.audio-toggle-row {
+  margin-bottom: 0;
+}
+
+.audio-group {
+  display: grid;
+  gap: 8px;
+}
+
+.audio-slider-row {
+  margin-bottom: 0;
+}
+
+.audio-slider-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 44%;
+  min-width: 0;
+}
+
+.audio-slider-row label span {
+  flex: initial;
+}
+
+.audio-slider-row output {
+  min-width: 46px;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-credits {
+  padding-top: 8px;
+  border-top: 1px solid #b6c9c1;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.settings-credits summary {
+  width: fit-content;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-credits h3 {
+  margin: 14px 0 4px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.settings-credits p {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+
+.settings-credits ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.settings-credits a {
+  color: #1856a7;
+}

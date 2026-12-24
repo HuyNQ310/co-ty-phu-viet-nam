@@ -29,7 +29,10 @@ type IconName =
   | "pin"
   | "crown"
   | "screen"
-  | "bot";
+  | "bot"
+  | "sound"
+  | "music"
+  | "muted";
 const paths: Record<IconName, string> = {
   dice: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 7h.01M17 7h.01M12 12h.01M7 17h.01M17 17h.01",
   buy: "M3 3h2l3 12h11l3-9H6m3 13h.01M18 19h.01",
@@ -69,6 +72,11 @@ const paths: Record<IconName, string> = {
   crown: "M4 18h16M4 7l4 4 4-6 4 6 4-4-1.5 11h-13L4 7Z",
   screen: "M3 4h18v12H3V4Zm5 17h8m-4-5v5",
   bot: "M12 3v4M6 7h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm3 5h.01M15 12h.01M9 16h6",
+  sound:
+    "M11 5v14l-4.2-3.6H3.6V8.6h3.2zM15.2 9a4.4 4.4 0 0 1 0 6M18.2 6a8.6 8.6 0 0 1 0 12",
+  music:
+    "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  muted: "M11 5v14l-4.2-3.6H3.6V8.6h3.2zM15.6 9.4l5.4 5.2M21 9.4l-5.4 5.2",
 };
 export default function Icon({
   name,

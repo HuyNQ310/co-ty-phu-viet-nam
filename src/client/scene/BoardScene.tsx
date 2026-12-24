@@ -45,7 +45,6 @@ import {
   playFreedomFanfare,
   playPoliceSiren,
   playPrisonClang,
-  soundStep,
 } from "../sound.js";
 import {
   buildingColor,
@@ -3270,11 +3269,6 @@ function SceneContent(
                   const at = (step - 1) * duration;
                   if (tile === 0)
                     timeline.call(paySalary, [], at + duration * 0.9);
-                  timeline.call(
-                    () => soundStep(step, count),
-                    [],
-                    at + duration * 0.42,
-                  );
                   timeline.to(
                     pawn.position,
                     { x, z, duration: duration * 0.9, ease: "sine.inOut" },

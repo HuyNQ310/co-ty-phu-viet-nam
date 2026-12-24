@@ -1,5 +1,7 @@
 import {
   type KeyboardEvent,
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,7 +14,6 @@ import { useLocale } from "../i18n.js";
 import type { RoomDebugState } from "../net/room-debug.js";
 import type { PingState } from "../net/use-cloudflare-ping.js";
 import { updateSettings, useSettings } from "../settings/store.js";
-import { soundCue, syncMusic, unlockSound } from "../sound.js";
 import ActionButton from "./ActionButton.js";
 import { fullMoney } from "./board-display.js";
 import { CharacterPicker } from "./Characters.js";
@@ -22,6 +23,8 @@ import ModelGallery from "./ModelGallery.js";
 import RoomDebug, { translatedRegion } from "./RoomDebug.js";
 import RoomSettingsFields, { type RoomSettingsProps } from "./RoomSettings.js";
 import StreamerToggle from "./StreamerToggle.js";
+
+const AudioSettings = lazy(() => import("./AudioSettings.js"));
 
 export type SettingsTab =
   | "rules"
@@ -76,17 +79,8 @@ export default function SettingsPanel({
   onTabChange,
 }: SettingsPanelProps) {
   const { locale, setLocale, t } = useLocale();
-  const {
-    lighting,
-    sound,
-    music,
-    sfxVolume,
-    musicVolume,
-    boardMap,
-    boardZoom,
-    boardViewLocked,
-    reducedMotion,
-  } = useSettings();
+  const { lighting, boardMap, boardZoom, boardViewLocked, reducedMotion } =
+    useSettings();
   const id = useId();
   const tabs: readonly SettingsTab[] = [
     ...(rules ? (["rules"] as const) : []),
@@ -517,80 +511,10 @@ export default function SettingsPanel({
               </p>
             </div>
           )}
-          {value === "audio" && (
-            <div className="pause-video-settings">
-              <label className="pause-view-lock">
-                <input
-                  type="checkbox"
-                  checked={sound ?? false}
-                  onChange={(e) => {
-                    updateSettings({ sound: e.target.checked });
-                    if (e.target.checked) {
-                      unlockSound();
-                      soundCue("PropertyBought");
-                    }
-                  }}
-                />
-                {t("Effets sonores", "Sound effects", "Hiệu ứng âm thanh")}
-              </label>
-              <label className="pause-zoom-row">
-                <span>
-                  {t(
-                    "Volume des effets",
-                    "Effects volume",
-                    "Âm lượng hiệu ứng",
-                  )}
-                </span>
-                <input
-                  type="range"
-                  className="pause-zoom-slider"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round((sfxVolume ?? 0.8) * 100)}
-                  disabled={!sound}
-                  onChange={(e) =>
-                    updateSettings({ sfxVolume: Number(e.target.value) / 100 })
-                  }
-                />
-              </label>
-              <label className="pause-view-lock">
-                <input
-                  type="checkbox"
-                  checked={music ?? false}
-                  onChange={(e) => {
-                    updateSettings({ music: e.target.checked });
-                    if (e.target.checked) unlockSound();
-                    syncMusic();
-                  }}
-                />
-                {t("Musique d'ambiance", "Background music", "Nhạc nền nhẹ")}
-              </label>
-              <label className="pause-zoom-row">
-                <span>
-                  {t(
-                    "Volume de la musique",
-                    "Music volume",
-                    "Âm lượng nhạc nền",
-                  )}
-                </span>
-                <input
-                  type="range"
-                  className="pause-zoom-slider"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round((musicVolume ?? 0.45) * 100)}
-                  disabled={!music}
-                  onChange={(e) => {
-                    updateSettings({
-                      musicVolume: Number(e.target.value) / 100,
-                    });
-                    syncMusic();
-                  }}
-                />
-              </label>
-            </div>
+          {value === "audio" && tab === "audio" && (
+            <Suspense fallback={null}>
+              <AudioSettings />
+            </Suspense>
           )}
           {value === "debug" && debugActive && (
             <div

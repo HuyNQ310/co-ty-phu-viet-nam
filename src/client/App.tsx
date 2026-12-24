@@ -43,6 +43,7 @@ import {
   RoomCodeSchema,
   RoomConfigSchema,
 } from "../shared/protocol/index.js";
+import { useGameAudio } from "./audio/useGameAudio.js";
 import { BOARD_ZOOM, clampBoardZoom } from "./board-view.js";
 import { director, useDirector } from "./director/director.js";
 import { disasterIcon } from "./disaster.js";
@@ -61,7 +62,7 @@ import {
 import type { PrisonMoment } from "./scene/BoardScene.js";
 import { clearAllCustomGlbs, initialGlbIds } from "./scene/glb-registry.js";
 import { updateSettings, useSettings } from "./settings/store.js";
-import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
+import { speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
@@ -115,6 +116,7 @@ import { QuickSettings } from "./ui/RoomSettings.js";
 import SignatureMoment from "./ui/SignatureMoment.js";
 import { SkillMoment } from "./ui/SkillMoment.js";
 import { SkillSlot } from "./ui/SkillSlot.js";
+import SoundToggle from "./ui/SoundToggle.js";
 import StartOrderMoment from "./ui/StartOrderMoment.js";
 import StreamerToggle from "./ui/StreamerToggle.js";
 import {
@@ -343,22 +345,6 @@ function TurnStrip({ game, own }: { game: PublicState; own: number | null }) {
       </ol>
     </div>
   );
-}
-
-function YourTurnChime({
-  isOwnTurn,
-  turnKey,
-}: {
-  isOwnTurn: boolean;
-  turnKey: string;
-}) {
-  const lastKey = useRef("");
-  useEffect(() => {
-    if (!isOwnTurn || lastKey.current === turnKey) return;
-    lastKey.current = turnKey;
-    playYourTurnChime();
-  }, [isOwnTurn, turnKey]);
-  return null;
 }
 
 function RegionalGreeting() {
@@ -2080,15 +2066,6 @@ function MatchView({
             />
           </Suspense>
         )}
-        <YourTurnChime
-          isOwnTurn={
-            game.status === "active" &&
-            own !== null &&
-            decidingSeat === own &&
-            game.pending?.kind === "roll"
-          }
-          turnKey={`${game.round}-${decidingSeat}-${game.doublesInTurn}`}
-        />
       </div>
 
       {game.status === "active" && (
@@ -2224,6 +2201,7 @@ function MatchView({
           onChange={onStreamerChange}
           compact
         />
+        <SoundToggle compact />
         <ActionButton
           type="button"
           className="game-tool-button"
@@ -2953,6 +2931,7 @@ function App() {
   const lobbyCustomGlbSeats = room.lobby
     ? deviceSeats(room.lobby, room.you?.seat ?? null)
     : [];
+  useGameAudio(lobbyCustomGlbSeats);
   useEffect(() => {
     if (watchCode === null || credentials) return;
     // Only a code that passes the room-code schema ever reaches the request.
@@ -3270,6 +3249,7 @@ function App() {
           </span>
           <div className="topbar-right">
             <StreamerToggle enabled={streamer} onChange={changeStreamer} />
+            <SoundToggle />
             <button
               type="button"
               className="text-button personal-settings-trigger"

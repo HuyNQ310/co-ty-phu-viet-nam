@@ -1,0 +1,9 @@
+.topbar .sound-toggle {
+  width: 44px;
+  min-height: 44px;
+  padding-inline: 0;
+}
+
+.sound-toggle[aria-pressed="true"] {
+  color: var(--coral-dark);
+}
