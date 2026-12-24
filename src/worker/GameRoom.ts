@@ -85,6 +85,72 @@ type Attachment = {
   tabId?: string;
 };
 const TAB_ID_PATTERN = /^[a-f0-9]{16,64}$/;
+const RECENT_ALIVE_MS = 30_000;
+const DEAD_SILENT_MS = 120_000;
+
+type SocketEvictionCandidate = {
+  socket: WebSocket;
+  order: number;
+  sameTab: boolean;
+  departing: boolean;
+  synced: boolean;
+  rateAt: number;
+  dead: boolean;
+  recentlyAlive: boolean;
+};
+
+/**
+ * Pick stale sockets to close when a seat/member reaches its 2-socket cap.
+ * Order: same tab, then never synced or silent longest, then oldest.
+ * Never closes a recently-alive socket while a dead one exists for that seat.
+ */
+function selectStaleSockets(
+  existing: readonly WebSocket[],
+  tabId: string | undefined,
+  now: number,
+): { stale: WebSocket[]; nextOrder: number } {
+  const candidates: SocketEvictionCandidate[] = existing.map((socket) => {
+    const attachment = socket.deserializeAttachment() as Attachment | null;
+    const order = attachment?.order ?? 0;
+    const departing = Boolean(attachment?.departing);
+    const synced = Boolean(attachment?.synced);
+    const rateAt = attachment?.rateAt ?? 0;
+    const dead = departing || !synced || now - rateAt >= DEAD_SILENT_MS;
+    const recentlyAlive =
+      !departing && synced && now - rateAt <= RECENT_ALIVE_MS;
+    return {
+      socket,
+      order,
+      sameTab: Boolean(tabId && attachment?.tabId === tabId),
+      departing,
+      synced,
+      rateAt,
+      dead,
+      recentlyAlive,
+    };
+  });
+  const nextOrder =
+    candidates.reduce((max, item) => Math.max(max, item.order), 0) + 1;
+  if (candidates.length < 2) return { stale: [], nextOrder };
+
+  const hasDead = candidates.some((item) => item.dead);
+  const ordered = [...candidates].sort((a, b) => {
+    if (hasDead) {
+      const aProtected = a.recentlyAlive ? 1 : 0;
+      const bProtected = b.recentlyAlive ? 1 : 0;
+      if (aProtected !== bProtected) return aProtected - bProtected;
+    }
+    if (a.sameTab !== b.sameTab) return a.sameTab ? -1 : 1;
+    if (a.departing !== b.departing) return a.departing ? -1 : 1;
+    if (a.synced !== b.synced) return a.synced ? 1 : -1;
+    if (a.rateAt !== b.rateAt) return a.rateAt - b.rateAt;
+    return a.order - b.order;
+  });
+  return {
+    stale: ordered.slice(0, candidates.length - 1).map((item) => item.socket),
+    nextOrder,
+  };
+}
 type PendingDice = {
   power?: number;
   commitment: DiceCommitment;
@@ -1095,37 +1161,24 @@ export class GameRoom extends DurableObject<Env> {
     const existing = entry
       ? this.socketsWhere((attachment) => attachment.seat === entry.seat)
       : this.memberSockets(member?.id ?? "");
-    // Keep the cap of 2 open sockets per seat/member. When two tabs are open
-    // and one reloads, retire that tab's older socket before falling back to
-    // the oldest socket overall.
-    const ordered = [...existing].sort(
-      (a, b) =>
-        ((a.deserializeAttachment() as Attachment | null)?.order ?? 0) -
-        ((b.deserializeAttachment() as Attachment | null)?.order ?? 0),
+    const now = Date.now();
+    // Keep the cap of 2 open sockets per seat/member. Retire same-tab,
+    // unsynced/longest-silent, then oldest sockets while keeping recently-alive
+    // sockets open if a dead one exists.
+    const { stale: staleSockets, nextOrder: socketOrder } = selectStaleSockets(
+      existing,
+      tabId,
+      now,
     );
-    const socketOrder =
-      ((ordered.at(-1)?.deserializeAttachment() as Attachment | null)?.order ??
-        0) + 1;
-    if (ordered.length >= 2) {
-      const sameTab = tabId
-        ? ordered.filter(
-            (socket) =>
-              (socket.deserializeAttachment() as Attachment | null)?.tabId ===
-              tabId,
-          )
-        : [];
-      const others = ordered.filter((socket) => !sameTab.includes(socket));
-      const staleSockets = [...sameTab, ...others].slice(0, ordered.length - 1);
-      for (const stale of staleSockets) {
-        try {
-          const staleAttachment =
-            stale.deserializeAttachment() as Attachment | null;
-          if (staleAttachment)
-            stale.serializeAttachment({ ...staleAttachment, departing: true });
-          stale.close(1000, "Replaced by newer connection");
-        } catch {
-          // A failing close on a dead socket must not block the new connection.
-        }
+    for (const stale of staleSockets) {
+      try {
+        const staleAttachment =
+          stale.deserializeAttachment() as Attachment | null;
+        if (staleAttachment)
+          stale.serializeAttachment({ ...staleAttachment, departing: true });
+        stale.close(1000, "Replaced by newer connection");
+      } catch {
+        // A failing close on a dead socket must not block the new connection.
       }
     }
     const pair = new WebSocketPair();
@@ -1140,7 +1193,7 @@ export class GameRoom extends DurableObject<Env> {
       synced: false,
       invalid: 0,
       tokens: 40,
-      rateAt: Date.now(),
+      rateAt: now,
       workerDiagnostics: workerDiagnostics(request),
       order: socketOrder,
       ...(tabId ? { tabId } : {}),

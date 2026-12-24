@@ -34,7 +34,9 @@ import { parseServerMessage } from "./server-message.js";
 
 const TAB_ID_KEY = "polytour-tab-id-v1";
 const TAB_ID_RE = /^[a-f0-9]{16,64}$/;
-let fallbackTabId: string | null = null;
+const TAB_LISTENER_CLEANUP = Symbol.for("polytour.tabLifecycleCleanup");
+let currentTabId: string | null = null;
+let attachedWindow: Window | null = null;
 
 function newTabId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
@@ -42,22 +44,105 @@ function newTabId(): string {
   ).join("");
 }
 
-export function getTabId(): string {
+function readAndTakeStoredTabId(): string | null {
   try {
     const stored = sessionStorage.getItem(TAB_ID_KEY);
-    if (stored && TAB_ID_RE.test(stored)) return stored;
-    const id = newTabId();
-    try {
-      sessionStorage.setItem(TAB_ID_KEY, id);
-      return id;
-    } catch {
-      fallbackTabId ??= id;
-      return fallbackTabId;
+    if (stored !== null) {
+      try {
+        sessionStorage.removeItem(TAB_ID_KEY);
+      } catch {
+        // Storage that throws on removal must not break connecting.
+      }
     }
+    return stored && TAB_ID_RE.test(stored) ? stored : null;
   } catch {
-    fallbackTabId ??= newTabId();
-    return fallbackTabId;
+    return null;
   }
+}
+
+function onTabPageHide(): void {
+  if (!currentTabId) return;
+  try {
+    sessionStorage.setItem(TAB_ID_KEY, currentTabId);
+  } catch {
+    // Storage that throws must not break pagehide or connecting.
+  }
+}
+
+function onTabPageShow(event: Pick<PageTransitionEvent, "persisted">): void {
+  if (!event?.persisted) return;
+  try {
+    sessionStorage.removeItem(TAB_ID_KEY);
+  } catch {
+    // Storage that throws must not break bfcache restoration.
+  }
+}
+
+type WindowWithTabCleanup = Window & {
+  [TAB_LISTENER_CLEANUP]?: () => void;
+};
+
+/** Register pagehide/pageshow listeners at most once per living window across StrictMode and HMR. */
+function attachTabLifecycle(): void {
+  if (typeof window === "undefined") return;
+  if (typeof window.addEventListener !== "function") return;
+  if (attachedWindow === window) return;
+  const target = window as WindowWithTabCleanup;
+  try {
+    target[TAB_LISTENER_CLEANUP]?.();
+  } catch {
+    // Ignore cleanup errors from an earlier evaluation.
+  }
+  target.addEventListener("pagehide", onTabPageHide);
+  target.addEventListener("pageshow", onTabPageShow);
+  attachedWindow = target;
+  const cleanup = () => {
+    target.removeEventListener?.("pagehide", onTabPageHide);
+    target.removeEventListener?.("pageshow", onTabPageShow);
+    if (attachedWindow === target) attachedWindow = null;
+    try {
+      if (target[TAB_LISTENER_CLEANUP] === cleanup) {
+        delete target[TAB_LISTENER_CLEANUP];
+      }
+    } catch {
+      // Ignore if window rejects property deletion.
+    }
+  };
+  try {
+    target[TAB_LISTENER_CLEANUP] = cleanup;
+  } catch {
+    // Ignore if window is non-extensible.
+  }
+}
+
+const hotData = import.meta.hot?.data as { tabId?: unknown } | undefined;
+if (typeof hotData?.tabId === "string" && TAB_ID_RE.test(hotData.tabId)) {
+  currentTabId = hotData.tabId;
+}
+
+/** Return this living page's in-memory tab id, initializing from and clearing sessionStorage once. */
+export function getTabId(): string {
+  attachTabLifecycle();
+  if (currentTabId === null) {
+    currentTabId = readAndTakeStoredTabId() ?? newTabId();
+  }
+  return currentTabId;
+}
+
+if (typeof window !== "undefined") {
+  getTabId();
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose((data: { tabId?: unknown }) => {
+    data.tabId = currentTabId;
+    const target = attachedWindow as WindowWithTabCleanup | null;
+    try {
+      target?.[TAB_LISTENER_CLEANUP]?.();
+    } catch {
+      // Ignore HMR cleanup errors.
+    }
+  });
 }
 
 function storageKey() {

@@ -309,27 +309,105 @@ describe("getTabId", () => {
     vi.restoreAllMocks();
   });
 
-  it("persists a valid hex tab id in sessionStorage and replaces malformed stored values", () => {
-    const store = new Map<string, string>();
+  function createMemoryStore(initial: Record<string, string> = {}) {
+    return new Map<string, string>(Object.entries(initial));
+  }
+
+  async function loadPage(
+    store: Map<string, string>,
+    existingWindow?: EventTarget,
+    extraStorageSpies?: {
+      onSetItem?: (key: string, value: string) => void;
+    },
+  ) {
+    vi.resetModules();
+    const win = existingWindow ?? new EventTarget();
+    vi.stubGlobal("window", win);
     vi.stubGlobal("sessionStorage", {
       getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => store.set(key, value),
+      setItem: (key: string, value: string) => {
+        extraStorageSpies?.onSetItem?.(key, value);
+        store.set(key, value);
+      },
       removeItem: (key: string) => store.delete(key),
     });
+    const mod = await import("./room.js");
+    return {
+      mod,
+      window: win,
+      pageHide(persisted = false) {
+        win.dispatchEvent(Object.assign(new Event("pagehide"), { persisted }));
+      },
+      pageShow(persisted: boolean) {
+        win.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+      },
+    };
+  }
 
-    const first = roomMod.getTabId();
-    expect(first).toMatch(/^[a-f0-9]{16,64}$/);
-    expect(store.get("polytour-tab-id-v1")).toBe(first);
-    expect(roomMod.getTabId()).toBe(first);
+  it("removes the tab id from sessionStorage at load and gives a duplicate tab a new id", async () => {
+    const tab1Store = createMemoryStore({
+      "polytour-room-v1": '{"roomCode":"ABCD23","seat":0,"token":"tok"}',
+    });
+    const tab1 = await loadPage(tab1Store);
+    const id1 = tab1.mod.getTabId();
+    expect(id1).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(tab1Store.has("polytour-tab-id-v1")).toBe(false);
+    expect(tab1.mod.getTabId()).toBe(id1);
 
-    store.set("polytour-tab-id-v1", "not-valid-hex!");
-    const regenerated = roomMod.getTabId();
-    expect(regenerated).toMatch(/^[a-f0-9]{16,64}$/);
-    expect(regenerated).not.toBe("not-valid-hex!");
-    expect(store.get("polytour-tab-id-v1")).toBe(regenerated);
+    // Browser "Duplicate tab" copies sessionStorage of the living tab.
+    const tab2 = await loadPage(new Map(tab1Store));
+    const id2 = tab2.mod.getTabId();
+    expect(id2).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(id2).not.toBe(id1);
   });
 
-  it("falls back safely when sessionStorage throws", () => {
+  it("keeps the tab id across reload via pagehide and removes malformed stored values at load", async () => {
+    const store = createMemoryStore();
+    const tab1 = await loadPage(store);
+    const id1 = tab1.mod.getTabId();
+    expect(store.has("polytour-tab-id-v1")).toBe(false);
+
+    tab1.pageHide(false);
+    expect(store.get("polytour-tab-id-v1")).toBe(id1);
+
+    const reloaded = await loadPage(store);
+    expect(reloaded.mod.getTabId()).toBe(id1);
+    expect(store.has("polytour-tab-id-v1")).toBe(false);
+
+    const duplicateAfterReload = await loadPage(new Map(store));
+    expect(duplicateAfterReload.mod.getTabId()).not.toBe(id1);
+
+    const badStore = new Map([["polytour-tab-id-v1", "not-valid-hex!"]]);
+    const badPage = await loadPage(badStore);
+    const regenerated = badPage.mod.getTabId();
+    expect(regenerated).toMatch(/^[a-f0-9]{16,64}$/);
+    expect(regenerated).not.toBe("not-valid-hex!");
+    expect(badStore.has("polytour-tab-id-v1")).toBe(false);
+  });
+
+  it("removes the stored tab id again on bfcache return (pageshow with persisted=true)", async () => {
+    const store = createMemoryStore();
+    const tab1 = await loadPage(store);
+    const id1 = tab1.mod.getTabId();
+
+    tab1.pageHide(true);
+    expect(store.get("polytour-tab-id-v1")).toBe(id1);
+
+    tab1.pageShow(false);
+    expect(store.get("polytour-tab-id-v1")).toBe(id1);
+
+    tab1.pageShow(true);
+    expect(store.has("polytour-tab-id-v1")).toBe(false);
+    expect(tab1.mod.getTabId()).toBe(id1);
+
+    const duplicateAfterBfcache = await loadPage(new Map(store));
+    expect(duplicateAfterBfcache.mod.getTabId()).not.toBe(id1);
+  });
+
+  it("falls back safely and does not break connecting when sessionStorage throws", async () => {
+    vi.resetModules();
+    const win = new EventTarget();
+    vi.stubGlobal("window", win);
     vi.stubGlobal("sessionStorage", {
       getItem: () => {
         throw new Error("storage blocked");
@@ -337,12 +415,103 @@ describe("getTabId", () => {
       setItem: () => {
         throw new Error("storage blocked");
       },
-      removeItem: () => {},
+      removeItem: () => {
+        throw new Error("storage blocked");
+      },
     });
 
-    const first = roomMod.getTabId();
+    const mod = await import("./room.js");
+    const first = mod.getTabId();
     expect(first).toMatch(/^[a-f0-9]{16,64}$/);
-    expect(roomMod.getTabId()).toBe(first);
+    expect(mod.getTabId()).toBe(first);
+    expect(() =>
+      win.dispatchEvent(
+        Object.assign(new Event("pagehide"), { persisted: true }),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      win.dispatchEvent(
+        Object.assign(new Event("pageshow"), { persisted: true }),
+      ),
+    ).not.toThrow();
+    expect(() => `tab.${mod.getTabId()}`).not.toThrow();
+
+    const prevDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "sessionStorage",
+    );
+    try {
+      vi.resetModules();
+      Object.defineProperty(globalThis, "sessionStorage", {
+        configurable: true,
+        get() {
+          throw new Error("storage getter blocked");
+        },
+      });
+      const getterBlockedMod = await import("./room.js");
+      const second = getterBlockedMod.getTabId();
+      expect(second).toMatch(/^[a-f0-9]{16,64}$/);
+      expect(getterBlockedMod.getTabId()).toBe(second);
+      expect(() =>
+        win.dispatchEvent(
+          Object.assign(new Event("pagehide"), { persisted: false }),
+        ),
+      ).not.toThrow();
+      expect(() =>
+        win.dispatchEvent(
+          Object.assign(new Event("pageshow"), { persisted: true }),
+        ),
+      ).not.toThrow();
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, "sessionStorage", prevDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "sessionStorage");
+      }
+    }
+  });
+
+  it("registers pagehide and pageshow listeners once across repeated calls and module reloads", async () => {
+    const win = new EventTarget();
+    const addSpy = vi.spyOn(win, "addEventListener");
+    const removeSpy = vi.spyOn(win, "removeEventListener");
+    const setCalls: Array<[string, string]> = [];
+    const store = createMemoryStore();
+
+    const firstLoad = await loadPage(store, win, {
+      onSetItem: (key, value) => setCalls.push([key, value]),
+    });
+    firstLoad.mod.getTabId();
+    firstLoad.mod.getTabId();
+    firstLoad.mod.getTabId();
+
+    expect(
+      addSpy.mock.calls.filter(([type]) => type === "pagehide"),
+    ).toHaveLength(1);
+    expect(
+      addSpy.mock.calls.filter(([type]) => type === "pageshow"),
+    ).toHaveLength(1);
+
+    const secondLoad = await loadPage(store, win, {
+      onSetItem: (key, value) => setCalls.push([key, value]),
+    });
+    const secondId = secondLoad.mod.getTabId();
+
+    expect(
+      removeSpy.mock.calls.filter(([type]) => type === "pagehide"),
+    ).toHaveLength(1);
+    expect(
+      removeSpy.mock.calls.filter(([type]) => type === "pageshow"),
+    ).toHaveLength(1);
+    expect(
+      addSpy.mock.calls.filter(([type]) => type === "pagehide"),
+    ).toHaveLength(2);
+    expect(
+      addSpy.mock.calls.filter(([type]) => type === "pageshow"),
+    ).toHaveLength(2);
+
+    secondLoad.pageHide(false);
+    expect(setCalls).toEqual([["polytour-tab-id-v1", secondId]]);
   });
 });
 

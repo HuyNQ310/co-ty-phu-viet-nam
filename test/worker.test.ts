@@ -6433,6 +6433,47 @@ describe("GLB character selection", () => {
 });
 
 describe("WebSocket reconnect replacement", () => {
+  async function connectRaw(
+    credentials: RoomCredentials,
+    protocols: string,
+  ): Promise<Inbox> {
+    const response = await exports.default.fetch(
+      new Request(`${origin}/ws/room/${credentials.roomCode}`, {
+        headers: {
+          Upgrade: "websocket",
+          Origin: origin,
+          "Sec-WebSocket-Protocol": protocols,
+        },
+      }),
+    );
+    expect(response.status).toBe(101);
+    if (!response.webSocket) throw new Error("WebSocket expected");
+    return new Inbox(response.webSocket);
+  }
+
+  async function setSocketRateAt(
+    roomCode: string,
+    offsetsByOrder: Record<number, number>,
+  ): Promise<void> {
+    await runInDurableObject(
+      env.GAME_ROOM.get(env.GAME_ROOM.idFromName(roomCode)),
+      (_instance, state) => {
+        const now = Date.now();
+        for (const ws of state.getWebSockets()) {
+          const attachment = ws.deserializeAttachment() as {
+            order?: number;
+            rateAt?: number;
+          } | null;
+          if (!attachment || attachment.order === undefined) continue;
+          const offset = offsetsByOrder[attachment.order];
+          if (offset !== undefined) {
+            ws.serializeAttachment({ ...attachment, rateAt: now + offset });
+          }
+        }
+      },
+    );
+  }
+
   async function connectWithProtocols(
     credentials: RoomCredentials,
     protocols: string,
@@ -6875,6 +6916,274 @@ describe("WebSocket reconnect replacement", () => {
     } finally {
       first.socket.close();
       second.socket.close();
+    }
+  });
+
+  it("closes the silent same-tab socket before a healthy one sharing the same tab id", async () => {
+    const host = await create();
+    const sharedTab = "88888888888888888888888888888888";
+    const healthy = await connectWithProtocols(
+      host,
+      `polytour, seat.${host.token}, tab.${sharedTab}`,
+    );
+    const silent = await connectWithProtocols(
+      host,
+      `polytour, seat.${host.token}, tab.${sharedTab}`,
+    );
+    try {
+      await healthy.next("welcome");
+      await silent.next("welcome");
+      await setSocketRateAt(host.roomCode, { 2: -20_000 });
+      healthy.send({ type: "ping", t: 101 });
+      expect(await healthy.next("pong")).toMatchObject({ t: 101 });
+
+      const evicted = waitForClose(silent);
+      let healthyClosed = false;
+      healthy.socket.addEventListener("close", () => {
+        healthyClosed = true;
+      });
+
+      const third = await connectWithProtocols(
+        host,
+        `polytour, seat.${host.token}, tab.${sharedTab}`,
+      );
+      try {
+        expect((await third.next("welcome")).you.seat).toBe(0);
+        expect(await evicted).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(healthyClosed).toBe(false);
+        expect(healthy.socket.readyState).toBe(WebSocket.OPEN);
+        healthy.send({ type: "ping", t: 102 });
+        expect(await healthy.next("pong")).toMatchObject({ t: 102 });
+        expect((await lobbyOf(host.roomCode)).seats[0].online).toBe(true);
+      } finally {
+        third.socket.close();
+      }
+    } finally {
+      healthy.socket.close();
+      silent.socket.close();
+    }
+  });
+
+  it("never closes a recently alive same-tab socket while an unsynced dead socket exists", async () => {
+    const host = await create();
+    const tabA = "99999999999999999999999999999999";
+    const tabB = "abababababababababababababababab";
+    const unsynced = await connectRaw(
+      host,
+      `polytour, seat.${host.token}, tab.${tabB}`,
+    );
+    const alive = await connectWithProtocols(
+      host,
+      `polytour, seat.${host.token}, tab.${tabA}`,
+    );
+    try {
+      await alive.next("welcome");
+      alive.send({ type: "ping", t: 201 });
+      expect(await alive.next("pong")).toMatchObject({ t: 201 });
+
+      const evicted = waitForClose(unsynced);
+      let aliveClosed = false;
+      alive.socket.addEventListener("close", () => {
+        aliveClosed = true;
+      });
+
+      const third = await connectWithProtocols(
+        host,
+        `polytour, seat.${host.token}, tab.${tabA}`,
+      );
+      try {
+        expect((await third.next("welcome")).you.seat).toBe(0);
+        expect(await evicted).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(aliveClosed).toBe(false);
+        expect(alive.socket.readyState).toBe(WebSocket.OPEN);
+        expect((await lobbyOf(host.roomCode)).seats[0].online).toBe(true);
+      } finally {
+        third.socket.close();
+      }
+    } finally {
+      unsynced.socket.close();
+      alive.socket.close();
+    }
+  });
+
+  it("never closes a recently alive same-tab socket while a long-silent dead socket exists", async () => {
+    const host = await create();
+    const tabA = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+    const tabB = "efefefefefefefefefefefefefefefef";
+    const deadSilent = await connectWithProtocols(
+      host,
+      `polytour, seat.${host.token}, tab.${tabB}`,
+    );
+    const alive = await connectWithProtocols(
+      host,
+      `polytour, seat.${host.token}, tab.${tabA}`,
+    );
+    try {
+      await deadSilent.next("welcome");
+      await alive.next("welcome");
+      await setSocketRateAt(host.roomCode, { 1: -300_000 });
+      alive.send({ type: "ping", t: 301 });
+      expect(await alive.next("pong")).toMatchObject({ t: 301 });
+
+      const evicted = waitForClose(deadSilent);
+      let aliveClosed = false;
+      alive.socket.addEventListener("close", () => {
+        aliveClosed = true;
+      });
+
+      const third = await connectWithProtocols(
+        host,
+        `polytour, seat.${host.token}, tab.${tabA}`,
+      );
+      try {
+        expect((await third.next("welcome")).you.seat).toBe(0);
+        expect(await evicted).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(aliveClosed).toBe(false);
+        expect(alive.socket.readyState).toBe(WebSocket.OPEN);
+        expect((await lobbyOf(host.roomCode)).seats[0].online).toBe(true);
+      } finally {
+        third.socket.close();
+      }
+    } finally {
+      deadSilent.socket.close();
+      alive.socket.close();
+    }
+  });
+
+  it("evicts never-synced, then silent-longest, then oldest when no same-tab socket matches", async () => {
+    const tabA = "01010101010101010101010101010101";
+    const tabB = "02020202020202020202020202020202";
+    const tabC = "03030303030303030303030303030303";
+
+    // 1. Never-synced socket is closed before an older synced socket.
+    const host1 = await create();
+    const syncedFirst = await connectWithProtocols(
+      host1,
+      `polytour, seat.${host1.token}, tab.${tabA}`,
+    );
+    const unsyncedSecond = await connectRaw(
+      host1,
+      `polytour, seat.${host1.token}, tab.${tabB}`,
+    );
+    try {
+      await syncedFirst.next("welcome");
+      const evictedUnsynced = waitForClose(unsyncedSecond);
+      let syncedFirstClosed = false;
+      syncedFirst.socket.addEventListener("close", () => {
+        syncedFirstClosed = true;
+      });
+
+      const third1 = await connectWithProtocols(
+        host1,
+        `polytour, seat.${host1.token}, tab.${tabC}`,
+      );
+      try {
+        expect((await third1.next("welcome")).you.seat).toBe(0);
+        expect(await evictedUnsynced).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(syncedFirstClosed).toBe(false);
+        expect(syncedFirst.socket.readyState).toBe(WebSocket.OPEN);
+      } finally {
+        third1.socket.close();
+      }
+    } finally {
+      syncedFirst.socket.close();
+      unsyncedSecond.socket.close();
+    }
+
+    // 2. Longest-silent synced socket is closed before an older active one.
+    const host2 = await create();
+    const activeFirst = await connectWithProtocols(
+      host2,
+      `polytour, seat.${host2.token}, tab.${tabA}`,
+    );
+    const silentSecond = await connectWithProtocols(
+      host2,
+      `polytour, seat.${host2.token}, tab.${tabB}`,
+    );
+    try {
+      await activeFirst.next("welcome");
+      await silentSecond.next("welcome");
+      await setSocketRateAt(host2.roomCode, { 2: -45_000 });
+      activeFirst.send({ type: "ping", t: 401 });
+      expect(await activeFirst.next("pong")).toMatchObject({ t: 401 });
+
+      const evictedSilent = waitForClose(silentSecond);
+      let activeFirstClosed = false;
+      activeFirst.socket.addEventListener("close", () => {
+        activeFirstClosed = true;
+      });
+
+      const third2 = await connectWithProtocols(
+        host2,
+        `polytour, seat.${host2.token}, tab.${tabC}`,
+      );
+      try {
+        expect((await third2.next("welcome")).you.seat).toBe(0);
+        expect(await evictedSilent).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(activeFirstClosed).toBe(false);
+        expect(activeFirst.socket.readyState).toBe(WebSocket.OPEN);
+      } finally {
+        third2.socket.close();
+      }
+    } finally {
+      activeFirst.socket.close();
+      silentSecond.socket.close();
+    }
+
+    // 3. Equal sync and silence timestamps fall back to the oldest order.
+    const host3 = await create();
+    const olderFirst = await connectWithProtocols(
+      host3,
+      `polytour, seat.${host3.token}, tab.${tabA}`,
+    );
+    const newerSecond = await connectWithProtocols(
+      host3,
+      `polytour, seat.${host3.token}, tab.${tabB}`,
+    );
+    try {
+      await olderFirst.next("welcome");
+      await newerSecond.next("welcome");
+      await setSocketRateAt(host3.roomCode, { 1: -5_000, 2: -5_000 });
+
+      const evictedOldest = waitForClose(olderFirst);
+      let newerSecondClosed = false;
+      newerSecond.socket.addEventListener("close", () => {
+        newerSecondClosed = true;
+      });
+
+      const third3 = await connectWithProtocols(
+        host3,
+        `polytour, seat.${host3.token}, tab.${tabC}`,
+      );
+      try {
+        expect((await third3.next("welcome")).you.seat).toBe(0);
+        expect(await evictedOldest).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+        expect(newerSecondClosed).toBe(false);
+        expect(newerSecond.socket.readyState).toBe(WebSocket.OPEN);
+      } finally {
+        third3.socket.close();
+      }
+    } finally {
+      olderFirst.socket.close();
+      newerSecond.socket.close();
     }
   });
 });
