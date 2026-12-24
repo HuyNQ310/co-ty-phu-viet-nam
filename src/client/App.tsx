@@ -9,12 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ECONOMY,
-  getBoard,
-  getTile,
-  ruleEconomy,
-} from "../shared/board/index.js";
+import { getBoard, getTile, ruleEconomy } from "../shared/board/index.js";
 import type {
   GameConfig,
   GameEvent,
@@ -87,13 +82,14 @@ import { WantedPanel } from "./ui/Wanted.js";
 const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
-import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
+import { initialLooks } from "./ui/Characters.js";
 import { cardName } from "./ui/card-names.js";
 import FlatDice from "./ui/FlatDice.js";
 import { FlatHit } from "./ui/FlatHit.js";
-
+import Home, { type HomeFormError } from "./ui/Home.js";
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
+import Lobby from "./ui/Lobby.js";
 
 import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
 import { PartyShow } from "./ui/PartyShow.js";
@@ -103,7 +99,6 @@ import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
 import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
 import {
   deviceSeats,
-  LobbySeats,
   PlayerAvatar,
   ReturnToLobby,
   RoomLeaderPicker,
@@ -111,7 +106,6 @@ import {
   WaitingNotice,
   WaitingRoom,
 } from "./ui/RoomPeople.js";
-import { QuickSettings } from "./ui/RoomSettings.js";
 import SignatureMoment from "./ui/SignatureMoment.js";
 import { SkillMoment } from "./ui/SkillMoment.js";
 import { SkillSlot } from "./ui/SkillSlot.js";
@@ -217,15 +211,7 @@ function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
 }
 function Logo({ small = false }: { small?: boolean }) {
   return (
-    <span className={`brand ${small ? "brand-small" : ""}`}>
-      <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-      polytour<span className="brand-dot">.</span>
-    </span>
+    <span className={`brand ${small ? "brand-small" : ""}`}>Cờ Tỷ Phú</span>
   );
 }
 function ReconnectButton({
@@ -2930,13 +2916,12 @@ function App() {
   const [config, setConfig] = useState<RoomConfig>(DEFAULT_CONFIG);
   const [loading, setLoading] = useState(false);
   const entering = useRef(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<HomeFormError>(null);
   // Null follows the active pawn; an explicit inspection stays pinned.
   const [selected, setSelected] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpLoaded, setHelpLoaded] = useState(false);
   const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
-  const welcomeCharacterLabel = useSeatCharacterLabel(0);
   const [homeSettingsTab, setHomeSettingsTab] = useState<SettingsTab | null>(
     null,
   );
@@ -2974,7 +2959,7 @@ function App() {
     director.reset(null);
     setSelected(null);
     window.history.replaceState(null, "", window.location.pathname);
-    setFormError(reason);
+    setFormError({ from: "play", message: reason });
   });
   const lobbyGlbIds = room.lobby
     ? (Object.fromEntries(
@@ -3101,24 +3086,27 @@ function App() {
     const cleanName = name.trim();
     const code = (invitationCode ?? joinCode).trim().toUpperCase();
     if (!cleanName) {
-      setFormError(
-        t(
+      setFormError({
+        from: "play",
+        message: t(
           "Choisissez un nom pour prendre place sur le plateau.",
           "Enter a player name.",
           "Nhập tên người chơi.",
         ),
-      );
+      });
       document.getElementById("player-name")?.focus();
       return;
     }
     if (join && !RoomCodeSchema.safeParse(code).success) {
-      setFormError(
-        t(
+      setFormError({
+        from: "join",
+        message: t(
           "Le code de salle contient six lettres ou chiffres.",
           "Room codes contain six letters or digits.",
           "Mã phòng gồm 6 chữ cái hoặc chữ số.",
         ),
-      );
+      });
+      document.getElementById("room-code")?.focus();
       return;
     }
     entering.current = true;
@@ -3153,15 +3141,17 @@ function App() {
             : `${window.location.pathname}?room=${entered.roomCode}`,
       );
     } catch (error) {
-      setFormError(
-        error instanceof Error
-          ? error.message
-          : t(
-              "Impossible d’ouvrir la partie. Réessayez.",
-              "Could not open the game. Try again.",
-              "Không mở được trò chơi. Hãy thử lại.",
-            ),
-      );
+      setFormError({
+        from: join ? "join" : "play",
+        message:
+          error instanceof Error
+            ? error.message
+            : t(
+                "Impossible d’ouvrir la partie. Réessayez.",
+                "Could not open the game. Try again.",
+                "Không mở được trò chơi. Hãy thử lại.",
+              ),
+      });
     } finally {
       entering.current = false;
       setLoading(false);
@@ -3218,7 +3208,6 @@ function App() {
   // Room controls stay steady while a quick change awaits its answer: the
   // room hook already drops a second command until the first is answered.
   const roomOffline = room.leaving || room.connection !== "online";
-  const starting = room.pendingOp === "start";
   const previewConfig: GameConfig = {
     ...config,
     gameId: "preview",
@@ -3263,11 +3252,43 @@ function App() {
   };
   const you = room.you?.seat ?? null;
   const leader = you !== null && you === room.lobby?.hostSeat;
-  const leaderName = room.lobby?.seats.find(
-    (entry) => entry.seat === room.lobby?.hostSeat,
-  )?.name;
-  const seated =
-    room.lobby?.seats.filter((seat) => seat.control !== null).length ?? 0;
+  const previewBoard = (
+    <SceneBoundary
+      onError={() => setPreviewZoomAvailable(false)}
+      fallback={
+        <BoardFallback
+          state={null}
+          config={previewConfig}
+          onSelect={setSelected}
+        />
+      }
+    >
+      <Suspense
+        fallback={
+          <div className="scene-loading">
+            <span className="spinner" />
+            {t("Chargement du plateau…", "Loading board…", "Đang tải bàn cờ…")}
+          </div>
+        }
+      >
+        <BoardScene
+          key={previewConfig.boardRule}
+          state={null}
+          config={previewConfig}
+          glbIds={credentials ? lobbyGlbIds : undefined}
+          customGlbSeats={credentials ? lobbyCustomGlbSeats : undefined}
+          selected={null}
+          onSelect={setSelected}
+          preview
+          zoom={zoom}
+          viewResetKey={viewResetKey}
+          viewLocked={viewLocked}
+          onWebGlAvailableChange={setPreviewZoomAvailable}
+          lowGraphics={lowGraphics}
+        />
+      </Suspense>
+    </SceneBoundary>
+  );
   return (
     <main
       onPointerDownCapture={unlockSound}
@@ -3331,12 +3352,20 @@ function App() {
               <ActionButton
                 type="button"
                 className="text-button"
+                aria-label={
+                  room.leaving
+                    ? t("Départ en cours…", "Leaving…", "Đang rời…")
+                    : t("Quitter", "Leave", "Rời phòng")
+                }
                 disabled={loading || room.leaving}
                 onClick={() => void leave()}
               >
-                {room.leaving
-                  ? t("Départ en cours…", "Leaving…", "Đang rời…")
-                  : t("Quitter", "Leave", "Rời phòng")}
+                <Icon name="exit" size={18} />
+                <span>
+                  {room.leaving
+                    ? t("Départ en cours…", "Leaving…", "Đang rời…")
+                    : t("Quitter", "Leave", "Rời phòng")}
+                </span>
               </ActionButton>
             )}
           </div>
@@ -3345,10 +3374,8 @@ function App() {
       {watchCode !== null && !credentials ? (
         <WatchGate message={watchError} onHome={() => void leave()} />
       ) : !credentials ? (
-        <section
-          className={`welcome-grid${invitationCode !== null ? " invitation-entry" : ""}`}
-        >
-          {invitationCode !== null ? (
+        invitationCode !== null ? (
+          <section className="welcome-grid invitation-entry">
             <InvitationEntry
               watch={watch}
               characterOpen={welcomeCharacterOpen}
@@ -3357,471 +3384,48 @@ function App() {
               onOpenCharacter={() => setWelcomeCharacterOpen(true)}
               onJoin={() => void enter(true)}
               loading={loading}
-              error={formError}
+              error={formError?.message ?? null}
               invalid={invalidInvitation}
             />
-          ) : (
-            <div className="welcome-copy">
-              <span className="travel-stamp">
-                <Icon name="people" size={17} />
-                {t(
-                  "4 / 6 / 8 places · amis ou bots",
-                  "4 / 6 / 8 seats · friends or bots",
-                  "4 / 6 / 8 ghế · bạn bè hoặc máy",
-                )}
-              </span>
-              <h1>{t("Nouvelle partie", "New game", "Ván mới")}</h1>
-              <p className="welcome-intro">
-                {t(
-                  "Achetez. Construisez. Améliorez. Encaissez.",
-                  "Buy. Build. Upgrade. Collect.",
-                  "Mua đất. Xây nhà. Nâng cấp. Thu tiền.",
-                )}
-              </p>
-              <div className="map-choice">
-                {(["vietnam", "world"] as const).map((map) => (
-                  <button
-                    key={map}
-                    type="button"
-                    aria-pressed={isVietnamBoard() === (map === "vietnam")}
-                    onClick={() => updateSettings({ boardMap: map })}
-                  >
-                    {map === "vietnam"
-                      ? "🇻🇳 Việt Nam"
-                      : t("Monde", "World", "🌐 Thế giới")}
-                  </button>
-                ))}
-              </div>
-              <fieldset
-                className="map-choice"
-                aria-label={t("Plateau", "Board", "Bản đồ")}
-              >
-                {([4, 6, 8] as const).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    disabled={loading}
-                    aria-pressed={(config.capacity ?? 4) === n}
-                    onClick={() => setConfig({ ...config, capacity: n })}
-                  >
-                    {n} {t("places", "seats", "ghế")} · {16 + 4 * n}{" "}
-                    {t("cases", "tiles", "ô")}
-                  </button>
-                ))}
-              </fieldset>
-              <div className="welcome-form">
-                <div className="welcome-player-row">
-                  <div className="welcome-name-col">
-                    <label htmlFor="player-name">
-                      {t(
-                        "Votre nom de joueur",
-                        "Player name",
-                        "Tên người chơi",
-                      )}
-                    </label>
-                    <input
-                      id="player-name"
-                      value={name}
-                      maxLength={24}
-                      autoComplete="nickname"
-                      placeholder={t(
-                        "Votre pseudo",
-                        "Your nickname",
-                        "Biệt danh của bạn",
-                      )}
-                      onChange={(event) => setName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") void enter();
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="welcome-character-btn"
-                    aria-haspopup="dialog"
-                    aria-expanded={welcomeCharacterOpen}
-                    disabled={loading}
-                    onClick={() => setWelcomeCharacterOpen(true)}
-                  >
-                    <PlayerAvatar seat={0} />
-                    <span className="welcome-character-meta">
-                      <strong>
-                        {t("Personnage", "Character", "Nhân vật")}
-                      </strong>
-                      <small>{welcomeCharacterLabel}</small>
-                    </span>
-                  </button>
-                </div>
-                <ActionButton
-                  type="button"
-                  className="button primary welcome-play"
-                  disabled={loading}
-                  onClick={() => void enter()}
-                >
-                  {loading ? (
-                    <span className="spinner" />
-                  ) : (
-                    <Icon name="dice" size={24} />
-                  )}
-                  {loading
-                    ? t(
-                        "Préparation du salon…",
-                        "Preparing the lobby…",
-                        "Đang tạo phòng…",
-                      )
-                    : t("Jouer", "Play", "Chơi")}
-                  <Icon name="arrow" />
-                </ActionButton>
-                <div className="join-form">
-                  <label htmlFor="room-code">
-                    {t(
-                      "Vous avez un code ?",
-                      "Have a room code?",
-                      "Bạn có mã phòng?",
-                    )}
-                  </label>
-                  <div>
-                    <input
-                      id="room-code"
-                      className="code-input"
-                      type={streamer ? "password" : "text"}
-                      value={joinCode}
-                      maxLength={6}
-                      placeholder={streamer ? "••••••" : "ABCD23"}
-                      autoComplete="off"
-                      autoCapitalize="characters"
-                      spellCheck={false}
-                      onChange={(event) =>
-                        setJoinCode(event.target.value.toUpperCase())
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") void enter(true);
-                      }}
-                    />
-                    <ActionButton
-                      type="button"
-                      className="button ink"
-                      disabled={loading}
-                      onClick={() => void enter(true)}
-                    >
-                      {t("Rejoindre", "Join", "Tham gia")}
-                      <Icon name="arrow" size={18} />
-                    </ActionButton>
-                  </div>
-                </div>
-                {formError && (
-                  <p className="error-message" role="alert">
-                    {formError}
-                  </p>
-                )}
-              </div>
+            <div className="welcome-world">
+              <div className="welcome-board-preview">{previewBoard}</div>
             </div>
-          )}
-          <div className="welcome-world">
-            <div className="welcome-board-preview">
-              <SceneBoundary
-                onError={() => setPreviewZoomAvailable(false)}
-                fallback={
-                  <BoardFallback
-                    state={null}
-                    config={previewConfig}
-                    onSelect={setSelected}
-                  />
-                }
-              >
-                <Suspense
-                  fallback={
-                    <div className="scene-loading">
-                      <span className="spinner" />
-                      {t(
-                        "Chargement du plateau…",
-                        "Loading board…",
-                        "Đang tải bàn cờ…",
-                      )}
-                    </div>
-                  }
-                >
-                  <BoardScene
-                    key={previewConfig.boardRule}
-                    state={null}
-                    config={previewConfig}
-                    selected={null}
-                    onSelect={setSelected}
-                    preview
-                    zoom={zoom}
-                    viewResetKey={viewResetKey}
-                    viewLocked={viewLocked}
-                    onWebGlAvailableChange={setPreviewZoomAvailable}
-                    lowGraphics={lowGraphics}
-                  />
-                </Suspense>
-              </SceneBoundary>
-            </div>
-            {invitationCode === null && (
-              <div className="welcome-quick-settings">
-                <span className="welcome-setup-title">
-                  {t("Réglages rapides", "Quick settings", "Cài đặt nhanh")}
-                </span>
-                <QuickSettings config={config} onChange={setConfig} />
-              </div>
-            )}
-          </div>
-        </section>
+          </section>
+        ) : (
+          <Home
+            name={name}
+            onName={setName}
+            code={joinCode}
+            onCode={setJoinCode}
+            config={config}
+            onConfig={setConfig}
+            onPlay={() => void enter()}
+            onJoin={() => void enter(true)}
+            onOpenCharacter={() => setWelcomeCharacterOpen(true)}
+            characterOpen={welcomeCharacterOpen}
+            loading={loading}
+            formError={formError}
+            streamer={streamer}
+          >
+            {previewBoard}
+          </Home>
+        )
       ) : !game ? (
-        <section className="room-lobby">
-          <div className="room-lobby-main">
-            <span className="travel-stamp">
-              <Icon name="people" size={17} />
-              {t("Salle de jeu", "Game room", "Phòng chơi")}
-            </span>
-            <h1>{t("Joueurs", "Players", "Người chơi")}</h1>
-            <p className="welcome-intro">
-              {t(
-                "De 2 à 8 joueurs. Vos amis prennent la place d’un bot en entrant ce code ; un joueur assis à côté de vous peut jouer sur ce PC.",
-                "2 to 8 players. Friends take a bot’s seat by entering this code; someone next to you can play on this PC.",
-                "2 đến 8 người. Bạn bè nhập mã này để thay máy. Người ngồi cạnh có thể chơi chung máy tính.",
-              )}
-            </p>
-            <div className="room-code-block">
-              <div>
-                <span>{t("Code de la salle", "Room code", "Mã phòng")}</span>
-                <strong>
-                  {streamer
-                    ? t("Code masqué", "Code hidden", "Đã ẩn mã")
-                    : credentials.roomCode}
-                </strong>
-              </div>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => void copyRoom()}
-              >
-                <Icon name={copied ? "check" : "copy"} />
-                {copied
-                  ? t("Lien copié", "Link copied", "Đã sao chép liên kết")
-                  : t("Copier l’invitation", "Copy invite", "Sao chép lời mời")}
-              </button>
-            </div>
-            <SpectatorControls
-              lobby={room.lobby}
-              leader={leader}
-              disabled={roomOffline}
-              copied={copiedWatch}
-              onToggle={room.allowSpectators}
-              onCopy={() => void copyWatch()}
-            />
-            <LobbySeats
-              onCharacter={room.character}
-              lobby={room.lobby}
-              you={you}
-              leader={leader}
-              disabled={roomOffline}
-              pending={room.pending}
-              error={room.error}
-              onAddBot={room.addBot}
-              onRemoveBot={room.removeBot}
-              onBotDifficulty={room.botDifficulty}
-              onAddLocal={room.addLocal}
-              onRemoveLocal={room.removeLocal}
-              onTransferHost={room.transferHost}
-              onKick={room.kick}
-            />
-            {room.kickNotice &&
-              leader &&
-              room.lobby &&
-              room.lobby.status === "lobby" &&
-              !room.lobby.locked && (
-                <div className="kick-rejoin-notice" role="status">
-                  <span>
-                    {t(
-                      "Ce joueur peut rejoindre tant que la salle est ouverte.",
-                      "That player can rejoin while the room is unlocked.",
-                      "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
-                    )}
-                  </span>
-                  <div className="kick-rejoin-actions">
-                    <ActionButton
-                      type="button"
-                      className="button secondary kick-lock-button"
-                      disabled={roomOffline || room.pending}
-                      onClick={() => {
-                        room.lock(true);
-                      }}
-                    >
-                      {t("Verrouiller", "Lock room", "Khóa phòng")}
-                    </ActionButton>
-                    <button
-                      type="button"
-                      className="kick-notice-dismiss"
-                      aria-label={t(
-                        "Fermer l'avis",
-                        "Dismiss notice",
-                        "Đóng thông báo",
-                      )}
-                      onClick={room.dismissKickNotice}
-                    >
-                      <Icon name="close" size={14} />
-                    </button>
-                  </div>
-                </div>
-              )}
-            <WaitingRoom
-              lobby={room.lobby}
-              leader={leader}
-              disabled={roomOffline}
-              onAdmit={room.admit}
-              onDeny={room.deny}
-              onReplaceBot={room.replaceBot}
-            />
-            {leader && (
-              <RoomLock
-                locked={room.lobby?.locked ?? false}
-                pending={room.pending}
-                disabled={roomOffline}
-                onChange={room.lock}
-              />
-            )}
-            {leader && (
-              <>
-                <p className="lobby-count" role="status">
-                  {seated < ECONOMY.minimumPlayers
-                    ? t(
-                        "Il faut au moins 2 joueurs : ajoutez un bot ou invitez un ami.",
-                        "At least 2 players are needed: add a bot or invite a friend.",
-                        "Cần ít nhất 2 người. Hãy thêm máy hoặc mời bạn bè.",
-                      )
-                    : seated < (config.capacity ?? 4)
-                      ? t(
-                          `Partie à ${seated} joueurs. Les places libres resteront vides.`,
-                          `${seated}-player game. Open seats will stay empty.`,
-                          `Ván ${seated} người. Ghế trống sẽ được giữ nguyên.`,
-                        )
-                      : t(
-                          `Partie à ${seated} joueurs.`,
-                          `${seated}-player game.`,
-                          `Ván ${seated} người.`,
-                        )}
-                </p>
-                <ActionButton
-                  type="button"
-                  className="button primary welcome-play"
-                  disabledReason={
-                    starting
-                      ? undefined
-                      : roomOffline
-                        ? t(
-                            "Reconnectez-vous au serveur avant de démarrer.",
-                            "Reconnect to the server before starting.",
-                            "Kết nối lại trước khi bắt đầu.",
-                          )
-                        : settingsDirty
-                          ? t(
-                              "Les réglages s’enregistrent à la fermeture de leur fenêtre.",
-                              "Settings save when their window closes.",
-                              "Cài đặt được lưu khi đóng cửa sổ.",
-                            )
-                          : t(
-                              "Ajoutez un bot ou invitez un ami : il faut au moins 2 joueurs.",
-                              "Add a bot or invite a friend: at least 2 players are needed.",
-                              "Thêm máy hoặc mời bạn bè để có ít nhất 2 người.",
-                            )
-                  }
-                  disabled={
-                    roomOffline ||
-                    starting ||
-                    settingsDirty ||
-                    seated < ECONOMY.minimumPlayers
-                  }
-                  onClick={() => room.start(false)}
-                >
-                  <Icon name="dice" />
-                  {starting
-                    ? t(
-                        "Le plateau se prépare…",
-                        "Preparing board…",
-                        "Đang chuẩn bị bàn cờ…",
-                      )
-                    : t("Démarrer la partie", "Start game", "Bắt đầu")}
-                  <Icon name="arrow" />
-                </ActionButton>
-              </>
-            )}
-            {!leader && you !== null && (
-              <p className="waiting-host">
-                <span className="spinner" />
-                {t(
-                  `En attente du démarrage par ${leaderName ?? "le chef de salle"}.`,
-                  `Waiting for ${leaderName ?? "the room leader"} to start.`,
-                  `Đợi ${leaderName ?? "the room leader"} bắt đầu.`,
-                )}
-              </p>
-            )}
-            {you === null && room.you && room.you.spectator && (
-              <WatchBanner lobby={room.lobby} name={room.you.spectator.name} />
-            )}
-            {you === null && room.you && !room.you.spectator && (
-              <WaitingNotice lobby={room.lobby} member={room.you.member} />
-            )}
-            <button
-              type="button"
-              className="settings-trigger"
-              aria-haspopup="dialog"
-              aria-expanded={homeSettingsTab === "rules"}
-              onClick={() => setHomeSettingsTab("rules")}
-            >
-              <Icon name="sliders" size={21} />
-              <span className="settings-trigger-title">
-                {t("Règles de la partie", "Game rules", "Luật chơi")}
-              </span>
-              <span className="settings-trigger-hint">
-                {leader
-                  ? t("Personnaliser", "Customize", "Tùy chỉnh")
-                  : t("Consulter", "View", "Xem")}
-              </span>
-              <Icon name="arrow" size={17} />
-            </button>
-          </div>
-          <div className="room-preview">
-            <SceneBoundary
-              onError={() => setPreviewZoomAvailable(false)}
-              fallback={
-                <BoardFallback
-                  state={null}
-                  config={previewConfig}
-                  onSelect={setSelected}
-                />
-              }
-            >
-              <Suspense
-                fallback={
-                  <div className="scene-loading">
-                    {t(
-                      "Préparation du plateau…",
-                      "Preparing board…",
-                      "Đang chuẩn bị bàn cờ…",
-                    )}
-                  </div>
-                }
-              >
-                <BoardScene
-                  key={previewConfig.boardRule}
-                  state={null}
-                  config={previewConfig}
-                  glbIds={lobbyGlbIds}
-                  customGlbSeats={lobbyCustomGlbSeats}
-                  selected={null}
-                  onSelect={setSelected}
-                  preview
-                  zoom={zoom}
-                  viewResetKey={viewResetKey}
-                  viewLocked={viewLocked}
-                  onWebGlAvailableChange={setPreviewZoomAvailable}
-                  lowGraphics={lowGraphics}
-                />
-              </Suspense>
-            </SceneBoundary>
-          </div>
-        </section>
+        <Lobby
+          room={room}
+          config={config}
+          code={credentials.roomCode}
+          streamer={streamer}
+          copied={copied}
+          onCopy={() => void copyRoom()}
+          copiedWatch={copiedWatch}
+          onCopyWatch={() => void copyWatch()}
+          settingsDirty={settingsDirty}
+          rulesOpen={homeSettingsTab === "rules"}
+          onRules={() => setHomeSettingsTab("rules")}
+        >
+          {previewBoard}
+        </Lobby>
       ) : (
         <MatchView
           game={game}

@@ -92,7 +92,7 @@
 }
 .luck-card-button:hover {
   border-color: var(--violet);
-  background: #e7f2f8;
+  background: var(--surface-soft);
 }
 .luck-card-thumb {
   width: 44px;
@@ -146,11 +146,14 @@
   font-weight: 700;
 }
 .luck-card-close {
-  color: #fffaf0;
+  color: #ffffff;
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
-.luck-card-close:hover {
-  background: #194d99;
+.luck-card-close:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--violet-deep);
+  color: #ffffff;
 }
 .luck-card-art {
   display: block;
@@ -179,7 +182,7 @@
   color: #a53221;
 }
 .luck-card-detail[data-tone="travel"] .luck-card-impact {
-  color: #195dab;
+  color: var(--violet);
 }
 .luck-card-detail[data-tone="keep"] .luck-card-impact {
   color: #74449f;

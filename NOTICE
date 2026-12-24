@@ -21,6 +21,11 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
   latin-ext, and latin subsets)
 - src/client/ui/Icon.tsx
 - src/client/ui/board-display.ts (player contrast variables and helpers)
+- src/client/ui/Home.tsx and src/client/ui/Home.css (home console and full-height preview layout)
+- src/client/ui/Lobby.tsx and src/client/ui/Lobby.css (lobby layout, ticket room code, and launch/rules bar)
+- src/client/ui/RoomPeople.tsx and src/client/ui/RoomPeople.css (lobby seat cards, open seats, and waiting room)
+- src/client/ui/RoomSettings.tsx and src/client/ui/RoomSettings.css (quick settings and rules controls)
+- src/client/App.css (header bar and lobby shell layout)
 - index.html (hidden SVG `#ink` filter definition only)
 
 Adapted audio components and scripts from commit 8ffc420:

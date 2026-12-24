@@ -74,7 +74,7 @@ export const PALETTE = [
 ] as const;
 
 const PLAYER_LIGHT_INK = "#ffffff";
-const PLAYER_DARK_INK = "#2a1a5e";
+const PLAYER_DARK_INK = "#3a2f63";
 
 function parseHex(hex: string): [number, number, number] {
   const clean = hex.startsWith("#") ? hex.slice(1) : hex;

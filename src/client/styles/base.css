@@ -85,7 +85,9 @@ a {
 }
 
 /* Broad sky rays behind the transparent 3D canvas. */
-.sunburst {
+.sunburst,
+.lobby-shell,
+.game-shell {
   --rays-x: 50%;
   --rays-y: 48%;
   background: repeating-conic-gradient(
@@ -94,6 +96,31 @@ a {
     var(--sky-ray) 12.1deg 23.9deg,
     var(--sky) 24deg
   );
+}
+
+.lobby-shell {
+  --gutter: max(16px, 3.2vw);
+  --page-x: calc(var(--gutter) / var(--ui-zoom));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  overflow-x: clip;
+}
+
+.connection-dot {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: var(--outline-s);
+  border-radius: 50%;
+  background: var(--yellow);
+}
+.connection-dot[data-state="online"] {
+  background: var(--mint);
+}
+.connection-dot[data-state="offline"] {
+  background: var(--red);
 }
 
 /* Respect both the in-app reduced-motion toggle and OS preference. */
@@ -142,6 +169,7 @@ a {
     forced-color-adjust: none;
   }
   html:root[lang] .toy-switch:checked {
+    border-color: ButtonText;
     background: Highlight;
   }
 }

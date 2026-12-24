@@ -775,7 +775,7 @@ function SpaceRule({ state, index }: { state: PublicState; index: number }) {
         return t(
           `La taxe représente ${ECONOMY.taxPercent} % du montant investi dans vos propriétés${rules.minimumTax > 0 ? `, avec un minimum de ${money(rules.minimumTax)}` : ""}.`,
           `Tax is ${ECONOMY.taxPercent}% of the amount invested in your properties${rules.minimumTax > 0 ? `, with a ${money(rules.minimumTax)} minimum` : ""}.`,
-          `Thuế bằng ${ECONOMY.taxPercent}% vốn đầu tư vào tài sản${rules.minimumTax > 0 ? `, with a ${money(rules.minimumTax)} minimum` : ""}.`,
+          `Thuế bằng ${ECONOMY.taxPercent}% vốn đầu tư vào tài sản${rules.minimumTax > 0 ? `, tối thiểu ${money(rules.minimumTax)}` : ""}.`,
         );
     }
   })();

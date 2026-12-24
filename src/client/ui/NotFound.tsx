@@ -16,7 +16,7 @@ export default function NotFound() {
     "Bạn đã đi nhầm đường",
   );
   useEffect(() => {
-    document.title = `404 · ${heading} · Polytour`;
+    document.title = `404 · ${heading} · Cờ Tỷ Phú`;
   }, [heading]);
   return (
     <main className="not-found">

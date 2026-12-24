@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   contrastRatio,
@@ -42,8 +44,8 @@ describe("player contrast colours", () => {
   });
 
   it("picks dark ink on bright custom fills and light ink on dark fills", () => {
-    expect(playerInkFor("#ffd91a")).toBe("#2a1a5e");
-    expect(playerInkFor("#70e6cf")).toBe("#2a1a5e");
+    expect(playerInkFor("#ffd91a")).toBe(TOKENS.nuit);
+    expect(playerInkFor("#70e6cf")).toBe(TOKENS.nuit);
     expect(playerInkFor("#21252d")).toBe("#ffffff");
     expect(
       contrastRatio(playerTextFor("#ffd91a"), "#fffaf0"),
@@ -70,34 +72,63 @@ describe("player contrast colours", () => {
     expect(style["--player-shade"]).toBe(PLAYER_SHADES[0]);
 
     const vars = playerColorVars("#ffd91a") as Record<string, string>;
-    expect(vars["--player-ink"]).toBe("#2a1a5e");
+    expect(vars["--player-ink"]).toBe(TOKENS.nuit);
   });
 });
 
+function parseCssHexTokens(css: string): Record<string, string> {
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const parsed: Record<string, string> = {};
+  for (const match of withoutComments.matchAll(
+    /--([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\b/g,
+  )) {
+    parsed[match[1]] = match[2].toLowerCase();
+  }
+  return parsed;
+}
+
+const REQUIRED_TOKENS = [
+  "nuit",
+  "nuit-soft",
+  "edge",
+  "sky",
+  "sky-ray",
+  "surface",
+  "surface-soft",
+  "violet",
+  "violet-high",
+  "violet-deep",
+  "yellow",
+  "yellow-high",
+  "yellow-soft",
+  "pink-deep",
+  "mint",
+  "mint-text",
+  "red-text",
+  "red-soft",
+  "off",
+  "off-text",
+] as const;
+type TokenName = (typeof REQUIRED_TOKENS)[number];
+
+const tokensCss = readFileSync(
+  new URL("../styles/tokens.css", import.meta.url),
+  "utf8",
+);
+const RAW_TOKENS = parseCssHexTokens(tokensCss);
+const TOKENS = Object.fromEntries(
+  REQUIRED_TOKENS.map((name) => [name, RAW_TOKENS[name] ?? ""]),
+) as Record<TokenName, string>;
+
 describe("Grand Jeu softened palette contrast", () => {
-  // Mirrors src/client/styles/tokens.css (workerd Vitest strips CSS imports).
-  const TOKENS = {
-    nuit: "#3a2f63",
-    "nuit-soft": "#5f5580",
-    edge: "#6e6599",
-    sky: "#a9dcf0",
-    "sky-ray": "#b7e3f4",
-    surface: "#ffffff",
-    "surface-soft": "#f1eefb",
-    violet: "#6e5cb8",
-    "violet-high": "#7a68c8",
-    "violet-deep": "#524096",
-    yellow: "#ffd977",
-    "yellow-high": "#ffe59e",
-    "pink-deep": "#b33f6b",
-    mint: "#5cc4a3",
-    "mint-text": "#27765e",
-    "red-text": "#b33b42",
-    "red-soft": "#fce8e9",
-    off: "#e6e2ee",
-    "off-text": "#585073",
-  } as const;
-  type TokenName = keyof typeof TOKENS;
+  it("reads every required hex token from src/client/styles/tokens.css", () => {
+    for (const name of REQUIRED_TOKENS) {
+      expect(
+        TOKENS[name],
+        `missing or invalid --${name} in tokens.css`,
+      ).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
 
   it("keeps text pairs at least 4.5:1", () => {
     const pairs: [TokenName, TokenName, string][] = [
@@ -105,13 +136,20 @@ describe("Grand Jeu softened palette contrast", () => {
       ["nuit", "sky-ray", "nuit on sky-ray"],
       ["nuit", "surface", "nuit on surface"],
       ["nuit", "surface-soft", "nuit on surface-soft"],
-      ["nuit", "yellow", "nuit on yellow"],
+      ["nuit", "yellow", "nuit on yellow (incl. expanded proof-verified)"],
       ["nuit", "yellow-high", "nuit on yellow-high"],
+      ["nuit", "yellow-soft", "nuit on yellow-soft"],
       ["nuit", "mint", "nuit on mint"],
-      ["nuit-soft", "surface", "nuit-soft on surface"],
+      ["nuit-soft", "surface", "nuit-soft on surface (incl. placeholder)"],
       ["nuit-soft", "surface-soft", "nuit-soft on surface-soft"],
       ["nuit-soft", "sky", "nuit-soft on sky"],
-      ["mint-text", "surface", "mint-text on surface"],
+      ["mint-text", "surface", "mint-text on surface (proof-verified)"],
+      [
+        "mint-text",
+        "yellow-soft",
+        "mint-text on yellow-soft (proof-verified hover)",
+      ],
+      ["violet", "surface", "violet on surface (travel luck card impact)"],
       ["red-text", "surface", "red-text on surface"],
       ["red-text", "red-soft", "red-text on red-soft"],
       ["off-text", "off", "off-text on off"],
@@ -126,6 +164,7 @@ describe("Grand Jeu softened palette contrast", () => {
       "violet",
       "violet-high",
       "violet-deep",
+      "nuit",
       "mint-text",
       "red-text",
       "pink-deep",
@@ -133,6 +172,12 @@ describe("Grand Jeu softened palette contrast", () => {
       expect(
         contrastRatio("#ffffff", TOKENS[bg]),
         `#ffffff on ${bg}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const bg of ["violet", "violet-deep", "nuit"] as const) {
+      expect(
+        contrastRatio("#fffaf0", TOKENS[bg]),
+        `#fffaf0 on ${bg}`,
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -145,6 +190,7 @@ describe("Grand Jeu softened palette contrast", () => {
       ["edge", "surface-soft", "edge on surface-soft"],
       ["edge", "yellow", "edge on yellow"],
       ["edge", "off", "edge on off"],
+      ["nuit", "mint", "checked toy-switch edge (nuit) on mint"],
       ["violet", "surface", "violet focus on surface"],
       ["violet", "surface-soft", "violet focus on surface-soft"],
       ["nuit", "sky", "nuit focus on sky"],
