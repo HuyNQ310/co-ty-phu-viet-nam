@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
+import { getBoard } from "../../shared/board/index.js";
 import type { Seat } from "../../shared/engine/index.js";
-import { PALETTE, PLAYER_COLORS, syncColors } from "../ui/board-display.js";
+import {
+  PALETTE,
+  PLAYER_COLORS,
+  syncColors,
+  tileName,
+} from "../ui/board-display.js";
+import {
+  BUILDING_BAND,
+  LOT_DEPTH,
+  NAME_BAND,
+  PAWN_BAND,
+  PRICE_BAND,
+} from "./board-layout.js";
 import {
   INK,
   lotStripStyle,
+  NAME_BAND_HEIGHT_PX,
+  NAME_BAND_WIDTH_PX,
+  nameBandFontSize,
+  pawnSignTexture,
   powerCutCountdownLabel,
 } from "./board-textures.js";
 
@@ -110,5 +127,37 @@ describe("powerCutCountdownLabel", () => {
     expect(powerCutCountdownLabel(2, "lap", "vi")).toBe("2L");
     expect(powerCutCountdownLabel(2, "round", "fr")).toBe("2m");
     expect(powerCutCountdownLabel(2, "lap", "fr")).toBe("2p");
+  });
+});
+
+describe("name band fit for longest Vietnamese names", () => {
+  it("keeps the 4 lot bands aligned with LOT_DEPTH", () => {
+    expect(BUILDING_BAND + NAME_BAND + PRICE_BAND + PAWN_BAND).toBeCloseTo(
+      LOT_DEPTH,
+      9,
+    );
+    expect(NAME_BAND_HEIGHT_PX).toBeGreaterThanOrEqual(84);
+  });
+
+  it("fits every Vietnamese tile name across 32, 40 and 48 tiles inside NAME_BAND", () => {
+    for (const rule of ["country", "legacy", "six", "eight"] as const) {
+      const board = getBoard(rule);
+      for (const tile of board) {
+        if (tile.kind !== "city" && tile.kind !== "resort") continue;
+        const name = tileName(
+          tile.index,
+          { boardRule: rule },
+          "vietnam",
+        ).toLocaleUpperCase("vi");
+        const fontSize = nameBandFontSize(name);
+        expect(fontSize, `${rule}:${name}`).toBeGreaterThanOrEqual(20);
+        // Uppercase bold Vietnamese string stays within the band width and height.
+        expect(Array.from(name).length * fontSize * 0.56).toBeLessThanOrEqual(
+          NAME_BAND_WIDTH_PX + 1,
+        );
+        expect(fontSize * 1.45).toBeLessThanOrEqual(NAME_BAND_HEIGHT_PX);
+      }
+    }
+    expect(typeof pawnSignTexture).toBe("function");
   });
 });
