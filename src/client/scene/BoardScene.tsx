@@ -141,13 +141,14 @@ import { Downtown, type DowntownHandle } from "./Downtown.js";
 import { boardDpr, frameBudget } from "./frame-budget.js";
 import { BeachUmbrella, bake, Landmarks } from "./Landmarks.js";
 import {
+  createKeySettler,
   KEY_DEPTH,
   KEY_RISE_STEPS,
   type LotKeys,
   lotKeys,
 } from "./lot-keys.js";
 import { hidesPrint } from "./pawn-cover.js";
-import { isSolid } from "./pawn-look.js";
+import { isSolid, pawnOpacity, resolveOwnSignSeat } from "./pawn-look.js";
 import { Fireworks, Transit } from "./Transit.js";
 import { monumentFlagSpot } from "./town-layout.js";
 import { useBoardView } from "./use-board-view.js";
@@ -167,6 +168,8 @@ type BoardProps = {
   state: PublicState | null;
   glbIds?: Partial<Record<Seat, string | null>>;
   customGlbSeats?: readonly Seat[];
+  /** Seats belonging to this viewer/device; at most one shows the "Bạn" sign. */
+  ownSeats?: readonly Seat[];
   /** Frozen room rules for a lobby preview before the first game snapshot. */
   config?: GameConfig;
   selected: number | null;
@@ -229,8 +232,6 @@ const WAITING_NAME_SIZE = 0.54;
 const NAME_LIFT = 0.28;
 const NAME_GAP = 0.3;
 const DISC_RADIUS = 0.28;
-const SEE_THROUGH = 0.65;
-const READ_THROUGH = 0.32;
 const WAITING_NAME_ORDER = 1.9;
 const SHAPE_ORDER = 2;
 const SOLID_ORDER = 2.5;
@@ -1555,7 +1556,7 @@ function PickHighlights({
         <meshBasicMaterial color={color} toneMapped={false} />
       </instancedMesh>
       {picked !== null && (
-        <group position={[pinX, LOT_TOP, pinZ]}>
+        <group userData={{ lot: picked }} position={[pinX, LOT_TOP, pinZ]}>
           <group ref={pin}>
             <group position={[0, 0.82, 0]}>
               <mesh
@@ -2063,7 +2064,9 @@ function Pawn({
   signed = false,
   namePlace = "feet",
   solid = true,
-  hiding = false,
+  place = 0,
+  viewYaw = 0,
+  viewPitch = 0,
   crowded = false,
   jailed = false,
   animated = true,
@@ -2077,7 +2080,9 @@ function Pawn({
   signed?: boolean;
   namePlace?: NamePlace;
   solid?: boolean;
-  hiding?: boolean;
+  place?: number;
+  viewYaw?: number;
+  viewPitch?: number;
   crowded?: boolean;
   jailed?: boolean;
   animated?: boolean;
@@ -2124,11 +2129,12 @@ function Pawn({
     setGlbFailedFor(null);
     setGlbReadyFor(null);
   }, [glbUrl]);
+  const useGlb = glbUrl !== null && glbFailedFor !== glbUrl;
+  const hiding = hidesPrint(seat, place, crowded, viewYaw, viewPitch, useGlb);
   // biome-ignore lint/correctness/useExhaustiveDependencies: translucency changes require a new frame in demand mode.
   useEffect(() => {
     invalidate();
   }, [solid, hiding, crowded, invalidate]);
-  const useGlb = glbUrl !== null && glbFailedFor !== glbUrl;
   const showMascotFallback = !useGlb || glbReadyFor !== glbUrl;
   const figure = useMemo(
     () =>
@@ -2138,7 +2144,7 @@ function Pawn({
     [showMascotFallback, kind, hat, mood, color, outfit, tone, hair, facePhoto],
   );
   useEffect(() => () => figure?.dispose(), [figure]);
-  const opacity = solid ? 1 : hiding ? READ_THROUGH : SEE_THROUGH;
+  const opacity = pawnOpacity(solid, hiding);
   const mascotNode = figure ? (
     <>
       {solid ? (
@@ -2310,18 +2316,38 @@ function Pawn({
                   <mesh key={`${bx}-${bz}`} position={[bx, 0.45, bz]}>
                     <cylinderGeometry args={[0.018, 0.018, 0.9, 6]} />
                     <meshStandardMaterial
-                      color="#3a4048"
-                      metalness={0.65}
-                      roughness={0.32}
+                      color="#4f5763"
+                      metalness={0.35}
+                      roughness={0.55}
                     />
                   </mesh>
                 ))}
+                {[-0.28, 0.28].map((edge) => (
+                  <group key={`rim-${edge}`}>
+                    <mesh position={[0, 0.88, edge]}>
+                      <boxGeometry args={[0.6, 0.032, 0.032]} />
+                      <meshStandardMaterial
+                        color="#4f5763"
+                        metalness={0.35}
+                        roughness={0.55}
+                      />
+                    </mesh>
+                    <mesh position={[edge, 0.88, 0]}>
+                      <boxGeometry args={[0.032, 0.032, 0.6]} />
+                      <meshStandardMaterial
+                        color="#4f5763"
+                        metalness={0.35}
+                        roughness={0.55}
+                      />
+                    </mesh>
+                  </group>
+                ))}
                 <mesh position={[0, 0.88, 0]}>
-                  <boxGeometry args={[0.62, 0.035, 0.62]} />
+                  <boxGeometry args={[0.58, 0.024, 0.024]} />
                   <meshStandardMaterial
-                    color="#2f353d"
-                    metalness={0.6}
-                    roughness={0.38}
+                    color="#4f5763"
+                    metalness={0.35}
+                    roughness={0.55}
                   />
                 </mesh>
               </group>
@@ -2802,37 +2828,27 @@ function SceneContent(
     }
     let propertyEffectGeneration = 0;
     let cashEffectGeneration = 0;
-    let settling: gsap.core.Tween | null = null;
-    function restKeys() {
-      settling?.progress(1).kill();
-      settling = null;
-      keys.current?.release();
-      keys.current = null;
-    }
-    function settleKey(
-      tile: number,
-      pawn: THREE.Group,
-      height: number,
-      rate: number,
-    ) {
-      const key = { offset: -KEY_DEPTH };
-      settling = gsap.to(key, {
-        offset: 0,
-        duration: 0.3,
-        ease: "back.out(1.4)",
-        onUpdate: () => {
-          keys.current?.move(tile, key.offset);
-          pawn.position.y = height + key.offset;
-          invalidate();
-        },
-        onComplete: () => {
-          settling = null;
-          keys.current?.release();
-          keys.current = null;
-        },
-      });
-      settling.timeScale(rate);
-    }
+    let mounted = true;
+    const keySettler = createKeySettler({
+      invalidate,
+      getActive: () => keys.current,
+      setActive: (next) => {
+        keys.current = next;
+      },
+      tween: (key, rate, onUpdate, onComplete) => {
+        const tween = gsap.to(key, {
+          offset: 0,
+          duration: 0.3,
+          ease: "back.out(1.4)",
+          onUpdate,
+          onComplete,
+        });
+        tween.timeScale(rate);
+        return tween;
+      },
+    });
+    const restKeys = keySettler.rest;
+    const settleKey = keySettler.settle;
     function showScore(roll: PublicState["lastRoll"]) {
       const sprite = score.current;
       if (!sprite) return;
@@ -2866,11 +2882,13 @@ function SceneContent(
       const mark = destination.current;
       if (!mark) return;
       mark.visible = tile !== null;
+      mark.userData.lot = tile ?? null;
       if (tile !== null) {
         const [x, z] = tileCenter(tile);
         mark.geometry = isCorner(tile)
           ? destinationOutlines.corner
           : destinationOutlines.lot;
+        mark.userData.lot = tile;
         mark.position.set(x, LOT_TOP + 0.004, z);
         mark.rotation.set(-Math.PI / 2, 0, tileRotation(tile));
         if (mark.material instanceof THREE.MeshBasicMaterial)
@@ -2882,7 +2900,10 @@ function SceneContent(
       restKeys();
       if (diceFx.current) diceFx.current.visible = false;
       clearTrip();
-      if (destination.current) destination.current.visible = false;
+      if (destination.current) {
+        destination.current.visible = false;
+        destination.current.userData.lot = null;
+      }
       if (cashFlight.current) cashFlight.current.visible = false;
       const crowded = crowdedMatch(next);
       for (const player of next?.players ?? []) {
@@ -2919,10 +2940,13 @@ function SceneContent(
       timelines.current.clear();
       restKeys();
       if (pulse.current) pulse.current.visible = false;
-      if (destination.current) destination.current.visible = false;
+      if (destination.current) {
+        destination.current.visible = false;
+        destination.current.userData.lot = null;
+      }
       if (sparks.current) sparks.current.visible = false;
       if (cashFlight.current) cashFlight.current.visible = false;
-      invalidate();
+      if (mounted) invalidate();
     }
     function play(
       build: (timeline: gsap.core.Timeline) => void,
@@ -3155,7 +3179,7 @@ function SceneContent(
       invalidate();
       return true;
     }
-    return director.register({
+    const unregister = director.register({
       snap,
       cancel,
       animate: async (event, context) => {
@@ -3701,6 +3725,7 @@ function SceneContent(
             playPrisonClang();
           }
         } else if (event.type === "LeftIsland") {
+          restKeys();
           const pawn = pawns.current[event.seat];
           playFreedomFanfare();
           onPrisonMomentRef.current?.({
@@ -3728,6 +3753,7 @@ function SceneContent(
           event.type === "PropertyUpgraded" ||
           event.type === "BoughtOut"
         ) {
+          restKeys();
           const ring = pulse.current;
           if (!ring) return;
           const effectGeneration = ++propertyEffectGeneration;
@@ -3807,6 +3833,7 @@ function SceneContent(
             invalidate();
           }
         } else if (event.type === "PropertySold") {
+          restKeys();
           const ring = pulse.current;
           const burst = sparks.current;
           if (ring && burst && !context.reducedMotion) {
@@ -3840,6 +3867,7 @@ function SceneContent(
             }, context);
           }
         } else if (event.type === "PropertyDowngraded") {
+          restKeys();
           // Earthquake: the city shakes on its lot, sinks into a cloud of
           // dust, then whatever still stands rises again. The roofs keep the
           // owner's colour, so everyone sees whose city was hit.
@@ -3943,6 +3971,7 @@ function SceneContent(
             context,
           );
         } else if (event.type === "PropertyGiven") {
+          restKeys();
           towns.current?.draw(context.next, null);
           await flash(
             event.tile,
@@ -3960,6 +3989,7 @@ function SceneContent(
             context,
           );
         } else if (event.type === "PropertiesSwapped") {
+          restKeys();
           // Both cities change roofs at once; a ring in each new owner's
           // colour marks one lot after the other.
           towns.current?.draw(context.next, null);
@@ -3981,6 +4011,11 @@ function SceneContent(
         }
       },
     });
+    return () => {
+      mounted = false;
+      keySettler.dispose();
+      unregister();
+    };
   }, [
     boardMap,
     preview,
@@ -4125,6 +4160,25 @@ function SceneContent(
               animated={ambient}
               lowGraphics={props.lowGraphics}
             />
+            <mesh
+              ref={destination}
+              visible={false}
+              geometry={destinationOutlines.lot}
+              renderOrder={2}
+            >
+              <meshBasicMaterial color="#e8a321" toneMapped={false} />
+            </mesh>
+            {!preview &&
+              hazard &&
+              disasterIcon(hazard.kind) &&
+              hazard.tiles.map((tile) => (
+                <DisasterSite
+                  key={`${state?.round}-${tile}`}
+                  tile={tile}
+                  kind={hazard.kind}
+                  animate={!reducedMotion && !!festival && !props.lowGraphics}
+                />
+              ))}
           </group>
           {(() => {
             const crowded = crowdedMatch(state);
@@ -4140,6 +4194,13 @@ function SceneContent(
                 : null;
             const yaw = props.viewYaw ?? 0;
             const pitch = props.viewPitch ?? 0;
+            const signedSeat = preview
+              ? null
+              : resolveOwnSignSeat(
+                  props.ownSeats,
+                  props.customGlbSeats,
+                  activeSeat,
+                );
             return seated.map((seat) => {
               const place = positionOf(seat);
               const neighbours = seated.filter(
@@ -4155,12 +4216,7 @@ function SceneContent(
                   ? "high"
                   : "head"
                 : "feet";
-              const own =
-                !preview && Boolean(props.customGlbSeats?.includes(seat));
-              const glbAssigned = Boolean(
-                props.glbIds?.[seat] ||
-                  (props.customGlbSeats?.includes(seat) ?? false),
-              );
+              const own = signedSeat === seat;
               return (
                 <Pawn
                   leader={leader === seat}
@@ -4169,14 +4225,9 @@ function SceneContent(
                   namePlace={namePlace}
                   crowded={crowded}
                   solid={isSolid(state, seat, preview)}
-                  hiding={hidesPrint(
-                    seat,
-                    place,
-                    crowded,
-                    yaw,
-                    pitch,
-                    glbAssigned,
-                  )}
+                  place={place}
+                  viewYaw={yaw}
+                  viewPitch={pitch}
                   poor={
                     !!state?.players.some(
                       (p) => p.seat === seat && !p.bankrupt && p.cash <= 100000,
@@ -4266,14 +4317,7 @@ function SceneContent(
               />
             </sprite>
           </group>
-          <mesh
-            ref={destination}
-            visible={false}
-            geometry={destinationOutlines.lot}
-            renderOrder={2}
-          >
-            <meshBasicMaterial color="#e8a321" toneMapped={false} />
-          </mesh>
+
           <sprite ref={gain} visible={false} renderOrder={6}>
             <spriteMaterial depthTest={false} transparent toneMapped={false} />
           </sprite>
@@ -4299,16 +4343,7 @@ function SceneContent(
           {!preview && (
             <>
               <Transit plane={plane} patrol={patrol} />
-              {hazard &&
-                disasterIcon(hazard.kind) &&
-                hazard.tiles.map((tile) => (
-                  <DisasterSite
-                    key={state?.round + "-" + tile}
-                    tile={tile}
-                    kind={hazard.kind}
-                    animate={!reducedMotion && !!festival && !props.lowGraphics}
-                  />
-                ))}
+
               {state?.wanted && (
                 <group
                   position={pawnPosition(
@@ -4682,7 +4717,7 @@ function DisasterSite({
     };
   }, [animate, active, invalidate, kind]);
   return (
-    <group position={[x, LOT_TOP + 0.018, z]}>
+    <group userData={{ lot: tile }} position={[x, LOT_TOP + 0.018, z]}>
       <mesh rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.44, 0.51, 24]} />
         <meshBasicMaterial color={color} toneMapped={false} />

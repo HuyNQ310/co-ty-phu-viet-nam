@@ -40,7 +40,12 @@ import {
   tileSize,
   visibleFaces,
 } from "./board-layout.js";
-import { bodyPrintCoverage, GLB_BODY, MASCOT_BODY } from "./pawn-cover.js";
+import {
+  bodyPrintCoverage,
+  GLB_BODY,
+  hidesPrint,
+  MASCOT_BODY,
+} from "./pawn-cover.js";
 
 const SEATS: readonly Seat[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -259,8 +264,10 @@ describe.each([32, 40, 48] as const)("board length %i pawn slots", (length) => {
       for (const crowded of [false, true] as const) {
         const seats = crowded ? SEATS : SEATS.slice(0, 4);
         const scale = pawnScale(crowded);
-        const minSpacing =
-          (crowded ? GLB_BASE_RADIUS : PAWN_BASE_RADIUS) * 2 * scale;
+        // Both mascot and GLB bases must clear each other with zero tolerance.
+        const maxBaseR = GLB_BASE_RADIUS * scale;
+        const activeR = crowded ? maxBaseR * 1.1 : maxBaseR;
+        const minSpacing = maxBaseR * 2;
         const allSpots: {
           seat: Seat;
           tile: number;
@@ -278,42 +285,43 @@ describe.each([32, 40, 48] as const)("board length %i pawn slots", (length) => {
           for (const { seat, at } of tileSpots) {
             expect(at.every(Number.isFinite)).toBe(true);
             const [localAlong, localInward] = toTileLocal(tile, at[0], at[1]);
-            const baseR =
-              (crowded ? GLB_BASE_RADIUS : PAWN_BASE_RADIUS) * scale;
-            if (isCorner(tile)) {
-              const [cx, cz] = tileCenter(tile);
-              expect(Math.abs(at[0])).toBeLessThan(Math.abs(cx));
-              expect(Math.abs(at[1])).toBeLessThan(Math.abs(cz));
-              expect(
-                Math.abs(localAlong) + baseR,
-                `corner ${tile} seat ${seat} along`,
-              ).toBeLessThanOrEqual(halfUsableDepth + 1e-9);
-              expect(
-                Math.abs(localInward) + baseR,
-                `corner ${tile} seat ${seat} inward`,
-              ).toBeLessThanOrEqual(halfUsableDepth + 1e-9);
-            } else {
-              // Every pawn base stays inside its lot slab width (LOT_WIDTH - LOT_GAP).
-              expect(
-                Math.abs(localAlong) + baseR,
-                `lot ${tile} seat ${seat} crowded=${crowded} along`,
-              ).toBeLessThanOrEqual(halfUsableWidth + 1e-6);
-              // Every pawn stays in the screen-bottom pavement band.
-              const fromBottom = LOT_DEPTH / 2 + localInward * screenTop(tile);
-              expect(
-                fromBottom - baseR,
-                `lot ${tile} seat ${seat} bottom margin`,
-              ).toBeGreaterThanOrEqual(LOT_GAP / 2 - 1e-6);
-              if (crowded) {
+            for (const baseR of [PAWN_BASE_RADIUS * scale, maxBaseR, activeR]) {
+              if (isCorner(tile)) {
+                const [cx, cz] = tileCenter(tile);
+                expect(Math.abs(at[0])).toBeLessThan(Math.abs(cx));
+                expect(Math.abs(at[1])).toBeLessThan(Math.abs(cz));
                 expect(
-                  fromBottom + baseR,
-                  `lot ${tile} seat ${seat} top of PAWN_BAND`,
-                ).toBeLessThanOrEqual(PAWN_BAND + 1e-6);
+                  Math.abs(localAlong) + baseR,
+                  `corner ${tile} seat ${seat} along r=${baseR.toFixed(4)}`,
+                ).toBeLessThanOrEqual(halfUsableDepth + 1e-9);
+                expect(
+                  Math.abs(localInward) + baseR,
+                  `corner ${tile} seat ${seat} inward r=${baseR.toFixed(4)}`,
+                ).toBeLessThanOrEqual(halfUsableDepth + 1e-9);
               } else {
+                // Every resting & active pawn base stays strictly inside its lot slab width.
                 expect(
-                  fromBottom + baseR,
-                  `lot ${tile} seat ${seat} roomy depth`,
-                ).toBeLessThanOrEqual(PAWN_BAND + 0.08);
+                  Math.abs(localAlong) + baseR,
+                  `lot ${tile} seat ${seat} crowded=${crowded} along r=${baseR.toFixed(4)}`,
+                ).toBeLessThanOrEqual(halfUsableWidth + 1e-9);
+                // Every pawn stays in the screen-bottom pavement band.
+                const fromBottom =
+                  LOT_DEPTH / 2 + localInward * screenTop(tile);
+                expect(
+                  fromBottom - baseR,
+                  `lot ${tile} seat ${seat} bottom margin r=${baseR.toFixed(4)}`,
+                ).toBeGreaterThanOrEqual(LOT_GAP / 2 - 1e-9);
+                if (crowded) {
+                  expect(
+                    fromBottom + baseR,
+                    `lot ${tile} seat ${seat} top of PAWN_BAND r=${baseR.toFixed(4)}`,
+                  ).toBeLessThanOrEqual(PAWN_BAND + 1e-9);
+                } else {
+                  expect(
+                    fromBottom + baseR,
+                    `lot ${tile} seat ${seat} roomy depth r=${baseR.toFixed(4)}`,
+                  ).toBeLessThanOrEqual(PAWN_BAND + 0.08);
+                }
               }
             }
           }
@@ -331,7 +339,7 @@ describe.each([32, 40, 48] as const)("board length %i pawn slots", (length) => {
             expect(
               d,
               `L${length} crowded=${crowded} ${a.seat}@${a.tile} vs ${b.seat}@${b.tile}`,
-            ).toBeGreaterThanOrEqual(minSpacing - 0.005);
+            ).toBeGreaterThanOrEqual(minSpacing - 1e-9);
           }
         }
       }
@@ -340,37 +348,33 @@ describe.each([32, 40, 48] as const)("board length %i pawn slots", (length) => {
     }
   });
 
-  it("bounds print coverage of names and prices for front-row mascot and GLB pawns", () => {
+  it("matches the see-through threshold across every ordinary lot", () => {
     try {
       setBoardLength(length);
-      const sampleLots = [
-        1,
-        2,
-        SIDE_STEPS + 2,
-        SIDE_STEPS * 2 + 2,
-        SIDE_STEPS * 3 + 2,
-      ];
-      // Documented coverage limits at the default camera angle:
-      // - Front-row seats (0,1,2,6) cover at most 25% of the combined name+price prints
-      //   for both mascot and GLB height.
-      // - Back-row crowded seats (3,4,5,7) never exceed 60% and turn READ_THROUGH (0.32).
-      for (const tile of sampleLots) {
-        for (const body of [MASCOT_BODY, GLB_BODY]) {
-          for (const seat of [0, 1, 2, 6] as const) {
-            const cov = bodyPrintCoverage(seat, tile, true, 0, 0, body);
-            expect(
-              cov.onPrint,
-              `L${length} lot ${tile} seat ${seat} front print coverage`,
-            ).toBeLessThanOrEqual(0.25);
-            expect(cov.onName).toBe(0);
-          }
-          for (const seat of [3, 4, 5, 7] as const) {
-            const cov = bodyPrintCoverage(seat, tile, true, 0, 0, body);
-            expect(
-              cov.onPrint,
-              `L${length} lot ${tile} seat ${seat} back print coverage`,
-            ).toBeLessThanOrEqual(0.6);
-            expect(cov.onName).toBe(0);
+      const ordinaryLots = Array.from({ length }, (_, i) => i).filter(
+        (tile) => !isCorner(tile),
+      );
+      for (const crowded of [false, true] as const) {
+        const seats = crowded ? SEATS : SEATS.slice(0, 4);
+        for (const tile of ordinaryLots) {
+          for (const [body, isGlb] of [
+            [MASCOT_BODY, false],
+            [GLB_BODY, true],
+          ] as const) {
+            for (const seat of seats) {
+              const cov = bodyPrintCoverage(seat, tile, crowded, 0, 0, body);
+              const hidden = hidesPrint(seat, tile, crowded, 0, 0, isGlb);
+              expect(
+                hidden,
+                `L${length} lot ${tile} seat ${seat} crowded=${crowded} glb=${isGlb}`,
+              ).toBe(cov.onPrint > 0.2 || cov.onName > 0.08);
+              if (cov.onName > 0.08) {
+                expect(
+                  hidden,
+                  `L${length} lot ${tile} seat ${seat} corner name hidden`,
+                ).toBe(true);
+              }
+            }
           }
         }
       }

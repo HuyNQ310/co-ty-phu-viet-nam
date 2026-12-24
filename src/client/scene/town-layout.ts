@@ -236,7 +236,7 @@ export function townTrees(): readonly TownTree[] {
   ].filter(
     (candidate) =>
       candidate.height >= 0.16 &&
-      [TOWN_PLOTS, townPlots("legacy")].every((plots) =>
+      [townPlots(), townPlots("legacy")].every((plots) =>
         plots.every((plot) => {
           const [x, z] = plot.position;
           const [width, depth] =

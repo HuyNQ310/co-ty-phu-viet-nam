@@ -1,6 +1,6 @@
 import type { Seat } from "../../shared/engine/index.js";
+import { BOARD_ELEVATION } from "./board-framing.js";
 import {
-  CAMERA_OFFSET,
   CORNER_NAME,
   isCorner,
   LOT_DEPTH,
@@ -36,10 +36,7 @@ const HIDING = { print: 0.2, name: 0.08 } as const;
 /** A pawn seen from low down reaches over this many spaces beside its own. */
 const REACH = 3;
 /** Height of the camera over the board, as an angle, before any tilt. */
-const ELEVATION = Math.atan2(
-  CAMERA_OFFSET[1],
-  Math.hypot(CAMERA_OFFSET[0], CAMERA_OFFSET[2]),
-);
+const ELEVATION = BOARD_ELEVATION.default;
 
 /** Something printed on a space: its middle and half its size, tile-local. */
 type Print = { readonly at: Vec2; readonly half: Vec2 };

@@ -82,20 +82,96 @@ export const NAME_BAND_MARGIN = 22;
 export const NAME_BAND_HEIGHT_PX = Math.round(NAME_BAND * PIXELS_PER_UNIT);
 export const NAME_BAND_WIDTH_PX =
   LOT_WIDTH * PIXELS_PER_UNIT - NAME_BAND_MARGIN;
-/**
- * Computes a readable uppercase font size for a tile name so even the longest
- * Vietnamese names fit inside NAME_BAND horizontally and vertically.
- */
-export function nameBandFontSize(name: string): number {
-  const maxWidth = NAME_BAND_WIDTH_PX;
-  // Conservative uppercase width factor for bold sans-serif Vietnamese glyphs.
-  const chars = Math.max(1, Array.from(name).length);
-  const byWidth = maxWidth / (chars * 0.62);
-  return Math.max(20, Math.min(42, Math.floor(byWidth / 2) * 2));
-}
-
 /** Center avenue paint stays close to the town asphalt so it never competes with the lots. */
 const AVENUE_PAINT = mix("#88939b", "#eef1ea", 0.9);
+
+/** Digits of a rent due, and of the price of a free lot, in print pixels. */
+export const RENT_SIZE = 124;
+const PRICE_SIZE = 96;
+/** The unit after a printed amount is smaller, leaving room for digits. */
+const UNIT_SCALE = 0.68;
+const DARK_STRIP_INK = "#081722";
+const WCAG_AA_NORMAL = 4.5;
+
+function relativeLuminance(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number) => {
+    const c = ((value >> shift) & 255) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+}
+
+/** WCAG 2.1 contrast ratio between two opaque #rrggbb colors. */
+export function contrastRatio(foreground: string, background: string) {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function darkenUntilContrast(color: string, background: string, min: number) {
+  let candidate = color;
+  for (let step = 1; step <= 20; step++) {
+    if (contrastRatio(candidate, background) >= min) return candidate;
+    candidate = mix(color, "#000000", step * 0.03);
+  }
+  return candidate;
+}
+
+/** Pick white or dark ink on a player strip, nudging only borderline hues. */
+function readableStrip(ownerColor: string): { fill: string; ink: string } {
+  if (contrastRatio("#ffffff", ownerColor) >= WCAG_AA_NORMAL)
+    return { fill: ownerColor, ink: "#ffffff" };
+  if (contrastRatio(DARK_STRIP_INK, ownerColor) >= WCAG_AA_NORMAL)
+    return { fill: ownerColor, ink: DARK_STRIP_INK };
+  return {
+    fill: darkenUntilContrast(ownerColor, "#ffffff", WCAG_AA_NORMAL),
+    ink: "#ffffff",
+  };
+}
+
+/** An amount in large digits followed by its smaller unit, centred on x. */
+function figureText(
+  context: Context,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  size: number,
+  stroke?: { readonly color: string; readonly width: number },
+) {
+  const unit = /[KM]$/.exec(text)?.[0] ?? "";
+  const digits = unit ? text.slice(0, -1) : text;
+  const font = (scale: number) => `900 ${scale}px ${DISPLAY_FONT}`;
+  const measure = (value: string, scale: number) => {
+    context.font = font(scale);
+    return context.measureText(value).width;
+  };
+  const widthAt = (scale: number) =>
+    measure(digits, scale) + (unit ? measure(unit, scale * UNIT_SCALE) : 0);
+  const measured = widthAt(size);
+  const scale =
+    measured > 0 ? Math.min(size, (size * maxWidth) / measured) : size;
+  const left = x - widthAt(scale) / 2;
+  context.save();
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  const baseline = y + scale * 0.355;
+  const split = left + measure(digits, scale);
+  const draw = (str: string, sx: number, sy: number, sScale: number) => {
+    context.font = font(sScale);
+    if (stroke) {
+      context.lineJoin = "round";
+      context.strokeStyle = stroke.color;
+      context.lineWidth = stroke.width;
+      context.strokeText(str, sx, sy);
+    }
+    context.fillText(str, sx, sy);
+  };
+  draw(digits, left, baseline, scale);
+  if (unit) draw(unit, split, baseline, scale * UNIT_SCALE);
+  context.restore();
+}
 
 /** Board prints use the compact amounts of a printed board: 350K, 1,2M. */
 export function boardAmount(value: number, locale: Locale) {
@@ -643,28 +719,34 @@ export function lotStripStyle({
     };
   }
   const ownerColor = PLAYER_COLORS[owner];
+  const solid = readableStrip(ownerColor);
+  const badgeInkOnWhite = darkenUntilContrast(
+    ownerColor,
+    "#ffffff",
+    WCAG_AA_NORMAL,
+  );
   if (forSale) {
     return {
       stripFill: "#ffffff",
       topEdgeColor: isResort ? "#ffd043" : null,
       topEdgeWidth: isResort ? 3 : 0,
-      badgeFill: ownerColor,
+      badgeFill: solid.fill,
       badgeBorder: null,
-      badgeText: "#ffffff",
+      badgeText: solid.ink,
       figureColor: INK,
       figureStroke: null,
       forSaleBorder: "#ffd043",
     };
   }
   return {
-    stripFill: ownerColor,
+    stripFill: solid.fill,
     topEdgeColor: isResort ? "#ffffff" : null,
     topEdgeWidth: isResort ? 3 : 0,
     badgeFill: "#ffffff",
     badgeBorder: "#0d223033",
-    badgeText: ownerColor,
-    figureColor: "#ffffff",
-    figureStroke: "#0d223055",
+    badgeText: badgeInkOnWhite,
+    figureColor: solid.ink,
+    figureStroke: solid.ink === "#ffffff" ? "#0d223055" : null,
     forSaleBorder: null,
   };
 }
@@ -869,10 +951,11 @@ export function lotTexture(index: number, print: LotPrint) {
           : boardAmount(amount, locale);
     const stripCenterY = ground + strip * 0.5;
     if (owner != null && stripStyle.badgeFill && stripStyle.badgeText) {
-      const radius = Math.min(width * 0.108, strip * 0.36);
+      const radius = Math.min(width * 0.088, strip * 0.31);
+      const badgeX = width * 0.12;
       context.fillStyle = stripStyle.badgeFill;
       context.beginPath();
-      context.arc(width * 0.145, stripCenterY, radius, 0, Math.PI * 2);
+      context.arc(badgeX, stripCenterY, radius, 0, Math.PI * 2);
       context.fill();
       if (stripStyle.badgeBorder) {
         context.strokeStyle = stripStyle.badgeBorder;
@@ -883,26 +966,23 @@ export function lotTexture(index: number, print: LotPrint) {
       fitText(
         context,
         String(owner + 1),
-        width * 0.145,
+        badgeX,
         stripCenterY + 2,
-        width * 0.145,
-        52,
+        radius * 1.45,
+        42,
         900,
         DISPLAY_FONT,
       );
       context.fillStyle = stripStyle.figureColor;
-      fitText(
+      figureText(
         context,
         figure,
-        width * 0.625,
+        width * 0.595,
         stripCenterY + 3,
-        width * 0.69,
-        78,
-        900,
-        DISPLAY_FONT,
-        78 * 0.55,
+        width * 0.72,
+        RENT_SIZE,
         stripStyle.figureStroke
-          ? { color: stripStyle.figureStroke, width: 6 }
+          ? { color: stripStyle.figureStroke, width: 5 }
           : undefined,
       );
       if (stripStyle.forSaleBorder) {
@@ -912,15 +992,13 @@ export function lotTexture(index: number, print: LotPrint) {
       }
     } else {
       context.fillStyle = stripStyle.figureColor;
-      fitText(
+      figureText(
         context,
         figure,
         width / 2,
         stripCenterY + 3,
-        width - 24,
-        88,
-        900,
-        DISPLAY_FONT,
+        width - 20,
+        PRICE_SIZE,
       );
     }
   });

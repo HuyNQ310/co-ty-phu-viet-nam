@@ -264,16 +264,16 @@ const ROOMY: PawnLayout = {
 
 /** Up to eight smaller pawns: two rows of four, strictly inside the pawn band. */
 const CROWDED: PawnLayout = {
-  scale: 0.56,
+  scale: 0.52,
   lot: [
-    [0.1225, 0.145],
-    [0.3575, 0.145],
-    [-0.1125, 0.145],
-    [0.3575, 0.385],
-    [0.1225, 0.385],
-    [-0.1125, 0.385],
-    [-0.3475, 0.145],
-    [-0.3475, 0.385],
+    [0.113, 0.15],
+    [0.34, 0.15],
+    [-0.113, 0.15],
+    [0.34, 0.376],
+    [0.113, 0.376],
+    [-0.113, 0.376],
+    [-0.34, 0.15],
+    [-0.34, 0.376],
   ],
   // Eight of nine places on the corner's inner quarter: the one beside the
   // landmark stays empty.
