@@ -949,7 +949,7 @@
 }
 @media (max-width: 1050px) and (orientation: portrait) {
   .game-shell {
-    --head: calc(86px + var(--safe-t));
+    --head: calc(88px + var(--safe-t));
   }
   .game-shell .match-topbar {
     top: calc(5px + var(--safe-t));
@@ -974,7 +974,7 @@
     z-index: 8;
   }
   .game-shell .game-tools {
-    top: calc(42px + var(--safe-t));
+    top: calc(45px + var(--safe-t));
   }
   .game-shell .room-chat[data-compact-game="true"] {
     top: calc(4px + var(--safe-t));

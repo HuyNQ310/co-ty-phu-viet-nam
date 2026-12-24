@@ -1,8 +1,9 @@
 dialog.help-dialog {
-  width: min(700px, calc(100vw - 28px));
+  width: min(720px, calc(100vw - 28px));
   max-height: calc(100svh - 32px);
   padding: 0;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .help-dialog .help-top {
@@ -44,9 +45,42 @@ dialog.help-dialog {
   gap: 16px;
 }
 
+.help-dialog .rules-list li {
+  display: grid;
+  gap: 6px;
+}
+
+.help-dialog .rules-list .help-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  list-style: disc;
+  counter-reset: none;
+}
+
+.help-dialog .rules-list .help-bullets li {
+  display: list-item;
+  padding-left: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #365254;
+}
+
+.help-dialog .rules-list .help-bullets li::before {
+  content: none;
+}
+
 .help-dialog .rules-list span {
   font-size: 13px;
-  line-height: 1.58;
+  line-height: 1.55;
+}
+
+.help-dialog .help-note {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #546e70;
 }
 
 .help-dialog .help-footer {
@@ -91,6 +125,15 @@ dialog.help-dialog {
 
   .help-dialog .rules-list li {
     padding-left: 29px;
+  }
+
+  .help-dialog .rules-list .help-bullets {
+    padding-left: 16px;
+  }
+
+  .help-dialog .rules-list .help-bullets li {
+    padding-left: 0;
+    font-size: 12.5px;
   }
 
   .help-dialog .rules-list span {

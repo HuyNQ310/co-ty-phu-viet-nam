@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Seat } from "../../shared/engine/index.js";
 import { PALETTE, PLAYER_COLORS, syncColors } from "../ui/board-display.js";
-import { INK, lotStripStyle } from "./board-textures.js";
+import {
+  INK,
+  lotStripStyle,
+  powerCutCountdownLabel,
+} from "./board-textures.js";
 
 const SEATS: readonly Seat[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -95,5 +99,16 @@ describe("lotStripStyle", () => {
     } finally {
       syncColors([]);
     }
+  });
+});
+
+describe("powerCutCountdownLabel", () => {
+  it("uses localized short unit suffixes for round and lap", () => {
+    expect(powerCutCountdownLabel(2, "round", "en")).toBe("2R");
+    expect(powerCutCountdownLabel(2, "lap", "en")).toBe("2L");
+    expect(powerCutCountdownLabel(2, "round", "vi")).toBe("2V");
+    expect(powerCutCountdownLabel(2, "lap", "vi")).toBe("2L");
+    expect(powerCutCountdownLabel(2, "round", "fr")).toBe("2m");
+    expect(powerCutCountdownLabel(2, "lap", "fr")).toBe("2p");
   });
 });

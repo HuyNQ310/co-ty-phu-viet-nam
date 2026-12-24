@@ -5719,6 +5719,46 @@ describe("GLB character selection", () => {
     expect(afterClear.seats[1].glbId).toBe("ahri-chibi");
   });
 
+  it("shifts glbId when the host kicks a seated player in lobby", async () => {
+    const response = await createRoom({
+      name: "Alex",
+      looks: [4, 1, 10, 15],
+      glbIds: ["yasuo", null, null, null],
+    });
+    expect(response.status).toBe(201);
+    const host = await response.json<RoomCredentials>();
+    const hostSocket = await connect(host);
+    await hostSocket.next("welcome");
+
+    const p1 = await joinSeated(host.roomCode, "Bo");
+    const p1Socket = await connect(p1);
+    await p1Socket.next("welcome");
+
+    const p2 = await joinSeated(host.roomCode, "Cam");
+    const p2Socket = await connect(p2);
+    await p2Socket.next("welcome");
+
+    expect(
+      await roomOp(p2Socket, "cam-glb-kick", {
+        type: "character",
+        seat: 2,
+        value: 10,
+        glbId: "ahri-chibi",
+      }),
+    ).toBe("ack");
+    expect((await lobbyOf(host.roomCode)).seats[2].glbId).toBe("ahri-chibi");
+
+    const p1Closed = waitForClose(p1Socket);
+    expect(
+      await roomOp(hostSocket, "kick-bo-glb", { type: "kick", seat: 1 }),
+    ).toBe("ack");
+    await p1Closed;
+    const camWelcome = await p2Socket.next("welcome");
+    expect(camWelcome.you.seat).toBe(1);
+    expect(camWelcome.lobby.seats[1].glbId).toBe("ahri-chibi");
+    expect(camWelcome.lobby.seats[2].glbId).toBeUndefined();
+  });
+
   it("preserves updated glbId across match start and WebSocket reconnect", async () => {
     const createRes = await createRoom({
       name: "Alex",

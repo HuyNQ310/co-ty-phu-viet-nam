@@ -1667,10 +1667,25 @@ export function shieldTexture() {
   });
 }
 
+/** Localized short countdown label for a power-cut marker pill. */
+export function powerCutCountdownLabel(
+  remaining: number,
+  unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
+): string {
+  if (unit === "round") {
+    const suffix = locale === "vi" ? "V" : locale === "fr" ? "m" : "R";
+    return `${remaining}${suffix}`;
+  }
+  const suffix = locale === "fr" ? "p" : "L";
+  return `${remaining}${suffix}`;
+}
+
 /** High-contrast countdown pill shown over a power-cut city. */
 export function powerCutTexture(
   remaining: number,
   unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
 ) {
   return canvasTexture(192, 96, (context) => {
     context.fillStyle = "#0d223088";
@@ -1695,7 +1710,7 @@ export function powerCutTexture(
     context.fill(bolt);
 
     // Bold remaining countdown on the right, outlined for mobile legibility.
-    const label = `${remaining}${unit === "round" ? "R" : "L"}`;
+    const label = powerCutCountdownLabel(remaining, unit, locale);
     context.fillStyle = "#fffdf6";
     fitText(context, label, 126, 48, 84, 44, 900, DISPLAY_FONT, 24, {
       color: "#0d2230",

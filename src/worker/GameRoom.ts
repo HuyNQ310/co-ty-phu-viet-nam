@@ -1908,12 +1908,6 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
-          const glbIds = this.readMeta<(string | null)[]>("glbIds");
-          if (glbIds) {
-            const next = [...glbIds];
-            next[target] = null;
-            this.writeMeta("glbIds", next);
-          }
         }
         this.clearGlbIds(target);
       });

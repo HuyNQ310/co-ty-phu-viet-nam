@@ -1,3 +1,4 @@
+import { getTile } from "../../shared/board/index.js";
 import {
   armedShield,
   type PlayerState,
@@ -50,6 +51,7 @@ export function PlayerStatuses({
   for (const prop of state.properties)
     if (
       prop.owner === player.seat &&
+      getTile(prop.tile, state.config)?.kind === "city" &&
       prop.silencedUntilRound !== undefined &&
       state.round < prop.silencedUntilRound
     )
@@ -89,7 +91,7 @@ export function PlayerStatuses({
     add(
       "cooldown",
       "cooldown",
-      `⏳ ${t(`Recharge ${skillCooldown}t`, `CD ${skillCooldown}r`, `Hồi ${skillCooldown}v`)}`,
+      `⏳ ${t(`Recharge ${skillCooldown}m`, `CD ${skillCooldown}r`, `Hồi ${skillCooldown}v`)}`,
     );
   if (!pills.length) return null;
   return (

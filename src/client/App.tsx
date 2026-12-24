@@ -29,7 +29,6 @@ import {
   getProperty,
   legalActions,
   netWorth,
-  powerCutActive,
   propertyRefund,
   propertyRent,
   resortFestivals,
@@ -66,6 +65,7 @@ import { playYourTurnChime, speakGreeting, unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import {
   fullMoney,
+  isDisplayedPowerCut,
   levelName,
   money,
   PLAYER_COLORS,
@@ -854,7 +854,7 @@ function BoardFallback({
         const i = tile.index,
           edge = Math.floor(i / side),
           offset = i % side;
-        const cut = state && property && powerCutActive(state, property);
+        const cut = state && property && isDisplayedPowerCut(state, property);
         const concert =
           state?.championshipHost?.tile === i ||
           (state?.worldEvent?.kind === "concert" &&
@@ -2830,7 +2830,7 @@ function MatchView({
 
 function App() {
   const watch = new URLSearchParams(window.location.search).has("watch");
-  const { locale } = useLocale();
+  useLocale();
   const [invitationCode, setInvitationCode] = useState<string | null>(
     () =>
       new URLSearchParams(window.location.search)
@@ -2902,6 +2902,7 @@ function App() {
   // Null follows the active pawn; an explicit inspection stays pinned.
   const [selected, setSelected] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpLoaded, setHelpLoaded] = useState(false);
   const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
   const welcomeCharacterLabel = useSeatCharacterLabel(0);
   const [homeSettingsTab, setHomeSettingsTab] = useState<SettingsTab | null>(
@@ -2927,6 +2928,7 @@ function App() {
     new URLSearchParams(window.location.search).has("debug");
   const { serverState, viewState, reducedMotion } = useDirector();
   const room = useRoom(credentials, (reason) => {
+    clearAllCustomGlbs();
     forgetCredentials();
     setCredentials(null);
     setWatchCode(null);
@@ -3202,7 +3204,23 @@ function App() {
     buildAfterBuyout: room.lobby?.buildAfterBuyout ?? true,
     trollChance: room.lobby ? room.lobby.trollChance === true : true,
     marketEvents: room.lobby ? room.lobby.marketEvents === true : true,
-    taiXiuTile: true,
+    sellBeyondDebt: room.lobby ? room.lobby.sellBeyondDebt === true : true,
+    taiXiuTile: room.lobby ? room.lobby.taiXiuTile === true : true,
+    roundPowerCut: room.lobby ? room.lobby.roundPowerCut === true : true,
+    skillCards: room.lobby ? room.lobby.skillCards === true : true,
+    activeSkills: room.lobby ? room.lobby.activeSkills === true : true,
+    trollSkills: room.lobby ? room.lobby.trollSkills === true : true,
+    ...(room.lobby
+      ? room.lobby.trollScaleRule
+        ? { trollScaleRule: room.lobby.trollScaleRule }
+        : {}
+      : { trollScaleRule: "50-400" as const }),
+    disasterRules: room.lobby ? room.lobby.disasterRules === true : true,
+    huntRules: room.lobby ? room.lobby.huntRules === true : true,
+    partyRules: room.lobby ? room.lobby.partyRules === true : true,
+    copiedShields: room.lobby ? room.lobby.copiedShields === true : true,
+    skillTargets: room.lobby ? room.lobby.skillTargets === true : true,
+    auctionRule: room.lobby ? (room.lobby.auctionRule ?? "classic") : "quick",
     chanceRule: room.lobby?.chanceRule ?? "reworked",
     resortFestivals: room.lobby ? resortFestivals(room.lobby) : false,
     escapeCard: room.lobby ? room.lobby.escapeCard === true : true,
@@ -3267,7 +3285,10 @@ function App() {
               type="button"
               className="text-button help-button"
               aria-label={t("Comment jouer", "How to play", "Cách chơi")}
-              onClick={() => setHelpOpen(true)}
+              onClick={() => {
+                setHelpLoaded(true);
+                setHelpOpen(true);
+              }}
             >
               <Icon name="book" size={18} />
               <span>{t("Comment jouer", "How to play", "Cách chơi")}</span>
@@ -3571,6 +3592,45 @@ function App() {
               onTransferHost={room.transferHost}
               onKick={room.kick}
             />
+            {room.kickNotice &&
+              leader &&
+              room.lobby &&
+              room.lobby.status === "lobby" &&
+              !room.lobby.locked && (
+                <div className="kick-rejoin-notice" role="status">
+                  <span>
+                    {t(
+                      "Ce joueur peut rejoindre tant que la salle est ouverte.",
+                      "That player can rejoin while the room is unlocked.",
+                      "Người vừa bị kích vẫn có thể vào lại khi phòng chưa khóa.",
+                    )}
+                  </span>
+                  <div className="kick-rejoin-actions">
+                    <ActionButton
+                      type="button"
+                      className="button secondary kick-lock-button"
+                      disabled={roomOffline || room.pending}
+                      onClick={() => {
+                        room.lock(true);
+                      }}
+                    >
+                      {t("Verrouiller", "Lock room", "Khóa phòng")}
+                    </ActionButton>
+                    <button
+                      type="button"
+                      className="kick-notice-dismiss"
+                      aria-label={t(
+                        "Fermer l'avis",
+                        "Dismiss notice",
+                        "Đóng thông báo",
+                      )}
+                      onClick={room.dismissKickNotice}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
             <WaitingRoom
               lobby={room.lobby}
               leader={leader}
@@ -3745,7 +3805,10 @@ function App() {
           copiedWatch={copiedWatch}
           copyWatch={copyWatch}
           onLeave={() => void leave()}
-          onHelp={() => setHelpOpen(true)}
+          onHelp={() => {
+            setHelpLoaded(true);
+            setHelpOpen(true);
+          }}
           debug={debug}
           cloudflarePing={cloudflarePing}
         />
@@ -3850,12 +3913,11 @@ function App() {
           </button>
         </div>
       )}
-      {helpOpen && (
+      {helpLoaded && (
         <Suspense fallback={null}>
           <HelpDialog
             open={helpOpen}
             onClose={() => setHelpOpen(false)}
-            locale={locale}
             mode={config.randomnessMode}
             config={game?.config ?? previewConfig}
           />

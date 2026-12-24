@@ -187,12 +187,7 @@ async function verifyWelcomeScreen(page: Page, vp: Viewport) {
   await maybeScreenshot(page, `welcome-${vp.width}x${vp.height}`);
 }
 
-async function verifyWelcomeCharacterDialog(page: Page, vp: Viewport) {
-  await page.locator(".welcome-character-btn").click();
-  const dialog = page.locator("dialog.welcome-character-dialog[open]");
-  await expect(dialog).toBeVisible();
-  await expectContainedInViewport(dialog, vp);
-  await expectNoOverlap(dialog.locator(".seat-looks button"), 4);
+async function expectWardrobeUncrowded(dialog: Locator) {
   await expectNoOverlap(
     [dialog.locator(".style-stage-col"), dialog.locator(".wardrobe-groups")],
     8,
@@ -207,6 +202,15 @@ async function verifyWelcomeCharacterDialog(page: Page, vp: Viewport) {
       );
     });
   expect(hasNestedScroll).toBe(false);
+}
+
+async function verifyWelcomeCharacterDialog(page: Page, vp: Viewport) {
+  await page.locator(".welcome-character-btn").click();
+  const dialog = page.locator("dialog.welcome-character-dialog[open]");
+  await expect(dialog).toBeVisible();
+  await expectContainedInViewport(dialog, vp);
+  await expectNoOverlap(dialog.locator(".seat-looks button"), 4);
+  await expectWardrobeUncrowded(dialog);
   await expectNoOverlap(dialog.locator(".wardrobe-chip"), 4);
   await expectContainedInViewport(
     dialog.locator(".welcome-character-footer .button"),
@@ -215,6 +219,28 @@ async function verifyWelcomeCharacterDialog(page: Page, vp: Viewport) {
   await maybeScreenshot(page, `welcome-char-${vp.width}x${vp.height}`);
   await dialog.locator(".welcome-character-footer .button").click();
   await expect(dialog).toHaveCount(0);
+}
+
+/** Compact layouts float the chat trigger over the lobby, so it must not cover anything. */
+async function expectChatTriggerClear(
+  page: Page,
+  vp: Viewport,
+  extraNeighbours: readonly Locator[] = [],
+) {
+  if (vp.width > 1050) return;
+  const chatTrigger = page.locator(".lobby-shell .room-chat .chat-trigger");
+  await expect(chatTrigger).toBeVisible();
+  await expectContainedInViewport(chatTrigger, vp);
+  await expectNoOverlap(
+    [
+      chatTrigger,
+      page.locator(".room-lobby-main .travel-stamp"),
+      page.locator(".room-lobby-main h1"),
+      page.locator(".lobby-seats"),
+      ...extraNeighbours,
+    ],
+    4,
+  );
 }
 
 async function verifyRoomLobby(page: Page, vp: Viewport) {
@@ -286,23 +312,11 @@ async function verifyRoomLobby(page: Page, vp: Viewport) {
     8,
   );
 
-  if (vp.width <= 1050) {
-    const chatTrigger = page.locator(".lobby-shell .room-chat .chat-trigger");
-    await expect(chatTrigger).toBeVisible();
-    await expectContainedInViewport(chatTrigger, vp);
-    await expectNoOverlap(
-      [
-        chatTrigger,
-        page.locator(".room-lobby-main .travel-stamp"),
-        page.locator(".room-lobby-main h1"),
-        page.locator(".room-code-block"),
-        page.locator(".lobby-seats"),
-        page.locator(".room-lobby-main .welcome-play"),
-        page.locator(".settings-trigger"),
-      ],
-      4,
-    );
-  }
+  await expectChatTriggerClear(page, vp, [
+    page.locator(".room-code-block"),
+    page.locator(".room-lobby-main .welcome-play"),
+    page.locator(".settings-trigger"),
+  ]);
   await maybeScreenshot(page, `lobby-${vp.width}x${vp.height}`);
 }
 
@@ -312,20 +326,7 @@ async function verifyLobbyChooseLook(page: Page, vp: Viewport) {
   await expect(dialog).toBeVisible();
   await expectContainedInViewport(dialog, vp);
   await expectNoOverlap(dialog.locator(".customize-tabs button"), 4);
-  await expectNoOverlap(
-    [dialog.locator(".style-stage-col"), dialog.locator(".wardrobe-groups")],
-    8,
-  );
-  const hasNestedScroll = await dialog
-    .locator(".wardrobe-groups")
-    .evaluate((el: Element) => {
-      const style = getComputedStyle(el);
-      return (
-        (style.overflowY === "auto" || style.overflowY === "scroll") &&
-        el.scrollHeight > el.clientHeight + 1
-      );
-    });
-  expect(hasNestedScroll).toBe(false);
+  await expectWardrobeUncrowded(dialog);
   await expectNoOverlap(dialog.locator(".ownership-colors button"), 4);
   await expectNoOverlap(dialog.locator("footer button"), 6);
   await expectContainedInViewport(dialog.locator("footer button"), vp);
@@ -347,7 +348,7 @@ async function dismissMatchIntros(page: Page) {
   }
 }
 
-async function verifyInGame(page: Page, vp: Viewport) {
+async function startMatchAndAwaitTurn(page: Page) {
   await page.locator(".room-lobby-main .welcome-play").click();
   await expect(page.locator(".game-shell")).toBeVisible();
   await expect(page.locator(".player-card")).toHaveCount(4);
@@ -366,6 +367,10 @@ async function verifyInGame(page: Page, vp: Viewport) {
       { timeout: 75_000 },
     )
     .toBe(true);
+}
+
+async function verifyInGame(page: Page, vp: Viewport) {
+  await startMatchAndAwaitTurn(page);
 
   await expectNoHorizontalOverflow(page);
   await expectContainedInViewport(page.locator(".player-card"), vp);
@@ -402,7 +407,9 @@ async function verifyInGame(page: Page, vp: Viewport) {
   await expectNoOverlap(hudAndActions, 4);
 
   // Open Reactions menu on the first opponent card.
-  const reactionTrigger = page.locator(".reaction-avatar").first();
+  const reactionTrigger = page
+    .locator(".reaction-avatar[popovertarget]")
+    .first();
   await reactionTrigger.click();
   const reactionMenu = page.locator(".reaction-menu:popover-open");
   await expect(reactionMenu).toBeVisible();
@@ -480,20 +487,7 @@ test("6-seat room lobby grid has no overlap on desktop and mobile", async ({
     await expectContainedInViewport(page.locator(".lobby-seat"), vp, {
       allowScrollY: vp.width < 1051 || vp.height < 780,
     });
-    if (vp.width <= 1050) {
-      const chatTrigger = page.locator(".lobby-shell .room-chat .chat-trigger");
-      await expect(chatTrigger).toBeVisible();
-      await expectContainedInViewport(chatTrigger, vp);
-      await expectNoOverlap(
-        [
-          chatTrigger,
-          page.locator(".room-lobby-main .travel-stamp"),
-          page.locator(".room-lobby-main h1"),
-          page.locator(".lobby-seats"),
-        ],
-        4,
-      );
-    }
+    await expectChatTriggerClear(page, vp);
     await maybeScreenshot(page, `lobby-6seat-${vp.width}x${vp.height}`);
     // Clear saved credentials before testing the next viewport.
     await page.evaluate(() => sessionStorage.clear());
@@ -525,23 +519,7 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
   await page.locator("#player-name").fill("Ngang");
   await page.locator(".welcome-play").click();
   await expect(page.locator(".lobby-seats .lobby-seat")).toHaveCount(4);
-  await page.locator(".room-lobby-main .welcome-play").click();
-  await expect(page.locator(".game-shell")).toBeVisible();
-  await expect(page.locator(".player-card")).toHaveCount(4);
-
-  await dismissMatchIntros(page);
-  await expect
-    .poll(
-      async () => {
-        await dismissMatchIntros(page);
-        return page
-          .locator(".roll-button")
-          .isVisible()
-          .catch(() => false);
-      },
-      { timeout: 75_000 },
-    )
-    .toBe(true);
+  await startMatchAndAwaitTurn(page);
 
   await expectNoHorizontalOverflow(page);
   await expectContainedInViewport(page.locator(".player-card"), vp);
