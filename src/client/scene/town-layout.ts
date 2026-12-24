@@ -82,11 +82,12 @@ export type TownPlot = {
   readonly rotation: number;
 };
 
-const PLOT_CACHE = new Map<BoardRule, readonly TownPlot[]>();
+const PLOT_CACHE = new Map<string, readonly TownPlot[]>();
 
 /** Each board gets a finite, evenly spaced street, including seven-property sides. */
 export function townPlots(rule: BoardRule = "country"): readonly TownPlot[] {
-  const cached = PLOT_CACHE.get(rule);
+  const cacheKey = `${SIDE_STEPS}:${rule}`;
+  const cached = PLOT_CACHE.get(cacheKey);
   if (cached) return cached;
   const board = getBoard(rule);
   const plots = [0, 1, 2, 3].flatMap((side) => {
@@ -110,7 +111,7 @@ export function townPlots(rule: BoardRule = "country"): readonly TownPlot[] {
       rotation: tileRotation(tile.index),
     }));
   });
-  PLOT_CACHE.set(rule, plots);
+  PLOT_CACHE.set(cacheKey, plots);
   return plots;
 }
 

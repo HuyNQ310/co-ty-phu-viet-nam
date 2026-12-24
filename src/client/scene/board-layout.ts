@@ -1,39 +1,58 @@
+import { ECONOMY } from "../../shared/board/index.js";
 import type { Seat } from "../../shared/engine/index.js";
 
 // Board geometry in world units, shared by the scene and its tests.
 //
 // The board keeps the classic property-game proportions: four large corner
-// squares and seven narrower lots on each side. Start is the corner nearest
-// the camera and play runs clockwise on screen, so a pawn leaving Start walks
-// to the left, exactly like a printed board whose start square is bottom-right.
-// Rendering never changes a tile index; it only decides where that index sits.
+// squares and narrower lots on each side. Start is the corner nearest the
+// camera and play runs clockwise on screen, so a pawn leaving Start walks to
+// the left. There is no inner road: pawns stand on the pavement band at the
+// screen-bottom edge of each lot, and the Vietnam town expands to fill the
+// entire center lawn inside a thin curb.
 
 export type Vec2 = readonly [number, number];
 export type Vec3 = readonly [number, number, number];
 
 export const LOT_WIDTH = 1;
-export const LOT_DEPTH = 1.55;
+export const LOT_DEPTH = 1.82;
 export let LOTS_PER_SIDE = 7;
 /** Half the side of the whole board square. */
 export let BOARD_HALF = LOT_DEPTH + (LOTS_PER_SIDE / 2) * LOT_WIDTH;
 /** Half the side of the square enclosed by the lots. */
 export let INNER_HALF = BOARD_HALF - LOT_DEPTH;
-export const ROAD_WIDTH = 0.62;
-export let LAWN_HALF = INNER_HALF - ROAD_WIDTH;
-// A lot is printed in two parts, like the reference boards: the city ground
-// at the screen-top end, with its buildings and name, and the price strip at
-// the screen-bottom end.
+/** Margin between the inner edge of the lots and the center town lawn. */
+export const LAWN_CURB = 0.04;
+/** The lawn fills the inner square inside a thin ivory curb along the lots. */
+export let LAWN_HALF = INNER_HALF - LAWN_CURB;
+
+// A lot has four bands from the top of the screen to its bottom: the plot with
+// the buildings, the name, the price strip, and the pavement where pawns stand
+// in front of it all. Together they fill the whole depth.
 /** The plot at the screen-top end of the city ground where buildings stand. */
 export const BUILDING_BAND = 0.56;
-/** The strip at the screen-bottom end of each lot with its price or rent. */
-export const PRICE_BAND = 0.56;
+/** The rest of the city ground, with the printed name. */
+export const NAME_BAND = 0.3;
+/** The strip with the price or the rent. */
+export const PRICE_BAND = 0.42;
+/** The pavement at the screen-bottom end of each lot, for the pawns. */
+export const PAWN_BAND = 0.54;
 export const LOT_GAP = 0.045;
 
 export const BOARD_BOTTOM = -0.14;
+/** Where the thick base ends and the thin rim around the lots begins. */
+export const BOARD_SEAM = 0.15;
 export const BOARD_TOP = 0.24;
-export const ROAD_TOP = 0.252;
+/** Half the side of the base framing the lots. */
+export let BASE_HALF = BOARD_HALF + 0.08;
+/** Half the side of the rim, set back a little on the base. */
+export let RIM_HALF = BOARD_HALF + 0.04;
 export const LAWN_TOP = 0.258;
 export const LOT_TOP = 0.3;
+/**
+ * The floor of the hollow the lots stand in. It leaves room for a space to go
+ * down like a key under a pawn; at rest, nothing shows how deep it is.
+ */
+export const LOT_FLOOR = BOARD_SEAM;
 export const GROUND_Y = -0.3;
 
 /** Direction from the board center to the orthographic camera. */
@@ -60,20 +79,31 @@ const SIDES: readonly SideFrame[] = [
   { along: [0, 1], inward: [-1, 0], rotation: -Math.PI / 2, front: true },
 ];
 
+// Town-space half-extents preserved so all existing streets, avenues, houses,
+// moving cars and plaza props stay aligned while scaling up to fill LAWN_HALF.
+const BASE_TOWN_HALF: Readonly<Record<number, number>> = {
+  32: 2.88,
+  40: 3.88 / 1.14,
+  48: 4.88 / 1.31,
+};
+
 // The app mounts one keyed board canvas at a time. Configure it before framing.
 export let SIDE_STEPS = 8;
-// The center grows more slowly than the lawn to leave room for longer streets.
-export let TOWN_SCALE = 1;
-export let TOWN_HALF = LAWN_HALF;
+export let TOWN_HALF = BASE_TOWN_HALF[32];
+export let TOWN_SCALE = LAWN_HALF / TOWN_HALF;
+
 export function setBoardLength(length: number) {
   SIDE_STEPS = length / 4;
   LOTS_PER_SIDE = SIDE_STEPS - 1;
   INNER_HALF = (LOTS_PER_SIDE * LOT_WIDTH) / 2;
   BOARD_HALF = INNER_HALF + LOT_DEPTH;
-  LAWN_HALF = INNER_HALF - ROAD_WIDTH;
-  TOWN_SCALE = length === 48 ? 1.31 : length === 40 ? 1.14 : 1;
-  TOWN_HALF = LAWN_HALF / TOWN_SCALE;
+  BASE_HALF = BOARD_HALF + 0.08;
+  RIM_HALF = BOARD_HALF + 0.04;
+  LAWN_HALF = INNER_HALF - LAWN_CURB;
+  TOWN_HALF = BASE_TOWN_HALF[length] ?? BASE_TOWN_HALF[32];
+  TOWN_SCALE = LAWN_HALF / TOWN_HALF;
 }
+
 export function tileSide(index: number): 0 | 1 | 2 | 3 {
   return (Math.floor(index / SIDE_STEPS) % 4) as 0 | 1 | 2 | 3;
 }
@@ -160,10 +190,29 @@ export function buildingBandZ(index: number) {
   return screenTop(index) * (LOT_DEPTH / 2 - BUILDING_BAND / 2);
 }
 
+/** Tile-local z of the middle of a city's printed name. */
+export function nameLineZ(index: number) {
+  return screenTop(index) * (LOT_DEPTH / 2 - BUILDING_BAND - NAME_BAND / 2);
+}
+
 /** Tile-local z of the center of the price strip. */
 export function priceBandZ(index: number) {
-  return -screenTop(index) * (LOT_DEPTH / 2 - PRICE_BAND / 2);
+  return -screenTop(index) * (LOT_DEPTH / 2 - PAWN_BAND - PRICE_BAND / 2);
 }
+
+/** Tile-local z of the center of the pavement where the pawns stand. */
+export function pawnBandZ(index: number) {
+  return -screenTop(index) * (LOT_DEPTH / 2 - PAWN_BAND / 2);
+}
+
+/**
+ * The upright names of the three corners with a landmark: how far over the
+ * corner they are fixed, and how far below its middle they stand on screen.
+ */
+export const CORNER_NAME = {
+  lift: 0.12,
+  drop: { 0: 0, 1: 0.34, 2: 0.44, 3: 0.34 } as Readonly<Record<number, number>>,
+} as const;
 
 /**
  * Signs of the tile-local x and z faces turned toward the camera. Windows and
@@ -176,57 +225,135 @@ export function visibleFaces(index: number): Vec2 {
   return [along2 > 0 ? 1 : -1, inward2 > 0 ? 1 : -1];
 }
 
-const PAWN_SLOTS: readonly Vec2[] = [
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-];
+/** Radius of the figurine base and GLB pawn base before scaling. */
+export const PAWN_BASE_RADIUS = 0.203;
+export const GLB_BASE_RADIUS = 0.214;
 
 /**
- * Where a seat's pawn stands for a tile. Pawns walk on the road just inside
- * the lots, side by side, never on a printed amount or inside a building.
+ * How a table's pawns share a space. Every seat keeps the same place on every
+ * space, so a full one never moves anyone aside.
  */
-export function pawnSpot(seat: Seat, index: number): Vec2 {
+type PawnLayout = {
+  /** Size of the figurines and GLB pawns before active-turn emphasis. */
+  readonly scale: number;
+  /**
+   * Places on a lot: across it from its middle, then up from the screen-bottom
+   * edge. Every base fits strictly inside the slab width (LOT_WIDTH - LOT_GAP)
+   * without overlapping any neighbour, even with GLB pawn bases.
+   */
+  readonly lot: readonly Vec2[];
+  /** Offsets [along play, toward the outer edge] on a corner's inner quarter. */
+  readonly corner: readonly Vec2[];
+};
+
+const ROOMY: PawnLayout = {
+  scale: 0.66,
+  lot: [
+    [0.035, 0.165],
+    [0.33, 0.165],
+    [-0.26, 0.165],
+    [0.33, 0.46],
+  ],
+  corner: [
+    [-0.19, -0.19],
+    [0.19, -0.19],
+    [-0.19, 0.19],
+    [0.19, 0.19],
+  ],
+};
+
+/** Up to eight smaller pawns: two rows of four, strictly inside the pawn band. */
+const CROWDED: PawnLayout = {
+  scale: 0.56,
+  lot: [
+    [0.1225, 0.145],
+    [0.3575, 0.145],
+    [-0.1125, 0.145],
+    [0.3575, 0.385],
+    [0.1225, 0.385],
+    [-0.1125, 0.385],
+    [-0.3475, 0.145],
+    [-0.3475, 0.385],
+  ],
+  // Eight of nine places on the corner's inner quarter: the one beside the
+  // landmark stays empty.
+  corner: [
+    [0, -0.25],
+    [0.25, -0.25],
+    [-0.25, 0],
+    [0, 0.25],
+    [-0.25, 0.25],
+    [-0.25, -0.25],
+    [0.25, 0],
+    [0, 0],
+  ],
+};
+
+/** Middle of a corner's pawns, in from its two inner edges. */
+const CORNER_INSET = 0.4;
+/** Start is only printed, so a crowded table spreads out over it a little more. */
+const START_ROOM = 1.35;
+
+/** More players than the standard table need smaller pawns, closer together. */
+export function isCrowded(players: number) {
+  return players > ECONOMY.maximumPlayers || SIDE_STEPS > 8;
+}
+
+export function pawnScale(crowded: boolean) {
+  return (crowded ? CROWDED : ROOMY).scale;
+}
+
+/**
+ * Where a seat's pawn stands on a space: on a lot, the pavement nearest the
+ * bottom of the screen, in front of the price; on a corner, the inner quarter,
+ * which stays free of the landmark.
+ */
+export function pawnSpot(seat: Seat, index: number, crowded = false): Vec2 {
   const side = tileSide(index);
-  const step = index % SIDE_STEPS;
-  const [slotAlong, slotAcross] =
-    SIDE_STEPS === 8
-      ? PAWN_SLOTS[seat]
-      : [((seat % 4) - 1.5) * 1.22, seat < 4 ? -0.9 : 0.9];
+  const layout = crowded ? CROWDED : ROOMY;
   if (isCorner(index)) {
-    // The inner quarter of a corner square stays free of its landmark.
-    const reach = INNER_HALF + LOT_DEPTH / 4;
-    return fromSide(side, -reach - slotAlong * 0.19, reach + slotAcross * 0.19);
+    const [along, across] = layout.corner[seat];
+    const room = crowded && index === 0 ? START_ROOM : 1;
+    const reach = INNER_HALF + CORNER_INSET * room;
+    return fromSide(side, -reach - along * room, reach + across * room);
   }
-  // The lots beside a corner share the road's corner square. Their pawns step
-  // away from it, and slots mirror around each corner, so the only slots that
-  // come close there always belong to the same seat.
-  const towardCorner = step < SIDE_STEPS / 2 ? -1 : 1;
-  const clearance = step === 1 || step === SIDE_STEPS - 1 ? 0.22 : 0;
+  const { front } = SIDES[side];
+  const [across, up] = layout.lot[seat];
+  // The print runs against the play on the two front sides.
+  const printed = side % 2 ? -across : across;
   return fromSide(
     side,
-    (step - SIDE_STEPS / 2) * LOT_WIDTH -
-      towardCorner * clearance +
-      towardCorner * slotAlong * 0.17,
-    INNER_HALF - ROAD_WIDTH / 2 + slotAcross * 0.155,
+    ((index % SIDE_STEPS) - SIDE_STEPS / 2) * LOT_WIDTH +
+      (front ? -printed : printed),
+    front ? BOARD_HALF - up : INNER_HALF + up,
   );
 }
 
 /**
- * Distance from the board center, on both axes, of the point where a walking
- * pawn turns a corner: on the road's corner square, a pawn's width inside its
- * outer edge, clear of the pawns standing on the lots beside it.
+ * Where a walking pawn touches down on a tile it passes. There is no inner
+ * road, so walking pawns step directly onto each lot and corner spot.
  */
+export function passingSpot(seat: Seat, index: number, crowded = false): Vec2 {
+  return pawnSpot(seat, index, crowded);
+}
 
 /**
- * Where a walking pawn touches down on a tile it only passes. A corner is
- * counted like any tile, but the pawn keeps to the road and turns on the road's
- * corner square instead of climbing onto the corner and back down.
+ * Whether the word "You" stands over the head of a pawn instead of before its
+ * feet: on Start, where no price stands behind it, once somebody waits in front.
  */
-export function passingSpot(seat: Seat, index: number): Vec2 {
-  if (!isCorner(index)) return pawnSpot(seat, index);
-  return fromSide(tileSide(index), -(INNER_HALF - 0.2), INNER_HALF - 0.2);
+export function namedAbove(
+  seat: Seat,
+  index: number,
+  neighbours: readonly Seat[],
+  crowded = false,
+): boolean {
+  if (index !== 0) return false;
+  const [x, z] = pawnSpot(seat, index, crowded);
+  return neighbours.some((other) => {
+    const [ox, oz] = pawnSpot(other, index, crowded);
+    // Towards the camera, and close enough to its middle to be covered.
+    return ox + oz - (x + z) > 0.2 && Math.abs(ox - oz - (x - z)) < 0.6;
+  });
 }
 
 /** Each seat keeps its reserve beside the board edge nearest its corner HUD. */
@@ -249,12 +376,12 @@ export function screenPoint(x: number, y: number, z: number): Vec2 {
   const [cx, cy, cz] = CAMERA_OFFSET;
   const length = Math.hypot(cx, cy, cz);
   const forward = [-cx / length, -cy / length, -cz / length];
-  // right = forward × up(0, 1, 0)
+  // right = forward x up(0, 1, 0)
   const right = [-forward[2], 0, forward[0]];
   const rightLength = Math.hypot(right[0], right[2]);
   const rx = right[0] / rightLength;
   const rz = right[2] / rightLength;
-  // up = right × forward
+  // up = right x forward
   const ux = -rz * forward[1];
   const uy = rz * forward[0] - rx * forward[2];
   const uz = rx * forward[1];
