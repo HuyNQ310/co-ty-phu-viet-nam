@@ -240,9 +240,7 @@ export function playFallbackEffect(
       });
       durationSec = Math.max(0, (spec.notes.length - 1) * stepSec + durSec);
     } else {
-      const durSec = spec.scalePitch
-        ? spec.duration
-        : spec.duration / safeRate;
+      const durSec = spec.scalePitch ? spec.duration : spec.duration / safeRate;
       const fromHz = spec.scalePitch ? spec.fromHz * safeRate : spec.fromHz;
       const toHz = spec.scalePitch ? spec.toHz * safeRate : spec.toHz;
       scheduleTone(ctx, created, {
