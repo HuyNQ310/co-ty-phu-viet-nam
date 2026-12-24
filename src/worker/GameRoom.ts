@@ -81,6 +81,7 @@ type Attachment = {
   tokens: number;
   rateAt: number;
   workerDiagnostics?: WorkerDiagnostics;
+  order?: number;
 };
 type PendingDice = {
   power?: number;
@@ -1094,8 +1095,26 @@ export class GameRoom extends DurableObject<Env> {
     const existing = entry
       ? this.socketsWhere((attachment) => attachment.seat === entry.seat)
       : this.memberSockets(member?.id ?? "");
-    if (existing.length >= 2)
-      return Response.json({ error: "too-many-connections" }, { status: 429 });
+    // Keep the cap of 2 open sockets per seat/member by retiring the oldest one.
+    // A rapid reload during StrictMode double-mount can otherwise hit 429 while
+    // the previous page and aborted socket still report OPEN.
+    const ordered = [...existing].sort(
+      (a, b) =>
+        ((a.deserializeAttachment() as Attachment | null)?.order ?? 0) -
+        ((b.deserializeAttachment() as Attachment | null)?.order ?? 0),
+    );
+    const socketOrder =
+      ((ordered.at(-1)?.deserializeAttachment() as Attachment | null)?.order ??
+        0) + 1;
+    if (ordered.length >= 2) {
+      for (const stale of ordered.slice(0, ordered.length - 1)) {
+        const staleAttachment =
+          stale.deserializeAttachment() as Attachment | null;
+        if (staleAttachment)
+          stale.serializeAttachment({ ...staleAttachment, departing: true });
+        stale.close(1000, "Replaced by newer connection");
+      }
+    }
     const pair = new WebSocketPair();
     // Tags name the socket at connection time for inspection only. A waiting
     // member's socket can take a seat later, so the room reads attachments.
@@ -1110,6 +1129,7 @@ export class GameRoom extends DurableObject<Env> {
       tokens: 40,
       rateAt: Date.now(),
       workerDiagnostics: workerDiagnostics(request),
+      order: socketOrder,
     } satisfies Attachment);
     // The device is back for its own seat and every local player on it.
     if (entry) {
