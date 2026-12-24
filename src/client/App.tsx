@@ -2049,6 +2049,7 @@ function MatchView({
               state={game}
               glbIds={seatGlbIds}
               customGlbSeats={mySeats}
+              ownSeats={mySeats}
               selected={decisionSelected}
               onSelect={selectOnBoard}
               targets={pickTargets}

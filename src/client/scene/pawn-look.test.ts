@@ -73,22 +73,17 @@ describe("pawn solidity", () => {
 });
 
 describe("resolveOwnSignSeat", () => {
-  it("falls back to customGlbSeats when ownSeats is omitted", () => {
-    expect(resolveOwnSignSeat(undefined, [2], 0)).toBe(2);
-    expect(resolveOwnSignSeat(undefined, [], 0)).toBeNull();
-  });
-
-  it("uses ownSeats independently of customGlbSeats", () => {
-    expect(resolveOwnSignSeat([1], [0, 3], 3)).toBe(1);
-    expect(resolveOwnSignSeat([], [0, 1], 0)).toBeNull();
+  it("returns null when ownSeats is omitted or empty", () => {
+    expect(resolveOwnSignSeat(undefined, 0)).toBeNull();
+    expect(resolveOwnSignSeat([], 0)).toBeNull();
   });
 
   it("shows the sign only on the active local seat, otherwise on the device owner", () => {
     const local = [1, 3] as const;
-    expect(resolveOwnSignSeat(local, undefined, 3)).toBe(3);
-    expect(resolveOwnSignSeat(local, undefined, 1)).toBe(1);
-    expect(resolveOwnSignSeat(local, undefined, 2)).toBe(1);
-    expect(resolveOwnSignSeat(local, undefined, null)).toBe(1);
+    expect(resolveOwnSignSeat(local, 3)).toBe(3);
+    expect(resolveOwnSignSeat(local, 1)).toBe(1);
+    expect(resolveOwnSignSeat(local, 2)).toBe(1);
+    expect(resolveOwnSignSeat(local, null)).toBe(1);
   });
 });
 

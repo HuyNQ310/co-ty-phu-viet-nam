@@ -4196,11 +4196,7 @@ function SceneContent(
             const pitch = props.viewPitch ?? 0;
             const signedSeat = preview
               ? null
-              : resolveOwnSignSeat(
-                  props.ownSeats,
-                  props.customGlbSeats,
-                  activeSeat,
-                );
+              : resolveOwnSignSeat(props.ownSeats, activeSeat);
             return seated.map((seat) => {
               const place = positionOf(seat);
               const neighbours = seated.filter(

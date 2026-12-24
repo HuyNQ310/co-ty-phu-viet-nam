@@ -33,10 +33,9 @@ export function isSolid(
  */
 export function resolveOwnSignSeat(
   ownSeats: readonly Seat[] | undefined,
-  customGlbSeats: readonly Seat[] | undefined,
   activeSeat: Seat | null,
 ): Seat | null {
-  const viewerSeats = ownSeats ?? customGlbSeats ?? [];
+  const viewerSeats = ownSeats ?? [];
   if (viewerSeats.length === 0) return null;
   if (activeSeat !== null && viewerSeats.includes(activeSeat))
     return activeSeat;

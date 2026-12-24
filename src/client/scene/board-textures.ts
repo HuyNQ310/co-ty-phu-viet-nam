@@ -82,6 +82,148 @@ export const NAME_BAND_MARGIN = 22;
 export const NAME_BAND_HEIGHT_PX = Math.round(NAME_BAND * PIXELS_PER_UNIT);
 export const NAME_BAND_WIDTH_PX =
   LOT_WIDTH * PIXELS_PER_UNIT - NAME_BAND_MARGIN;
+export const NAME_FONT_MAX = 42;
+export const NAME_FONT_MIN = 22;
+const NAME_SINGLE_LINE_MIN = 32;
+const NAME_FONT_STEP = 2;
+const NAME_FONT_WEIGHT = 800;
+const NAME_LINE_HEIGHT = 1.15;
+
+export type TextMeasure = (text: string, fontSize: number) => number;
+
+export type LotNameLayout = {
+  readonly lines: readonly string[];
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly maxLineWidth: number;
+  readonly totalHeight: number;
+  readonly fits: boolean;
+};
+
+function wrapWords(
+  words: readonly string[],
+  fontSize: number,
+  measure: TextMeasure,
+  maxWidth: number,
+): readonly string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || measure(candidate, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function measureLines(
+  lines: readonly string[],
+  fontSize: number,
+  measure: TextMeasure,
+  maxWidth: number,
+  maxHeight: number,
+): LotNameLayout {
+  const lineHeight = fontSize * NAME_LINE_HEIGHT;
+  let maxLineWidth = 0;
+  for (const line of lines) {
+    maxLineWidth = Math.max(maxLineWidth, measure(line, fontSize));
+  }
+  const totalHeight = lines.length * lineHeight;
+  return {
+    lines,
+    fontSize,
+    lineHeight,
+    maxLineWidth,
+    totalHeight,
+    fits: maxLineWidth <= maxWidth && totalHeight <= maxHeight,
+  };
+}
+
+/**
+ * Computes line wrapping and font size for a lot title inside `NAME_BAND`.
+ * Prefers a single line down to 32 px before wrapping multi-word names across
+ * lines so long Vietnamese city names stay legible without horizontal squishing.
+ */
+export function layoutLotName(
+  name: string,
+  measure: TextMeasure,
+  maxWidth = NAME_BAND_WIDTH_PX,
+  maxHeight = NAME_BAND_HEIGHT_PX,
+): LotNameLayout {
+  const normalized = name.trim().replace(/\s+/g, " ");
+  if (!normalized) {
+    return {
+      lines: [],
+      fontSize: NAME_FONT_MAX,
+      lineHeight: NAME_FONT_MAX * NAME_LINE_HEIGHT,
+      maxLineWidth: 0,
+      totalHeight: 0,
+      fits: true,
+    };
+  }
+  for (
+    let size = NAME_FONT_MAX;
+    size >= NAME_SINGLE_LINE_MIN;
+    size -= NAME_FONT_STEP
+  ) {
+    const single = measureLines(
+      [normalized],
+      size,
+      measure,
+      maxWidth,
+      maxHeight,
+    );
+    if (single.fits) return single;
+  }
+  const words = normalized.split(" ");
+  for (
+    let size = NAME_FONT_MAX;
+    size >= NAME_FONT_MIN;
+    size -= NAME_FONT_STEP
+  ) {
+    const lines = wrapWords(words, size, measure, maxWidth);
+    const candidate = measureLines(lines, size, measure, maxWidth, maxHeight);
+    if (candidate.fits) return candidate;
+  }
+  const fallback = wrapWords(words, NAME_FONT_MIN, measure, maxWidth);
+  return measureLines(fallback, NAME_FONT_MIN, measure, maxWidth, maxHeight);
+}
+
+function drawLotName(
+  context: Context,
+  name: string,
+  centerX: number,
+  centerY: number,
+  maxWidth: number,
+  maxHeight: number,
+) {
+  const layout = layoutLotName(
+    name,
+    (text, fontSize) => {
+      context.font = `${NAME_FONT_WEIGHT} ${fontSize}px ${LABEL_FONT}`;
+      return context.measureText(text).width;
+    },
+    maxWidth,
+    maxHeight,
+  );
+  if (layout.lines.length === 0) return;
+  context.font = `${NAME_FONT_WEIGHT} ${layout.fontSize}px ${LABEL_FONT}`;
+  const firstY = centerY - ((layout.lines.length - 1) * layout.lineHeight) / 2;
+  for (let i = 0; i < layout.lines.length; i++) {
+    context.fillText(
+      layout.lines[i],
+      centerX,
+      firstY + i * layout.lineHeight,
+      maxWidth,
+    );
+  }
+}
+
 /** Center avenue paint stays close to the town asphalt so it never competes with the lots. */
 const AVENUE_PAINT = mix("#88939b", "#eef1ea", 0.9);
 
@@ -902,16 +1044,13 @@ export function lotTexture(index: number, print: LotPrint) {
       paintPavement(context, index, width, front, ground + strip);
     }
     context.fillStyle = INK;
-    fitText(
+    drawLotName(
       context,
       name,
       width / 2,
       band + nameHeight / 2,
       NAME_BAND_WIDTH_PX,
-      42,
-      800,
-      LABEL_FONT,
-      20,
+      nameHeight,
     );
     if (!beach) {
       if (owner == null || forSale) {
