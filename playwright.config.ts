@@ -37,6 +37,7 @@ export default defineConfig({
         "privacy-flow.spec.ts",
         "turn-order.spec.ts",
         "settings-flow.spec.ts",
+        "audio-flow.spec.ts",
       ],
       use: { baseURL: remoteBaseURL ?? devURL },
     },
