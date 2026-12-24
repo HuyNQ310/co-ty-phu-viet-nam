@@ -1,5 +1,5 @@
 /** The public site is fixed: request headers must never select its canonical URL. */
-export const PRODUCTION_ORIGIN = "https://polytour.fun";
+export const PRODUCTION_ORIGIN = "https://cotyphu.tetetete.workers.dev";
 const NO_INDEX = "noindex, nofollow";
 
 export function isProductionOrigin(url: URL): boolean {

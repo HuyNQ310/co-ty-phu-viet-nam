@@ -5694,10 +5694,11 @@ describe("GLB character selection", () => {
     ).toBe("ack");
     expect((await lobbyOf("GLB234")).seats[2].glbId).toBe("ahri-chibi");
 
-    // Leaving seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
+    // Kicking seat 1 shifts seat 2 ("ahri-chibi") to seat 1 and leaves seat 2 without glbId.
     const p1Closed = waitForClose(p1Socket);
-    const leaveRes = await leave(p1);
-    expect(leaveRes.status).toBe(200);
+    expect(
+      await roomOp(hostSocket, "kick-bo-glb", { type: "kick", seat: 1 }),
+    ).toBe("ack");
     await p1Closed;
     const camWelcome = await p2Socket.next("welcome");
     expect(camWelcome.you.seat).toBe(1);
@@ -6428,5 +6429,65 @@ describe("GLB character selection", () => {
     const finalLobby = await lobbyOf(host.roomCode);
     expect(finalLobby.seats[2]).toMatchObject({ control: "bot" });
     expect(finalLobby.seats[2].glbId).toBeUndefined();
+  });
+});
+
+describe("WebSocket reconnect replacement", () => {
+  it("replaces the oldest socket instead of locking out a reconnecting seat with 429", async () => {
+    const host = await create();
+    const first = await connect(host);
+    const second = await connect(host);
+    try {
+      const firstWelcome = await first.next("welcome");
+      expect(firstWelcome.you.seat).toBe(0);
+      const evicted = new Promise<{ code: number; reason: string }>((resolve) =>
+        first.socket.addEventListener("close", (event) =>
+          resolve({ code: event.code, reason: event.reason }),
+        ),
+      );
+      const seen: string[] = [];
+      second.socket.addEventListener("message", (event) => {
+        if (typeof event.data === "string") seen.push(event.data);
+      });
+      await second.next("welcome");
+
+      // A third connect (e.g. rapid reload during StrictMode double-mount while
+      // the previous page and aborted socket are still open) must succeed
+      // without marking the seat away or leaving more than 2 open sockets.
+      const third = await connect(host);
+      try {
+        const welcome = await third.next("welcome");
+        expect(welcome.you.seat).toBe(0);
+        const lobby = await lobbyOf(host.roomCode);
+        expect(lobby.seats[0].online).toBe(true);
+        const openCount = await runInDurableObject(
+          env.GAME_ROOM.get(env.GAME_ROOM.idFromName(host.roomCode)),
+          (_instance, state) =>
+            state
+              .getWebSockets()
+              .filter((ws) => ws.readyState === WebSocket.OPEN).length,
+        );
+        expect(openCount).toBeLessThanOrEqual(2);
+        // Replaced socket must not broadcast away or schedule a grace timer.
+        expect(seen.some((raw) => raw.includes('"status":"away"'))).toBe(false);
+        const graceTimers = await runInDurableObject(
+          env.GAME_ROOM.get(env.GAME_ROOM.idFromName(host.roomCode)),
+          (_instance, state) =>
+            state.storage.sql
+              .exec("SELECT kind FROM timers WHERE kind LIKE 'grace:%'")
+              .toArray(),
+        );
+        expect(graceTimers).toEqual([]);
+        expect(await evicted).toEqual({
+          code: 1000,
+          reason: "Replaced by newer connection",
+        });
+      } finally {
+        third.socket.close();
+      }
+    } finally {
+      first.socket.close();
+      second.socket.close();
+    }
   });
 });

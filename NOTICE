@@ -1,12 +1,29 @@
-Apache-2.0 Attribution and Modifications Notice
+Co Ty Phu Viet Nam
+==================
 
-This repository includes components and assets adapted from Polytour
-(https://github.com/Rusutsu-Studios/Polytour), branch `claude/ui-grand-jeu`
-at commit `8ffc420`, licensed under the Apache License 2.0 (Apache-2.0).
-Upstream logos and in-game branding are excluded from the app UI.
+This repository includes UI design tokens, stylesheet patterns, SVG icon shapes,
+player-contrast helpers, audio engine architecture, audio UI components, and
+audio processing scripts adapted from Polytour
+(https://github.com/Rusutsu-Studios/Polytour, branch `claude/ui-grand-jeu`,
+commit `8ffc420`), licensed under the Apache License, Version 2.0 (Apache-2.0).
+See LICENSE for the full license text.
 
-Adapted components from commit 8ffc420:
+Upstream logos, in-game branding, and Rusutsu Studios or Polytour trademarks
+and product names are excluded from the app UI and were not copied into the
+adapted design system assets.
 
+Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
+- src/client/styles/tokens.css
+- src/client/styles/base.css
+- src/client/styles/controls.css
+- src/client/styles/fonts.css (uses Baloo 2 Variable instead of Lilita One for
+  Vietnamese glyph coverage, plus Nunito Variable, loading only the vietnamese,
+  latin-ext, and latin subsets)
+- src/client/ui/Icon.tsx
+- src/client/ui/board-display.ts (player contrast variables and helpers)
+- index.html (hidden SVG `#ink` filter definition only)
+
+Adapted audio components and scripts from commit 8ffc420:
 1. Audio engine architecture (`src/client/audio/`)
    - Catalogue metadata, gesture list, mix constants, streaming HTMLAudio
      music track loader, scene/playlist music controller, event-to-cue mapping,
@@ -28,7 +45,8 @@ Adapted components from commit 8ffc420:
    - Scripts for downloading, normalizing, trimming, re-encoding, and verifying
      audio assets and generating `public/assets/audio/CREDITS.md`.
 
-4. Third-party audio assets (`public/assets/audio/`)
+Third-party assets and fonts:
+1. Audio assets (`public/assets/audio/`)
    - Music tracks by Kevin MacLeod (incompetech.com), licensed under Creative
      Commons Attribution 4.0 (CC BY 4.0), trimmed, normalized, and re-encoded
      to Opus WebM.
@@ -37,3 +55,7 @@ Adapted components from commit 8ffc420:
      dedicated under CC0 1.0 Universal, normalized and re-encoded to Opus WebM.
    - Full per-file attributions and source URLs are listed in
      `public/assets/audio/CREDITS.md` and `src/client/audio/catalogue.ts`.
+
+2. Fonts bundled via Fontsource (SIL Open Font License 1.1):
+   - Baloo 2 Variable (@fontsource-variable/baloo-2) - Copyright 2019 The Baloo 2 Project Authors
+   - Nunito Variable (@fontsource-variable/nunito) - Copyright 2014 The Nunito Project Authors

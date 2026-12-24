@@ -1,3 +1,8 @@
+.audio-toggle-row,
+.audio-slider-row label {
+  --icon-tone: var(--yellow);
+}
+
 .audio-toggle-row {
   margin-bottom: 0;
 }
@@ -32,15 +37,15 @@
 
 .settings-credits {
   padding-top: 8px;
-  border-top: 1px solid #b6c9c1;
-  color: var(--ink);
+  border-top: 1px solid var(--line);
+  color: var(--nuit);
   font-size: 14px;
   line-height: 1.45;
 }
 
 .settings-credits summary {
   width: fit-content;
-  color: var(--ink);
+  color: var(--nuit);
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -48,14 +53,14 @@
 
 .settings-credits h3 {
   margin: 14px 0 4px;
-  color: var(--ink);
+  color: var(--nuit);
   font-size: 14px;
   font-weight: 750;
 }
 
 .settings-credits p {
   margin: 0 0 6px;
-  color: var(--muted);
+  color: var(--nuit-soft);
 }
 
 .settings-credits ul {
@@ -64,5 +69,5 @@
 }
 
 .settings-credits a {
-  color: #1856a7;
+  color: var(--violet-deep);
 }

@@ -12,17 +12,19 @@ test.describe("production app shell", () => {
     expect(response.headers()["cache-control"]).toBe("no-store");
     expect(await response.json()).toEqual({ version: packageMetadata.version });
     await page.goto("/");
-    const version = page
-      .locator(".lobby-footer")
-      .getByText(`v${packageMetadata.version}`, { exact: true });
+    const initialLang = await page.locator("html").getAttribute("lang");
+    expect(["vi", "fr"]).toContain(initialLang);
+    const playButton = page.getByRole("button", {
+      name: initialLang === "vi" ? "Chơi" : "Jouer",
+      exact: true,
+    });
     for (const viewport of [
       { width: 1280, height: 720 },
       { width: 1440, height: 900 },
       { width: 1920, height: 1080 },
     ]) {
       await page.setViewportSize(viewport);
-      await version.scrollIntoViewIfNeeded();
-      await expect(version).toBeInViewport();
+      await expect(playButton).toBeInViewport();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -30,7 +32,9 @@ test.describe("production app shell", () => {
       ).toBe(true);
     }
     await chooseLanguage(page, "en");
-    await expect(version).toHaveText(`v${packageMetadata.version}`);
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }),
+    ).toBeInViewport();
   });
 
   test("loads the playable lobby and serves client routes", async ({
@@ -39,16 +43,21 @@ test.describe("production app shell", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/");
-    await expect(page).toHaveTitle(
-      "Polytour - Jeu de plateau multijoueur en ligne",
-    );
+    const initialLang = await page.locator("html").getAttribute("lang");
+    expect(["vi", "fr"]).toContain(initialLang);
+    const expectedTitle =
+      initialLang === "vi"
+        ? "Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến"
+        : "Cờ Tỷ Phú - Jeu de plateau 3D en ligne";
+    const playLabel = initialLang === "vi" ? "Chơi" : "Jouer";
+    await expect(page).toHaveTitle(expectedTitle);
     await expect(
-      page.getByRole("button", { name: "Jouer", exact: true }),
+      page.getByRole("button", { name: playLabel, exact: true }),
     ).toBeVisible();
     const response = await page.goto("/rooms/ABC123");
     expect(response?.status()).toBe(200);
     await expect(
-      page.getByRole("button", { name: "Jouer", exact: true }),
+      page.getByRole("button", { name: playLabel, exact: true }),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });

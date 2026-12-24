@@ -52,6 +52,7 @@ export default defineConfig({
         "seo.spec.ts",
         "not-found.spec.ts",
         "settings-flow.spec.ts",
+        "layout-polish.spec.ts",
       ],
       use: { baseURL: remoteBaseURL ?? productionURL },
     },

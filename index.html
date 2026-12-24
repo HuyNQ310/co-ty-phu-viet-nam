@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -7,56 +7,62 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#75d4ed" />
-    <title>Polytour - Jeu de plateau multijoueur en ligne</title>
+    <title>Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến</title>
     <meta
       name="description"
-      content="Jouez à Polytour, un jeu de plateau immobilier pour 2 à 4 joueurs. Achetez des villes, construisez et jouez entre amis ou contre des bots dans votre navigateur."
+      content="Chơi Cờ Tỷ Phú cho 2 đến 8 người chơi. Mua đất, xây nhà, nâng cấp công trình, thu tiền thuê và chơi cùng bạn bè hoặc máy ngay trên trình duyệt."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
-    <link rel="canonical" href="https://polytour.fun/" />
+    <link rel="canonical" href="https://cotyphu.tetetete.workers.dev/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Polytour" />
-    <meta property="og:url" content="https://polytour.fun/" />
-    <meta property="og:title" content="Polytour - Jeu de plateau multijoueur en ligne" />
+    <meta property="og:site_name" content="Cờ Tỷ Phú" />
+    <meta property="og:url" content="https://cotyphu.tetetete.workers.dev/" />
+    <meta property="og:title" content="Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến" />
     <meta
       property="og:description"
-      content="Jouez à Polytour, un jeu de plateau immobilier pour 2 à 4 joueurs. Achetez des villes, construisez et jouez entre amis ou contre des bots dans votre navigateur."
+      content="Chơi Cờ Tỷ Phú cho 2 đến 8 người chơi. Mua đất, xây nhà, nâng cấp công trình, thu tiền thuê và chơi cùng bạn bè hoặc máy ngay trên trình duyệt."
     />
-    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:locale" content="vi_VN" />
     <meta property="og:locale:alternate" content="en_GB" />
-    <meta property="og:image" content="https://polytour.fun/social-card.png" />
+    <meta property="og:image" content="https://cotyphu.tetetete.workers.dev/social-card.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Plateau de jeu Polytour avec ses villes et ses pions" />
+    <meta
+      property="og:image:alt"
+      content="Bàn cờ 3D Cờ Tỷ Phú cùng các thành phố và quân cờ người chơi"
+    />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Polytour - Jeu de plateau multijoueur en ligne" />
+    <meta name="twitter:title" content="Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến" />
     <meta
       name="twitter:description"
-      content="Jouez à Polytour, un jeu de plateau immobilier pour 2 à 4 joueurs. Achetez des villes, construisez et jouez entre amis ou contre des bots dans votre navigateur."
+      content="Chơi Cờ Tỷ Phú cho 2 đến 8 người chơi. Mua đất, xây nhà, nâng cấp công trình, thu tiền thuê và chơi cùng bạn bè hoặc máy ngay trên trình duyệt."
     />
-    <meta name="twitter:image" content="https://polytour.fun/social-card.png" />
-    <meta name="twitter:image:alt" content="Plateau de jeu Polytour avec ses villes et ses pions" />
+    <meta name="twitter:image" content="https://cotyphu.tetetete.workers.dev/social-card.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Bàn cờ 3D Cờ Tỷ Phú cùng các thành phố và quân cờ người chơi"
+    />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": ["VideoGame", "WebApplication"],
-        "name": "Polytour",
-        "url": "https://polytour.fun/",
-        "description": "Un jeu de plateau immobilier pour 2 à 4 joueurs, entre amis ou contre des bots dans un navigateur.",
-        "image": "https://polytour.fun/social-card.png",
-        "inLanguage": ["fr", "en"],
+        "name": "Cờ Tỷ Phú",
+        "url": "https://cotyphu.tetetete.workers.dev/",
+        "description": "Trò chơi cờ tỷ phú 3D trực tuyến cho 2 đến 8 người chơi, mua đất, xây nhà, thu tiền thuê, chơi cùng bạn bè hoặc máy trên trình duyệt.",
+        "image": "https://cotyphu.tetetete.workers.dev/social-card.png",
+        "inLanguage": ["vi", "en", "fr"],
         "applicationCategory": "GameApplication",
         "operatingSystem": "Web browser",
         "browserRequirements": "Requires JavaScript",
         "numberOfPlayers": {
           "@type": "QuantitativeValue",
           "minValue": 2,
-          "maxValue": 4
+          "maxValue": 8
         }
       }
     </script>
@@ -80,17 +86,25 @@
     <div id="root">
       <main class="site-intro">
         <img src="/favicon.svg" alt="" width="48" height="48" />
-        <h1>Polytour</h1>
-        <p>Un jeu de plateau immobilier en ligne pour 2 à 4 joueurs.</p>
+        <h1>Cờ Tỷ Phú</h1>
+        <p>Trò chơi cờ tỷ phú 3D trực tuyến cho 2 đến 8 người chơi.</p>
         <p>
-          Voyagez de ville en ville, achetez des terrains, construisez des maisons
-          et des hôtels, et percevez des loyers. Créez une salle privée pour jouer
-          entre amis ou retrouvez trois bots pour une partie dans votre navigateur.
+          Khám phá các địa danh, mua đất, xây nhà, nâng cấp công trình và thu
+          tiền thuê qua từng lượt tung xúc xắc. Tạo phòng riêng để chơi cùng bạn
+          bè hoặc đấu với máy ngay trên trình duyệt.
         </p>
-        <p>Disponible en français et en anglais, sur un plateau 3D pour ordinateur.</p>
-        <noscript><p>Activez JavaScript pour ouvrir le jeu et rejoindre une partie.</p></noscript>
+        <p>Hỗ trợ Tiếng Việt, English và Français trên bàn cờ 3D tương tác.</p>
+        <noscript><p>Vui lòng bật JavaScript để mở trò chơi và tham gia phòng chơi.</p></noscript>
       </main>
     </div>
+    <!-- Hardens a blurred copy of large lettering: see .stroked in styles/controls.css. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="ink" x="-0.2" y="-0.4" width="1.4" height="1.8" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="20" intercept="-7.5" />
+        </feComponentTransfer>
+      </filter>
+    </svg>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

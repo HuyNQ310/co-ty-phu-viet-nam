@@ -42,7 +42,7 @@
 .room-chat .chat-trigger,
 .room-chat header,
 .room-chat form button {
-  background: #15566a;
+  background: var(--violet);
   color: #fff;
 }
 .room-chat .chat-trigger {
@@ -117,7 +117,7 @@
   align-items: flex-end;
 }
 .chat-line[data-mine="true"] span {
-  background: #176679;
+  background: var(--violet);
   color: white;
   border-radius: 13px 3px 13px 13px;
 }
@@ -359,6 +359,6 @@
   top: -9px;
 }
 .room-chat .chat-new {
-  color: #15566a;
-  background: #d7f3f1;
+  color: var(--nuit);
+  background: var(--surface-soft);
 }

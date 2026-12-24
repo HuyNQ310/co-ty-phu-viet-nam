@@ -1,0 +1,113 @@
+/* Grand Jeu design tokens: chunky toy pieces with a thick night-violet outline,
+   a flat bright fill, and a solid bottom lip that sinks when pressed.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+:root {
+  /* Colour palette. Text pairs are checked for at least 4.5:1 contrast. */
+  --nuit: #3a2f63;
+  --nuit-soft: #5f5580;
+  --edge: #6e6599;
+  --sky: #a9dcf0;
+  --sky-ray: #b7e3f4;
+  --sky-soft: #e4f4fb;
+  --surface: #ffffff;
+  --surface-soft: #f1eefb;
+  --surface-deep: #e0daf4;
+  --line: #d7d0ed;
+  --violet: #6e5cb8;
+  --violet-high: #7a68c8;
+  --violet-deep: #524096;
+  --yellow: #ffd977;
+  --yellow-high: #ffe59e;
+  --yellow-lip: #dfae4a;
+  --yellow-soft: #fff6dc;
+  --pink: #e87ea3;
+  --pink-deep: #b33f6b;
+  --pink-soft: #fceaf1;
+  --mint: #5cc4a3;
+  --mint-lip: #39967a;
+  --mint-text: #27765e;
+  --mint-text-lip: #1c5a47;
+  --mint-soft: #e0f5ee;
+  --red: #de686e;
+  --red-text: #b33b42;
+  --red-text-lip: #86262c;
+  --red-soft: #fce8e9;
+  --off: #e6e2ee;
+  --off-lip: #cac4d8;
+  --off-text: #585073;
+  --scrim: rgb(58 47 99 / 52%);
+  --scrim-light: rgb(58 47 99 / 22%);
+
+  /* Type: Baloo 2 for bold Vietnamese-safe titles, Nunito for body copy. */
+  --font-display:
+    "Baloo 2 Variable", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-body: "Nunito Variable", system-ui, -apple-system, sans-serif;
+  --text-xs: 13px;
+  --text-s: 14px;
+  --text-m: 16px;
+  --title-s: 20px;
+  --title-m: 26px;
+  --title-l: 34px;
+
+  /* Shape: 3 px frames groups, 2 px frames controls, 1.5 px marks details. */
+  --line-w-l: 3px;
+  --line-w: 2px;
+  --line-w-s: 1.5px;
+  --outline-l: var(--line-w-l) solid var(--edge);
+  --outline: var(--line-w) solid var(--edge);
+  --outline-s: var(--line-w-s) solid var(--edge);
+  --air: 8px;
+  --radius-tag: 10px;
+  --radius-control: 16px;
+  --radius-panel: 26px;
+  --lip-s: 3px;
+  --lip-m: 5px;
+  --lip-l: 8px;
+
+  /* Motion: quick, eased out, with one springy curve for arrivals. */
+  --fast: 120ms;
+  --medium: 220ms;
+  --slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+  /* Layers above the board, low to high. */
+  --z-hud: 4;
+  --z-action: 5;
+  --z-tools: 6;
+  --z-drawer: 8;
+  --z-toast: 20;
+  --z-tooltip: 60;
+
+  /* Legacy aliases so existing stylesheets inherit the new palette in step 1. */
+  --font-ui: var(--font-body);
+  --ink: var(--nuit);
+  --muted: var(--nuit-soft);
+  --paper: var(--surface);
+  --coral: var(--red-text);
+  --coral-dark: var(--red-text-lip);
+
+  /* Interface zoom on large screens. */
+  --ui-zoom: 1;
+}
+/* Steps keep the 1920x1080 proportions on 1440p and 4K screens at 100 %. */
+@media (min-width: 2400px) and (min-height: 1350px) {
+  :root {
+    --ui-zoom: 1.25;
+  }
+}
+@media (min-width: 2560px) and (min-height: 1440px) {
+  :root {
+    --ui-zoom: 1.333;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1800px) {
+  :root {
+    --ui-zoom: 1.667;
+  }
+}
+@media (min-width: 3840px) and (min-height: 2160px) {
+  :root {
+    --ui-zoom: 2;
+  }
+}

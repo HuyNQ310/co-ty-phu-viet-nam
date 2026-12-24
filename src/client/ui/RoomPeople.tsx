@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbySeat, LobbyState } from "../../shared/protocol/index.js";
@@ -13,7 +13,7 @@ import {
   setCustomGlbFile,
 } from "../scene/glb-registry.js";
 import ActionButton from "./ActionButton.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { playerStyle } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
 import { PreviewErrorBoundary, useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
@@ -554,9 +554,7 @@ export function LobbySeats({
     <ul className="lobby-seats">
       {SEATS.map((seat) => {
         const player = lobby?.seats.find((item) => item.seat === seat);
-        const style = {
-          "--player-color": PLAYER_COLORS[seat],
-        } as CSSProperties;
+        const style = playerStyle(seat);
         if (
           !player?.control &&
           naming === seat &&

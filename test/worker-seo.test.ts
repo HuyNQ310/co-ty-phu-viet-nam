@@ -27,7 +27,7 @@ async function request(
 function appAssets() {
   const fetch = vi.fn().mockImplementation((input: Request) => {
     expect(new URL(input.url).pathname).toBe("/");
-    return new Response("<!doctype html><title>Polytour</title>", {
+    return new Response("<!doctype html><title>Cờ Tỷ Phú</title>", {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=0, must-revalidate",
@@ -46,7 +46,7 @@ describe("Search engine crawl endpoints", () => {
       "text/plain; charset=utf-8",
     );
     expect(await robots.text()).toBe(
-      "User-agent: *\nAllow: /\nDisallow: /api\nDisallow: /ws\n\nSitemap: https://polytour.fun/sitemap.xml\n",
+      "User-agent: *\nAllow: /\nDisallow: /api\nDisallow: /ws\n\nSitemap: https://cotyphu.tetetete.workers.dev/sitemap.xml\n",
     );
 
     const sitemap = await request(`${PRODUCTION_ORIGIN}/sitemap.xml`);
@@ -56,21 +56,24 @@ describe("Search engine crawl endpoints", () => {
     );
     const xml = await sitemap.text();
     expect(xml.match(/<loc>/g)).toHaveLength(1);
-    expect(xml).toContain("<loc>https://polytour.fun/</loc>");
-    expect(xml).not.toMatch(/room|workers\.dev|localhost/);
+    expect(xml).toContain("<loc>https://cotyphu.tetetete.workers.dev/</loc>");
+    expect(xml).not.toMatch(/room|preview|rusutsu|localhost/);
   });
 
   it.each([
     "https://polytour.rusutsu.workers.dev",
     "https://seo-preview-polytour.rusutsu.workers.dev",
     "http://localhost:5173",
-    "http://polytour.fun",
-    "https://polytour.fun.attacker.test",
+    "http://cotyphu.tetetete.workers.dev",
+    "https://cotyphu.tetetete.workers.dev.attacker.test",
   ])(
     "lets crawlers read noindex without advertising a sitemap on %s",
     async (origin) => {
       const robots = await request(`${origin}/robots.txt`, {} as Env, {
-        headers: { "X-Forwarded-Host": "polytour.fun", Host: "polytour.fun" },
+        headers: {
+          "X-Forwarded-Host": "cotyphu.tetetete.workers.dev",
+          Host: "cotyphu.tetetete.workers.dev",
+        },
       });
       expect(robots.status).toBe(200);
       expect(await robots.text()).toBe(
@@ -116,7 +119,7 @@ describe("Document indexing and routing", () => {
       expect(response.headers.get("X-Robots-Tag")).toBe(NO_INDEX);
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(await response.text()).toBe(
-        method === "HEAD" ? "" : "<!doctype html><title>Polytour</title>",
+        method === "HEAD" ? "" : "<!doctype html><title>Cờ Tỷ Phú</title>",
       );
       expect(assets.fetch).toHaveBeenCalledOnce();
     },
@@ -171,7 +174,7 @@ describe("Document indexing and routing", () => {
       expect(response.headers.get("X-Robots-Tag")).toBe(NO_INDEX);
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(response.headers.get("Link")).toBe(CANONICAL_LINK);
-      expect(await response.text()).toContain("Polytour");
+      expect(await response.text()).toContain("Cờ Tỷ Phú");
     },
   );
 

@@ -3783,14 +3783,14 @@ function SceneContent(
             <SeasonalParticles
               season={season}
               low={!!props.lowGraphics}
-              still={reducedMotion || !!props.lowGraphics}
+              still={!ambient}
             />
           )}
           {!preview && wet && season !== "winter" && (
             <Rainfall
               storm={sky === "storm"}
               low={!!props.lowGraphics}
-              still={reducedMotion || !!props.lowGraphics}
+              still={!ambient}
             />
           )}
           {!preview && !props.lowGraphics && <SpaceWhale animated={ambient} />}

@@ -52,9 +52,9 @@ export default function HelpDialog({
       <div className="help-body">
         <p className="help-lead">
           {t(
-            "Polytour se joue de 2 à 8 joueurs, avec des amis ou des bots.",
-            "Polytour supports 2 to 8 players, with friends or bots.",
-            "Polytour hỗ trợ 2 đến 8 người chơi, cùng bạn bè hoặc máy.",
+            "Cờ Tỷ Phú se joue de 2 à 8 joueurs, avec des amis, sur le même écran ou avec des bots.",
+            "Cờ Tỷ Phú supports 2 to 8 players, with friends, on the same screen, or with bots.",
+            "Cờ Tỷ Phú hỗ trợ 2 đến 8 người chơi, cùng bạn bè, trên cùng màn hình hoặc với máy.",
           )}
         </p>
         <button

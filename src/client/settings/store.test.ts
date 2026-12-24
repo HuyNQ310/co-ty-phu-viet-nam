@@ -257,9 +257,7 @@ describe("local settings", () => {
   it("preserves a page's title when unrelated preferences change", async () => {
     const store = await setup();
     await import("../i18n.js");
-    expect(store.document.title).toBe(
-      "Polytour - Online Multiplayer Board Game",
-    );
+    expect(store.document.title).toBe("Cờ Tỷ Phú - Online 3D Board Game");
     const pageTitle = "404 · You've taken a wrong turn · Polytour";
     store.document.title = pageTitle;
     store.updateSettings({
@@ -280,9 +278,7 @@ describe("local settings", () => {
     store.storageEvent();
     expect(store.document.title).toBe(pageTitle);
     store.updateSettings({ locale: "fr" });
-    expect(store.document.title).toBe(
-      "Polytour - Jeu de plateau multijoueur en ligne",
-    );
+    expect(store.document.title).toBe("Cờ Tỷ Phú - Jeu de plateau 3D en ligne");
     expect(store.document.documentElement.lang).toBe("fr");
   });
 

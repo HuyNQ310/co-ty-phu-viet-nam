@@ -651,3 +651,40 @@ test("@live legacy drand publishes a future commitment, verifies a live beacon, 
   await fresh.page.context().close();
   for (const participant of actors) await participant.page.context().close();
 });
+
+test("welcome character dialog lazy-loads and preserves Yasuo GLB selection into a production match", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+
+  const charBtn = page.locator(".welcome-character-btn");
+  await expect(charBtn).toBeVisible();
+  await charBtn.click();
+
+  const dialog = page.locator("dialog.welcome-character-dialog");
+  await expect(dialog).toBeVisible();
+  const glbGroup = dialog.locator(".wardrobe-group").first();
+  const yasuoChip = glbGroup.getByRole("button", {
+    name: "Yasuo",
+    exact: true,
+  });
+  await expect(yasuoChip).toBeVisible();
+  await yasuoChip.click();
+  await dialog.getByRole("button", { name: "Terminé", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+
+  await expect(charBtn).toContainText("Yasuo");
+  await expect(charBtn.locator(".player-avatar svg")).toContainText("YS");
+
+  await page.getByLabel("Votre nom de joueur").fill("Yasuo Host");
+  await page.getByRole("button", { name: "Jouer", exact: true }).click();
+  await expect(page.locator(".lobby-seats")).toContainText("Atlas");
+  await page.getByRole("button", { name: "Démarrer la partie" }).click();
+
+  await expect(
+    page.locator('.player-card[data-seat="0"] .player-avatar svg'),
+  ).toContainText("YS", { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});

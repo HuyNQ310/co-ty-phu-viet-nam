@@ -70,6 +70,7 @@ import {
   levelName,
   money,
   PLAYER_COLORS,
+  playerStyle,
   TILE_ICONS,
   tileColor,
   tileName,
@@ -83,11 +84,9 @@ import {
 import { botDifficultyName } from "./ui/bot-display.js";
 import { WantedPanel } from "./ui/Wanted.js";
 
-const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const HeldCardHand = lazy(() => import("./ui/HeldCardHand.js"));
 const CardMoment = lazy(() => import("./ui/CardMoment.js"));
 
-import Changelog from "./ui/Changelog.js";
 import { initialLooks, useSeatCharacterLabel } from "./ui/Characters.js";
 import { cardName } from "./ui/card-names.js";
 import FlatDice from "./ui/FlatDice.js";
@@ -136,6 +135,7 @@ import "./phone.css";
 const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
+const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 const WelcomeCharacterDialog = lazy(
   () => import("./ui/WelcomeCharacterDialog.js"),
 );
@@ -623,12 +623,7 @@ function MatchResults({
       ?.netWorth ?? 0;
   return (
     <>
-      <div
-        className="winner-portrait"
-        style={
-          { "--player-color": PLAYER_COLORS[result.winner] } as CSSProperties
-        }
-      >
+      <div className="winner-portrait" style={playerStyle(result.winner)}>
         <PlayerAvatar
           seat={result.winner}
           look={winner?.character}
@@ -678,7 +673,7 @@ function MatchResults({
               data-place={pos + 1}
               style={
                 {
-                  "--player-color": PLAYER_COLORS[entry.seat],
+                  ...playerStyle(entry.seat),
                 } as CSSProperties
               }
             >
@@ -696,7 +691,7 @@ function MatchResults({
             data-winner={standing.seat === result.winner}
             style={
               {
-                "--player-color": PLAYER_COLORS[standing.seat],
+                ...playerStyle(standing.seat),
               } as CSSProperties
             }
           >
@@ -2357,7 +2352,7 @@ function MatchView({
               className={`player-card ${active ? "active" : ""} ${player.bankrupt ? "bankrupt" : ""}`}
               style={
                 {
-                  "--player-color": PLAYER_COLORS[player.seat],
+                  ...playerStyle(player.seat),
                 } as CSSProperties
               }
               animate={{ opacity: player.bankrupt ? 0.7 : 1 }}
@@ -3249,7 +3244,7 @@ function App() {
           ? getBoard(game.config).length
           : undefined
       }
-      className={isGame ? "game-shell" : "lobby-shell"}
+      className={isGame ? "game-shell sunburst" : "lobby-shell sunburst"}
       data-reduced-motion={reducedMotion}
     >
       <StartOrderMoment />
@@ -3986,36 +3981,14 @@ function App() {
           }
         />
       )}
-      {!isGame && (
-        <footer className="lobby-footer">
-          <span className="lobby-credit">
-            <span>
-              {t(
-                "Crée par Poli & GJJS",
-                "Made by Poli & GJJS",
-                "Tác giả Poli & GJJS",
-              )}
-            </span>
-            {debug && (
-              <>
-                <span aria-hidden="true">-</span>
-                <NetworkStatus
-                  className="lobby-network"
-                  ping={cloudflarePing}
-                  onClick={() => setHomeSettingsTab("debug")}
-                />
-              </>
-            )}
-          </span>
-          <a
-            href="https://github.com/Rusutsu-Studios/Polytour/"
-            target="_blank"
-            rel="noopener"
-          >
-            {t("Voir sur GitHub", "View on GitHub", "Xem trên GitHub")}
-          </a>
-          <Changelog />
-        </footer>
+      {!isGame && debug && (
+        <div className="lobby-debug-bar">
+          <NetworkStatus
+            className="lobby-network"
+            ping={cloudflarePing}
+            onClick={() => setHomeSettingsTab("debug")}
+          />
+        </div>
       )}
     </main>
   );

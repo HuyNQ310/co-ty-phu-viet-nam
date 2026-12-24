@@ -1,27 +1,27 @@
 const LOCALE_METADATA = {
   vi: {
-    title: "Polytour - Cờ tỷ phú trực tuyến",
+    title: "Cờ Tỷ Phú - Trò chơi cờ tỷ phú 3D trực tuyến",
     description:
-      "Chơi cờ tỷ phú cùng bạn bè hoặc máy. Mua đất, xây nhà và thu tiền thuê.",
-    imageAlt: "Bàn cờ tỷ phú Polytour",
+      "Chơi Cờ Tỷ Phú cho 2 đến 8 người chơi. Mua đất, xây nhà, nâng cấp công trình, thu tiền thuê và chơi cùng bạn bè hoặc máy ngay trên trình duyệt.",
+    imageAlt: "Bàn cờ 3D Cờ Tỷ Phú cùng các thành phố và quân cờ người chơi",
     socialLocale: "vi_VN",
     alternateLocale: "en_GB",
   },
   fr: {
-    title: "Polytour - Jeu de plateau multijoueur en ligne",
+    title: "Cờ Tỷ Phú - Jeu de plateau 3D en ligne",
     description:
-      "Jouez à Polytour, un jeu de plateau immobilier pour 2 à 4 joueurs. Achetez des villes, construisez et jouez entre amis ou contre des bots dans votre navigateur.",
-    imageAlt: "Plateau de jeu Polytour avec ses villes et ses pions",
+      "Jouez à Cờ Tỷ Phú, un jeu de plateau 3D en ligne pour 2 à 8 joueurs. Achetez des terrains, construisez et jouez entre amis ou contre des bots dans votre navigateur.",
+    imageAlt: "Plateau de jeu 3D Cờ Tỷ Phú avec ses villes et ses pions",
     socialLocale: "fr_FR",
     alternateLocale: "en_GB",
   },
   en: {
-    title: "Polytour - Online Multiplayer Board Game",
+    title: "Cờ Tỷ Phú - Online 3D Board Game",
     description:
-      "Play Polytour, a property-trading board game for 2-4 players. Buy cities, build and play with friends or bots in your browser.",
-    imageAlt: "Polytour game board with cities and player tokens",
+      "Play Cờ Tỷ Phú, an online 3D board game for 2 to 8 players. Buy land, build houses, collect rent and play with friends or bots in your browser.",
+    imageAlt: "Cờ Tỷ Phú 3D game board with cities and player tokens",
     socialLocale: "en_GB",
-    alternateLocale: "fr_FR",
+    alternateLocale: "vi_VN",
   },
 } as const;
 

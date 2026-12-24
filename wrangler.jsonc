@@ -1,8 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "polytour",
-  // Thuyytien4325@gmail.com's Cloudflare account
-  "account_id": "e94c8ffddf1ed4dfc76cab599373f039",
+  "name": "cotyphu",
   "main": "./src/worker/index.ts",
   "compatibility_date": "2026-09-30",
   "assets": {

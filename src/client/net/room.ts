@@ -235,7 +235,8 @@ export function handleRoomSocketClose(
     event.code !== 1008 &&
     event.code !== 4003 &&
     event.reason !== "Watching closed" &&
-    event.reason !== "Room expired"
+    event.reason !== "Room expired" &&
+    event.reason !== "Replaced by newer connection"
   )
     return false;
   if (event.code === 4003 && event.reason === "Removed from room") {
@@ -266,23 +267,29 @@ export function handleRoomSocketClose(
             "You left this room from another tab. Return to the home screen to join a room.",
             "Bạn đã rời phòng từ thẻ trình duyệt khác.",
           )
-        : event.reason === "Room expired"
+        : event.reason === "Replaced by newer connection"
           ? translate(
-              "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
-              "This room has expired. Return to the home screen to create a game.",
-              "Phòng đã hết hạn. Hãy về trang chủ.",
+              "Cette place a été reprise dans un autre onglet. Revenez à l’accueil ou actualisez pour y retourner.",
+              "This seat was reopened in another tab. Return to the home screen or refresh to rejoin.",
+              "Vị trí này đã được mở ở thẻ trình duyệt khác. Hãy tải lại trang hoặc về trang chủ.",
             )
-          : event.code === 4003
+          : event.reason === "Room expired"
             ? translate(
-                "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
-                "The room leader did not let you in. Return to the home screen to join another game.",
-                "Chủ phòng đã từ chối yêu cầu tham gia.",
+                "Cette salle a expiré. Revenez à l’accueil pour créer une partie.",
+                "This room has expired. Return to the home screen to create a game.",
+                "Phòng đã hết hạn. Hãy về trang chủ.",
               )
-            : translate(
-                "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
-                "The room refused the connection. Refresh the page or return to the home screen.",
-                "Phòng từ chối kết nối. Hãy tải lại trang.",
-              ),
+            : event.code === 4003
+              ? translate(
+                  "Le chef de salle n’a pas accepté votre entrée. Revenez à l’accueil pour rejoindre une autre partie.",
+                  "The room leader did not let you in. Return to the home screen to join another game.",
+                  "Chủ phòng đã từ chối yêu cầu tham gia.",
+                )
+              : translate(
+                  "La connexion à cette salle a été refusée. Actualisez la page ou revenez à l’accueil.",
+                  "The room refused the connection. Refresh the page or return to the home screen.",
+                  "Phòng từ chối kết nối. Hãy tải lại trang.",
+                ),
   );
   return true;
 }

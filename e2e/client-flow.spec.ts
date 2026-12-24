@@ -6,7 +6,6 @@ import type {
 } from "../src/shared/engine/index.js";
 import { applyEvent } from "../src/shared/engine/index.js";
 import type { ServerMessage } from "../src/shared/protocol/index.js";
-import { APP_VERSION } from "../src/shared/version.js";
 import { boardScreenPoint, clickBoardSpace } from "./board-interactions.js";
 import { DESKTOP_SIZES } from "./desktop-sizes.js";
 import { chooseLanguage } from "./language.js";
@@ -488,8 +487,8 @@ test("room lobby board fills its preview across desktop sizes", async ({
         );
       };
       const brand = left(".topbar .brand");
-      return [".room-lobby", ".lobby-connection", ".lobby-footer"].map(
-        (selector) => Math.abs(left(selector) - brand),
+      return [".room-lobby", ".lobby-connection"].map((selector) =>
+        Math.abs(left(selector) - brand),
       );
     });
     for (const offset of alignment) expect(offset).toBeLessThan(2);
@@ -1933,6 +1932,7 @@ test("travel, rent protections and exchanges show the complete legal choice", as
         ...snapshot.config,
         boardRule: "legacy" as const,
         economyRule: "prototype" as const,
+        trollSkills: false,
       },
     };
     director.reset({
@@ -1942,7 +1942,15 @@ test("travel, rent protections and exchanges show the complete legal choice", as
       // may already have moved cash with a card, so the balance is fixed too.
       players: state.players.map((player) =>
         player.seat === 0
-          ? { ...player, position: 24, travelPending: true, cash: 2_000_000 }
+          ? {
+              ...player,
+              position: 24,
+              travelPending: true,
+              cash: 2_000_000,
+              // Clear both skill and legacy character fallback so skillBonus() is 0.
+              skill: undefined,
+              character: undefined,
+            }
           : player,
       ),
       pending: {
@@ -2527,6 +2535,29 @@ for (const locale of ["fr", "en"] as const) {
     ).toBeVisible();
     await backToCards.click();
     await expect(lastCard).toBeFocused();
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Cartes de talent et ciblage"
+        : "Skill cards and targeting",
+    );
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Personnages et personnalisation"
+        : "Characters and customization",
+    );
+    await expect(help).toContainText(
+      locale === "fr"
+        ? "Farces, bouclier, spectateurs et salon"
+        : "Pranks, shields, spectators, and lobby",
+    );
+    await help
+      .getByRole("button", {
+        name: locale === "fr" ? "C’est parti" : "Got it",
+        exact: true,
+      })
+      .click();
+    await expect(help).not.toBeVisible();
+    await expect(helpTrigger).toBeFocused();
     expect(errors).toEqual([]);
   });
 }
@@ -2538,9 +2569,29 @@ for (const startLandingBonus of [undefined, true]) {
     await page.goto("/");
     await page.getByLabel("Votre nom de joueur").fill("Card help match");
     await playWithBots(page);
-    await expect(
-      page.getByRole("button", { name: "Lancer les dés", exact: true }),
-    ).toBeEnabled({ timeout: 60_000 });
+    // Wait for the live match to start (do not depend on random turn order:
+    // if all 3 bots roll ahead of seat 0, CI SwiftShader can spend >60s on
+    // their turns before this test replaces the presentation snapshot anyway).
+    await expect(page.locator(".game-shell")).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const modulePath =
+              performance
+                .getEntriesByType("resource")
+                .find((entry) =>
+                  entry.name.includes("/src/client/director/director.ts"),
+                )?.name ?? "/src/client/director/director.ts";
+            const { director } = await import(modulePath);
+            return director.getSnapshot().serverState?.status ?? null;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe("active");
+    await expect(page.locator(".start-order-dialog[open]")).toHaveCount(0, {
+      timeout: 60_000,
+    });
     // A legacy presentation fixture differs deliberately from welcome settings.
     // It does not modify the authoritative room or send a game action.
     await page.evaluate(async (startLandingBonus) => {
@@ -2612,80 +2663,72 @@ for (const startLandingBonus of [undefined, true]) {
   });
 }
 
-for (const locale of ["fr", "en"] as const) {
-  test(`the ${locale} footer opens release notes with keyboard dismissal and readable layouts`, async ({
-    page,
-  }) => {
-    await page.addInitScript(
-      (language) => localStorage.setItem("polytour.locale", language),
-      locale,
-    );
-    await page.goto("/");
-    const trigger = page.getByRole("button", {
-      name:
-        locale === "fr"
-          ? `Version ${APP_VERSION} : voir les nouveautés`
-          : `Version ${APP_VERSION}: view changelog`,
-    });
-    await trigger.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", {
-      name: locale === "fr" ? "Nouveautés" : "What's new",
-    });
-    await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByRole("heading", { name: `v${APP_VERSION}`, exact: true }),
-    ).toBeVisible();
-    await expect(dialog).toContainText("The Championship corner has a stadium");
-    await expect(dialog).toContainText("Landing exactly on Start pays 150%");
-    await expect(dialog).not.toContainText("Protocol version");
-    await expect(dialog).not.toContainText("CI runner");
-    await expect(dialog).not.toContainText("changelog.d/");
-    await expect(
-      dialog.getByRole("heading", { name: "v0.1.0", exact: true }),
-    ).toHaveCount(1);
-    await expect(
-      dialog
-        .getByRole("heading", {
-          name: locale === "fr" ? "Modifications" : "Changed",
-          exact: true,
-        })
-        .first(),
-    ).toBeVisible();
-    for (const size of [
-      { width: 1280, height: 720 },
-      { width: 1440, height: 900 },
-      { width: 1920, height: 1080 },
-      { width: 390, height: 844 },
-    ]) {
-      await page.setViewportSize(size);
-      const bounds = await dialog.boundingBox();
-      expect(bounds).not.toBeNull();
-      if (!bounds) throw new Error("Release dialog has no bounds");
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.y).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(size.width);
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(size.height);
-      await page.screenshot({
-        path: `.local/verification/changelog-${locale}-${size.width}.png`,
-      });
+test("welcome character dialog lazy-loads, selects Gojo GLB, and preserves it across lobby, match start, and reload", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+
+  const charBtn = page.locator(".welcome-character-btn");
+  await expect(charBtn).toBeVisible();
+  await expect(charBtn).toContainText("Dragon");
+
+  await charBtn.click();
+  const dialog = page.locator("dialog.welcome-character-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".seat-looks button")).toHaveCount(4);
+  const glbGroup = dialog.locator(".wardrobe-group").first();
+  const gojoChip = glbGroup.getByRole("button", { name: "Gojo", exact: true });
+  await expect(gojoChip).toBeVisible();
+  await expect(
+    glbGroup.getByRole("button", { name: "Yasuo", exact: true }),
+  ).toBeVisible();
+
+  await gojoChip.click();
+  await dialog.getByRole("button", { name: "Terminé", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(charBtn).toBeFocused();
+
+  await expect(charBtn).toContainText("Gojo");
+  await expect(charBtn.locator(".player-avatar svg")).toContainText("GJ");
+
+  const createBodies: { glbIds?: (string | null)[] }[] = [];
+  await page.route("**/api/rooms", async (route) => {
+    if (route.request().method() === "POST") {
+      createBodies.push(
+        route.request().postDataJSON() as {
+          glbIds?: (string | null)[];
+        },
+      );
     }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const history = dialog.getByRole("region");
-    await history.focus();
-    await page.keyboard.press("End");
-    await expect
-      .poll(() => history.evaluate((element) => element.scrollTop))
-      .toBeGreaterThan(0);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-    await trigger.click();
-    await dialog
-      .getByRole("button", {
-        name: locale === "fr" ? "Fermer les nouveautés" : "Close changelog",
-      })
-      .click();
-    await expect(trigger).toBeFocused();
+    await route.continue();
   });
-}
+
+  await page.getByLabel("Votre nom de joueur").fill("Gojo Host");
+  await openLobby(page);
+  await page.unroute("**/api/rooms");
+  expect(createBodies).toHaveLength(1);
+  expect(createBodies[0]?.glbIds?.[0]).toBe("gojo");
+
+  const seatZero = page.locator(".lobby-seats .lobby-seat").first();
+  await expect(seatZero.locator(".seat-choice")).toContainText("Gojo");
+  await expect(seatZero.locator(".player-avatar svg")).toContainText("GJ");
+
+  await page.getByRole("button", { name: "Démarrer la partie" }).click();
+  await expect(page.locator('.player-card[data-seat="0"]')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(
+    page.locator('.player-card[data-seat="0"] .player-avatar svg'),
+  ).toContainText("GJ");
+
+  await page.reload();
+  await expect(page.locator('.player-card[data-seat="0"]')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(
+    page.locator('.player-card[data-seat="0"] .player-avatar svg'),
+  ).toContainText("GJ");
+  expect(errors).toEqual([]);
+});
