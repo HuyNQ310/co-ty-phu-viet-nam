@@ -75,7 +75,7 @@ test("waits for a first click, changes music with the match and remembers the mu
   await page.getByRole("button", { name: "Démarrer la partie" }).click();
   const matchMusic = (Object.keys(MUSIC) as MusicId[])
     .filter((id) => id !== "local-forecast-elevator")
-    .map(audioUrl);
+    .map((id) => audioUrl(id));
   await expect
     .poll(
       async () => {
@@ -262,7 +262,7 @@ test("sets both volumes, shows credits in all languages, and fits desktop sizes"
   };
 
   await expectCredits(
-    "Fichiers modifiés : découpés, volume égalisé et recompressés en Opus.",
+    'Fichiers modifiés : découpés, volume égalisé et recompressés en Opus. "Bassa Island Game Loop" est répété quatre fois.',
   );
 
   for (const viewport of DESKTOP_SIZES.slice(0, 3)) {
@@ -292,13 +292,13 @@ test("sets both volumes, shows credits in all languages, and fits desktop sizes"
   await language.selectOption("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expectCredits(
-    "Files modified: trimmed, loudness normalized and re-encoded as Opus.",
+    'Files modified: trimmed, loudness normalized and re-encoded as Opus. "Bassa Island Game Loop" is repeated four times.',
   );
 
   await language.selectOption("vi");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expectCredits(
-    "Các tệp đã được chỉnh sửa: cắt gọn, cân bằng âm lượng và mã hóa lại sang Opus.",
+    'Các tệp đã được chỉnh sửa: cắt gọn, cân bằng âm lượng và mã hóa lại sang Opus. "Bassa Island Game Loop" được lặp lại bốn lần.',
   );
   await page.setViewportSize(DESKTOP_SIZES[1]);
   await page.screenshot({

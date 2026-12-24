@@ -1,8 +1,9 @@
 Apache-2.0 Attribution and Modifications Notice
 
-This repository includes components and assets adapted from an upstream
-Apache License 2.0 board-game project at commit 8ffc420. Upstream project
-names, logos, and trademarks are excluded.
+This repository includes components and assets adapted from Polytour
+(https://github.com/Rusutsu-Studios/Polytour), branch `claude/ui-grand-jeu`
+at commit `8ffc420`, licensed under the Apache License 2.0 (Apache-2.0).
+Upstream logos and in-game branding are excluded from the app UI.
 
 Adapted components from commit 8ffc420:
 

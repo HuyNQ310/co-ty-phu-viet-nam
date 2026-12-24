@@ -120,7 +120,7 @@ export default function AudioSettings() {
               if (enabled) {
                 unlockSound();
                 import("../audio/audio.js")
-                  .then((m) => m.previewEffect("buy"))
+                  .then((m) => m.previewEffect("buy", true))
                   .catch(() => {});
               }
             }}
@@ -171,9 +171,9 @@ export default function AudioSettings() {
             Creative Commons: By Attribution 4.0
           </a>
           {t(
-            ". Fichiers modifiés : découpés, volume égalisé et recompressés en Opus.",
-            ". Files modified: trimmed, loudness normalized and re-encoded as Opus.",
-            ". Các tệp đã được chỉnh sửa: cắt gọn, cân bằng âm lượng và mã hóa lại sang Opus.",
+            '. Fichiers modifiés : découpés, volume égalisé et recompressés en Opus. "Bassa Island Game Loop" est répété quatre fois.',
+            '. Files modified: trimmed, loudness normalized and re-encoded as Opus. "Bassa Island Game Loop" is repeated four times.',
+            '. Các tệp đã được chỉnh sửa: cắt gọn, cân bằng âm lượng và mã hóa lại sang Opus. "Bassa Island Game Loop" được lặp lại bốn lần.',
           )}
         </p>
         <CreditList credits={Object.values(MUSIC)} />
