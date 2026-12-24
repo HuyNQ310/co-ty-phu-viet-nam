@@ -1942,7 +1942,13 @@ test("travel, rent protections and exchanges show the complete legal choice", as
       // may already have moved cash with a card, so the balance is fixed too.
       players: state.players.map((player) =>
         player.seat === 0
-          ? { ...player, position: 24, travelPending: true, cash: 2_000_000 }
+          ? {
+              ...player,
+              position: 24,
+              travelPending: true,
+              cash: 2_000_000,
+              skill: undefined,
+            }
           : player,
       ),
       pending: {
