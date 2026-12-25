@@ -46,6 +46,16 @@ export const GLB_STORAGE_KEY = "polytour.glbIds.v1";
 export const GLB_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const GLB_FILE_PREFIX = "/models/characters/";
 export const MAX_CUSTOM_GLB_BYTES = 25 * 1024 * 1024;
+export const EMPTY_GLB_IDS: Partial<Record<Seat, string | null>> = {
+  0: null,
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+  6: null,
+  7: null,
+};
 
 const DEFAULT_SEAT_COUNT = 4;
 const MAX_SEAT_COUNT = 8;

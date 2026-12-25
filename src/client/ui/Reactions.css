@@ -29,6 +29,7 @@
 }
 @media (min-width: 1051px) {
   .player-card:is(
+      [data-corner$="right"],
       [data-seat="2"],
       [data-seat="3"],
       [data-seat="5"],
@@ -54,11 +55,21 @@
   pointer-events: auto;
   font: 700 14px / 1.25 system-ui;
 }
-.reaction-menu:is([data-target="1"], [data-target="2"]) {
+.reaction-menu:is(
+  [data-target="1"],
+  [data-target="2"],
+  [data-target="5"],
+  [data-target="6"]
+) {
   top: 126px;
   bottom: auto;
 }
-.reaction-menu:is([data-target="2"], [data-target="3"]) {
+.reaction-menu:is(
+  [data-target="2"],
+  [data-target="3"],
+  [data-target="5"],
+  [data-target="7"]
+) {
   right: 14px;
   left: auto;
 }

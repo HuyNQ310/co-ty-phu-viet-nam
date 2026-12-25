@@ -84,7 +84,9 @@ type MatchFixtureOptions = {
   roomDiagnostics?: () => RoomDiagnostics;
   observePongs?: boolean;
   flatBoard?: boolean;
+  waitForScene?: boolean;
   realClock?: boolean;
+  seats?: 4 | 8;
 };
 
 const workerHealthRequests = new WeakMap<Page, string[]>();
@@ -131,16 +133,30 @@ async function expectSharedPing(
 /** Deterministic authoritative frames; no room or gameplay action is sent to the Worker. */
 async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
   const now = Date.now();
+  const seatCount = options.seats ?? 4;
+  const seatNames = [
+    "Camille",
+    "Milo",
+    "Sora",
+    "Atlas",
+    "Linh",
+    "Minh",
+    "Hana",
+    "Noah",
+  ];
+  const boardRule =
+    seatCount === 8 ? ("eight" as const) : DEFAULT_GAME_CONFIG.boardRule;
   const initial = toPublic(
     createGame(
       {
         ...DEFAULT_GAME_CONFIG,
+        boardRule,
         gameId: "pause-menu-fixture",
         decisionSeconds: 60,
       },
-      [0, 1, 2, 3].map((seat) => ({
+      Array.from({ length: seatCount }, (_, seat) => ({
         playerId: `fixture-player-${seat}`,
-        name: ["Camille", "Milo", "Sora", "Atlas"][seat],
+        name: seatNames[seat],
         control: seat < 2 ? ("human" as const) : ("bot" as const),
         seat: seat as Seat,
       })),
@@ -152,6 +168,32 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
     ...initial,
     activeSeat: 0,
     pending: { kind: "roll", seat: 0, deadline: now + 60_000 },
+  };
+  const lobby = {
+    roomCode: "ABCD35",
+    hostSeat: 0 as Seat,
+    locked: false,
+    waiting: [],
+    status: "playing" as const,
+    config: RoomConfigSchema.parse({
+      decisionSeconds: 60,
+      capacity: seatCount,
+    }),
+    boardRule,
+    economyRule: DEFAULT_GAME_CONFIG.economyRule,
+    hotelPurchaseRule: DEFAULT_GAME_CONFIG.hotelPurchaseRule,
+    sellBackPercent: DEFAULT_GAME_CONFIG.sellBackPercent,
+    worldTourRule: DEFAULT_GAME_CONFIG.worldTourRule,
+    fourResortRent: DEFAULT_GAME_CONFIG.fourResortRent,
+    buildAfterBuyout: DEFAULT_GAME_CONFIG.buildAfterBuyout,
+    chanceRule: DEFAULT_GAME_CONFIG.chanceRule,
+    seats: snapshot.players.map((player) => ({
+      seat: player.seat,
+      name: player.name,
+      control: player.control,
+      online: player.seat === 0,
+      controller: null,
+    })),
   };
   let socket: WebSocketRoute | undefined;
   let connections = 0;
@@ -199,29 +241,7 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
           snapshot,
           randomness: null,
           ...(options.roomDiagnostics ? { roomDebugVersion: 1 } : {}),
-          lobby: {
-            roomCode: "ABCD35",
-            hostSeat: 0,
-            locked: false,
-            waiting: [],
-            status: "playing",
-            config: RoomConfigSchema.parse({ decisionSeconds: 60 }),
-            boardRule: DEFAULT_GAME_CONFIG.boardRule,
-            economyRule: DEFAULT_GAME_CONFIG.economyRule,
-            hotelPurchaseRule: DEFAULT_GAME_CONFIG.hotelPurchaseRule,
-            sellBackPercent: DEFAULT_GAME_CONFIG.sellBackPercent,
-            worldTourRule: DEFAULT_GAME_CONFIG.worldTourRule,
-            fourResortRent: DEFAULT_GAME_CONFIG.fourResortRent,
-            buildAfterBuyout: DEFAULT_GAME_CONFIG.buildAfterBuyout,
-            chanceRule: DEFAULT_GAME_CONFIG.chanceRule,
-            seats: snapshot.players.map((player) => ({
-              seat: player.seat,
-              name: player.name,
-              control: player.control,
-              online: player.seat === 0,
-              controller: null,
-            })),
-          },
+          lobby,
         };
         ws.send(JSON.stringify(welcome));
       }
@@ -250,18 +270,20 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
   }
   await page.getByLabel("Votre nom de joueur").fill("Camille");
   await page.getByRole("button", { name: "Jouer", exact: true }).click();
-  await expect(page.locator(".player-card")).toHaveCount(4);
+  await expect(page.locator(".player-card")).toHaveCount(seatCount);
   if (options.flatBoard) {
     await expect(page.locator(".flat-board")).toBeVisible();
-  } else {
+  } else if (options.waitForScene !== false) {
     await expect(page.locator(".canvas-layer")).toHaveAttribute(
       "data-scene-ready",
       "true",
     );
   }
-  await expect(
-    page.getByRole("button", { name: "Lancer les dés", exact: true }),
-  ).toBeEnabled();
+  if (options.waitForScene !== false) {
+    await expect(
+      page.getByRole("button", { name: "Lancer les dés", exact: true }),
+    ).toBeEnabled();
+  }
   return {
     snapshot,
     messages,
@@ -284,6 +306,24 @@ async function enterMatch(page: Page, options: MatchFixtureOptions = {}) {
       socket.send(
         JSON.stringify({ type: "events", fromSeq, toSeq: sequence, events }),
       );
+    },
+    sendWelcome(nextSnapshot: PublicState | null) {
+      if (!socket) throw new Error("Expected an open match socket");
+      sequence += 1;
+      const welcome: ServerMessage = {
+        type: "welcome",
+        protocolVersion: PROTOCOL_VERSION,
+        you: { seat: 0, member: null },
+        seq: sequence,
+        snapshot: nextSnapshot,
+        randomness: null,
+        ...(options.roomDiagnostics ? { roomDebugVersion: 1 } : {}),
+        lobby: {
+          ...lobby,
+          status: nextSnapshot ? "playing" : "lobby",
+        },
+      };
+      socket.send(JSON.stringify(welcome));
     },
   };
 }
@@ -357,6 +397,22 @@ for (const viewport of DESKTOP_SIZES.slice(0, 3)) {
       probes += 1;
       return route.fulfill(FRANKFURT_PROBE);
     });
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      let inFlight = 0;
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.includes("/connection-probe.txt")) {
+          return originalFetch(input, init);
+        }
+        inFlight += 1;
+        document.documentElement.dataset.probesInFlight = String(inFlight);
+        return originalFetch(input, init).finally(() => {
+          inFlight -= 1;
+          document.documentElement.dataset.probesInFlight = String(inFlight);
+        });
+      };
+    });
     await page.setViewportSize(viewport);
     await page.clock.install({ time: Date.now() });
     await page.goto("/?debug");
@@ -364,6 +420,13 @@ for (const viewport of DESKTOP_SIZES.slice(0, 3)) {
     await expect(badge).toHaveAccessibleName("Débogage réseau");
     await expect(badge).toHaveText(/^FRA · \d+ ms$/);
     await freezeClock(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Number(document.documentElement.dataset.probesInFlight ?? "0"),
+        ),
+      )
+      .toBe(0);
     const beforeOpening = probes;
     await badge.press("Enter");
     const modal = page.locator(".pause-dialog");
@@ -759,7 +822,7 @@ test("Cloudflare HTTP ping refreshes every five seconds throughout a visible onl
   ).toContainText("Frankfurt, Germany");
   await expect(diagnosticValue(debugPanel, "Région")).toHaveText("Europe");
   await expect(diagnosticValue(debugPanel, "Service de jeu")).toHaveText(
-    "polytour",
+    "Cờ Tỷ Phú",
   );
   await expect(diagnosticValue(debugPanel, "Hôte")).toHaveText("127.0.0.1");
   await expect(
@@ -887,7 +950,9 @@ test("the shared probe refreshes after network and room connection changes and p
   await completeProbe(page, () => setBrowserOnline(page, true));
   await expect(entry).toContainText("ZRH");
   await expectSharedPing(panel, "ZRH");
-  await expect(diagnosticValue(panel, "Service de jeu")).toHaveText("polytour");
+  await expect(diagnosticValue(panel, "Service de jeu")).toHaveText(
+    "Cờ Tỷ Phú",
+  );
   await expect(diagnosticValue(panel, "Hôte")).toHaveText("127.0.0.1");
   expectedRequests += 1;
   expect(requests).toBe(expectedRequests);
@@ -1018,7 +1083,9 @@ test("an abort-ignoring request cannot latch match polling or replace a newer en
     String(superseded + 2),
   );
   await expect(entry).toContainText("ZRH");
-  await expect(diagnosticValue(panel, "Service de jeu")).toHaveText("polytour");
+  await expect(diagnosticValue(panel, "Service de jeu")).toHaveText(
+    "Cờ Tỷ Phú",
+  );
   await expectSharedPing(panel, "ZRH");
   const nextRequest = pending.length;
   await page.clock.runFor(5000);
@@ -1078,7 +1145,7 @@ test("Cloudflare probe details translate and distinguish local or unmapped entry
     "Frankfurt, Germany",
   );
   await expect(diagnosticValue(panel, "Region")).toHaveText("Europe");
-  await expect(diagnosticValue(panel, "Game service")).toHaveText("polytour");
+  await expect(diagnosticValue(panel, "Game service")).toHaveText("Cờ Tỷ Phú");
   await expect(diagnosticValue(panel, "Host")).toHaveText("127.0.0.1");
   probeResponse = {
     status: 200,
@@ -1111,7 +1178,7 @@ test("Cloudflare probe details translate and distinguish local or unmapped entry
     "ZZZ",
   );
   await expect(diagnosticValue(panel, "Region")).toHaveText("Unavailable");
-  await expect(diagnosticValue(panel, "Game service")).toHaveText("polytour");
+  await expect(diagnosticValue(panel, "Game service")).toHaveText("Cờ Tỷ Phú");
   await expect(diagnosticValue(panel, "Host")).toHaveText("127.0.0.1");
   await expectSharedPing(panel, "ZZZ");
   await expect(panel).not.toContainText("FRA");
@@ -2062,12 +2129,14 @@ test("home preview fills its stage and personal settings mirror the welcome stre
   await expect(
     page.getByRole("button", { name: "Vue par défaut", exact: true }),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Accessibilité", exact: true }).click();
   const setting = page
     .locator(".pause-dialog")
     .getByRole("button", { name: "Mode streamer", exact: true });
   await expect(setting).toHaveAttribute("aria-pressed", "true");
   await setting.click();
   await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("tab", { name: "Vidéo", exact: true }).click();
   await page
     .getByLabel("Verrouiller la vue du plateau", { exact: true })
     .check();
@@ -2328,6 +2397,7 @@ test("locked board freezes every gesture and zoom preference but toolbar reset r
       .locator(".game-tools")
       .getByRole("button", { name: "Mode streamer", exact: true }),
   ).toHaveCount(1);
+  await page.getByRole("tab", { name: "Accessibilité", exact: true }).click();
   const streamer = page
     .locator(".pause-dialog")
     .getByRole("button", { name: "Mode streamer", exact: true });
@@ -2544,3 +2614,311 @@ test("new zoom input interrupts an active center map transition", async ({
       .map((raw) => (JSON.parse(raw) as { type: string }).type),
   ).toEqual(["sync"]);
 });
+
+test("PauseMenu chunk failure shows a retry dialog and recovers on retry", async ({
+  page,
+}) => {
+  let failPauseChunk = true;
+  await page.route(
+    (url) => /\/PauseMenu(?:\.tsx|-[^/]+\.js)$/.test(url.pathname),
+    (route) => (failPauseChunk ? route.abort("failed") : route.continue()),
+  );
+  await page.goto("/");
+  await page.locator(".personal-settings-trigger").click();
+  const errorDialog = page.locator("dialog.pause-dialog[open]");
+  await expect(errorDialog).toBeVisible();
+  await expect(errorDialog.locator('[role="alert"]')).toBeVisible();
+  await expect(page.locator(".welcome-play")).toBeVisible();
+
+  failPauseChunk = false;
+  await Promise.all([
+    page.waitForEvent("load"),
+    errorDialog.getByRole("button", { name: "Réessayer" }).click(),
+  ]);
+  await expect(page.locator(".welcome-play")).toBeVisible();
+  await expect(page.locator("dialog.pause-dialog[open]")).toHaveCount(0);
+
+  await page.locator(".personal-settings-trigger").click();
+  const settingsDialog = page.locator("dialog.pause-dialog[open]");
+  await expect(
+    settingsDialog.getByRole("tab", { name: "Vidéo", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settingsDialog).toHaveCount(0);
+});
+
+test("HelpDialog chunk failure shows a retry dialog and recovers on retry", async ({
+  page,
+}) => {
+  let failHelpChunk = true;
+  await page.route(
+    (url) => /\/HelpDialog(?:\.tsx|-[^/]+\.js)$/.test(url.pathname),
+    (route) => (failHelpChunk ? route.abort("failed") : route.continue()),
+  );
+  await page.goto("/");
+  await page.locator(".help-button").click();
+  const errorDialog = page.locator("dialog.pause-dialog[open]");
+  await expect(errorDialog).toBeVisible();
+  await expect(errorDialog.locator("#help-load-error-heading")).toBeVisible();
+  await expect(errorDialog.locator('[role="alert"]')).toBeVisible();
+  await expect(page.locator(".welcome-play")).toBeVisible();
+
+  failHelpChunk = false;
+  await Promise.all([
+    page.waitForEvent("load"),
+    errorDialog.getByRole("button", { name: "Réessayer" }).click(),
+  ]);
+  await expect(page.locator(".welcome-play")).toBeVisible();
+  await expect(page.locator("dialog.pause-dialog[open]")).toHaveCount(0);
+
+  await page.locator(".help-button").click();
+  const helpDialog = page.locator("dialog.help-dialog[open]");
+  await expect(helpDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog).toHaveCount(0);
+});
+
+test("Escape closes popovers and nested dialogs without stealing focus to old tool triggers", async ({
+  page,
+}) => {
+  await enterMatch(page, { realClock: true });
+  const journalBtn = page.locator(
+    '.game-tools button[aria-label="Carnet de voyage"]',
+  );
+  await journalBtn.click();
+  await expect(page.locator("#game-tool-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#game-tool-panel")).toHaveCount(0);
+  await expect(journalBtn).toBeFocused();
+
+  const reactionBtn = page.locator(".reaction-avatar[popovertarget]").first();
+  await reactionBtn.click();
+  await expect(page.locator(".reaction-menu:popover-open")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".reaction-menu:popover-open")).toHaveCount(0);
+  await expect(journalBtn).not.toBeFocused();
+
+  const roomBtn = page.locator(
+    '.game-tools button[aria-label^="Inviter des joueurs"]',
+  );
+  await roomBtn.click();
+  await expect(page.locator("#game-tool-panel")).toBeVisible();
+  await page.locator('.game-tools button[aria-label="Comment jouer"]').click();
+  const helpDialog = page.locator("dialog.help-dialog[open]");
+  await expect(helpDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog).toHaveCount(0);
+  await expect(page.locator("#game-tool-panel")).toBeVisible();
+  await expect(journalBtn).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#game-tool-panel")).toHaveCount(0);
+  await expect(roomBtn).toBeFocused();
+
+  await openSettings(page);
+  await page.getByRole("radio", { name: "🇻🇳 Việt Nam", exact: true }).check();
+  await page.locator(".model-open").click();
+  const gallery = page.locator("dialog.model-gallery[open]");
+  await expect(gallery).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+  await expect(page.locator("dialog.pause-dialog[open]")).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Vidéo", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("selected tile clears when starting a second match in the same room", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value(contextId: string, options?: unknown) {
+        return contextId === "webgl" || contextId === "webgl2"
+          ? null
+          : Reflect.apply(original, this, [contextId, options]);
+      },
+    });
+  });
+  const match = await enterMatch(page, { flatBoard: true, realClock: true });
+  await page.locator(".flat-board button").nth(5).click();
+  const cityDialog = page.locator("dialog.city-card-dialog[open]");
+  await expect(cityDialog).toBeVisible();
+  await expect(cityDialog.locator("#city-card-title")).toHaveText("Naples");
+  await page.keyboard.press("Escape");
+  await expect(cityDialog).toHaveCount(0);
+
+  match.sendWelcome(null);
+  await expect(page.locator(".room-lobby")).toBeVisible();
+
+  const secondSnapshot: PublicState = {
+    ...match.snapshot,
+    gameId: match.snapshot.gameId,
+    activeSeat: 0,
+    properties: match.snapshot.properties.map((prop) =>
+      prop.tile === 1 || prop.tile === 5 ? { ...prop, owner: 0 } : prop,
+    ),
+    pending: {
+      kind: "host",
+      seat: 0,
+      deadline: Date.now() + 60_000,
+      targets: [1, 5],
+    },
+  };
+  match.sendWelcome(secondSnapshot);
+  const pickList = page.locator(".decision-pick .strip-list select");
+  await expect(pickList).toBeVisible();
+  await expect(pickList).toHaveValue("");
+  await pickList.selectOption("1");
+  await expect(pickList).toHaveValue("1");
+  await expect(page.locator(".decision-pick .decision-confirm")).toBeEnabled();
+});
+
+for (const seats of [4, 8] as const) {
+  test(`podium results layout (${seats} seats) across desktop and phone sizes`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const match = await enterMatch(page, {
+      seats,
+      realClock: true,
+      waitForScene: false,
+    });
+    const finished: PublicState = {
+      ...match.snapshot,
+      status: "finished",
+      pending: null,
+      result: {
+        winner: 0,
+        kind: "round-limit",
+        standings: match.snapshot.players.map((player, index) => ({
+          seat: player.seat,
+          netWorth: 2_500_000 - index * 200_000,
+        })),
+      },
+    };
+    match.sendWelcome(finished);
+
+    const winnerHeading = page.locator("#winner-heading");
+    const standings = page.locator(".standings li");
+    const showBoardBtn = page.getByRole("button", {
+      name: "Voir le plateau",
+      exact: true,
+    });
+    const backLobbyBtn = page.getByRole("button", {
+      name: "Retour au salon",
+      exact: true,
+    });
+    const leaveBtn = page.getByRole("button", {
+      name: "Quitter la salle",
+      exact: true,
+    });
+    await expect(winnerHeading).toBeVisible();
+    await expect(standings).toHaveCount(seats);
+    await expect(page.locator(".weather-label")).toBeHidden();
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      const overflowX = await page.evaluate(() => {
+        const stage = document.querySelector(".end-stage");
+        return {
+          doc: document.documentElement.scrollWidth > window.innerWidth,
+          stage: stage ? stage.scrollWidth > stage.clientWidth + 1 : false,
+        };
+      });
+      expect(overflowX).toEqual({ doc: false, stage: false });
+
+      for (const control of [
+        winnerHeading,
+        page.locator(".end-sheet"),
+        showBoardBtn,
+        backLobbyBtn,
+        leaveBtn,
+      ]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeVisible();
+        const box = await control.boundingBox();
+        expect(box).not.toBeNull();
+        if (box) {
+          expect(box.x).toBeGreaterThanOrEqual(-0.5);
+          expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
+          if (vp.width >= 1000) {
+            expect(box.y).toBeGreaterThanOrEqual(-0.5);
+            expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 0.5);
+          }
+        }
+      }
+
+      await page.locator(".end-stage").evaluate((el) => el.scrollTo(0, 0));
+      await page.screenshot({
+        path: `.local/verification/podium-${seats}-${vp.width}.png`,
+      });
+
+      const boxes = await page.evaluate(() => {
+        const groups: Array<{ group: string; selectors: string[] }> = [
+          { group: "scoreboard", selectors: [".game-tools", ".match-clock"] },
+          {
+            group: "title",
+            selectors: [".victory-call", "#winner-heading", ".victory-reason"],
+          },
+          { group: "tools", selectors: [".end-tools", ".end-tools button"] },
+          { group: "podium", selectors: [".podium-step", ".podium-pawn"] },
+          { group: "sheet", selectors: [".end-sheet", ".end-sheet button"] },
+          {
+            group: "chat",
+            selectors: [".room-chat", ".room-chat .chat-trigger"],
+          },
+        ];
+        return groups.flatMap(({ group, selectors }) =>
+          selectors.flatMap((selector) =>
+            Array.from(document.querySelectorAll(selector)).flatMap(
+              (el, index) => {
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) return [];
+                return [
+                  {
+                    group,
+                    label: `${selector}[${index}]`,
+                    x: r.x,
+                    y: r.y,
+                    w: r.width,
+                    h: r.height,
+                  },
+                ];
+              },
+            ),
+          ),
+        );
+      });
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          if (a.group === b.group) continue;
+          const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          expect(
+            overlapX > 0.5 && overlapY > 0.5,
+            `Overlap between ${a.label} and ${b.label} at ${vp.width}x${vp.height}`,
+          ).toBe(false);
+        }
+      }
+    }
+
+    await showBoardBtn.click();
+    await expect(
+      page.getByRole("button", { name: "Voir le podium", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Voir le podium", exact: true })
+      .click();
+    await expect(winnerHeading).toBeVisible();
+  });
+}

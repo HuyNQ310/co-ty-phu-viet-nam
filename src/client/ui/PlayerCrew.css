@@ -1,0 +1,73 @@
+/* Figurines peeking over the top edge of a dialog or settings floor.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+.player-crew {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: calc(100% + var(--line-w));
+  box-sizing: content-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2%;
+  height: var(--crew-height, 74px);
+  padding-top: var(--crew-height, 74px);
+  overflow-y: clip;
+  pointer-events: none;
+}
+
+.player-crew > span {
+  --sink: 12%;
+  flex: 0 1 var(--crew-height, 74px);
+  min-width: 0;
+  transform: translateY(var(--sink));
+}
+
+.player-crew > span:nth-child(even) {
+  --sink: 18%;
+}
+
+.player-crew > span svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* They take turns ducking behind the edge and popping back up. */
+:root:not([data-reduced-motion="true"])
+  .player-crew
+  > span:not([data-mood="asleep"]) {
+  animation: crew-look 5.6s ease-in-out calc(var(--place) * -1.7s) infinite;
+}
+
+@keyframes crew-look {
+  0%,
+  78%,
+  100% {
+    transform: translateY(var(--sink));
+  }
+  84% {
+    transform: translateY(calc(var(--sink) + 36%));
+  }
+  92% {
+    transform: translateY(calc(var(--sink) - 7%));
+  }
+}
+
+/* Asleep, they only breathe. */
+:root:not([data-reduced-motion="true"])
+  .player-crew
+  > span[data-mood="asleep"] {
+  animation: crew-breathe 3.6s ease-in-out calc(var(--place) * -0.9s) infinite;
+}
+
+@keyframes crew-breathe {
+  0%,
+  100% {
+    transform: translateY(var(--sink));
+  }
+  50% {
+    transform: translateY(calc(var(--sink) + 6%));
+  }
+}

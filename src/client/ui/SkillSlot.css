@@ -1,36 +1,84 @@
-/* A player's own skill card, docked to the inner edge of their HUD. */
-.skill-slot {
-  position: absolute;
-  z-index: 4;
-  left: 0;
-}
-.player-card:is(
-    [data-seat="2"],
-    [data-seat="3"],
-    [data-seat="5"],
-    [data-seat="7"]
-  )
+/* A player's own skill card, docked to the inner edge of their HUD on desktop. */
+@media (min-width: 1051px) {
   .skill-slot {
-  left: auto;
-  right: 0;
-}
-.player-card:is(
-    [data-seat="0"],
-    [data-seat="3"],
-    [data-seat="6"],
-    [data-seat="7"]
-  )
-  .skill-slot {
-  bottom: calc(100% + 8px);
-}
-.player-card:is(
-    [data-seat="1"],
-    [data-seat="2"],
-    [data-seat="4"],
-    [data-seat="5"]
-  )
-  .skill-slot {
-  top: calc(100% + 8px);
+    position: absolute;
+    z-index: 4;
+    left: 0;
+  }
+  .player-card:is(
+      [data-corner$="right"],
+      [data-seat="2"],
+      [data-seat="3"],
+      [data-seat="5"],
+      [data-seat="7"]
+    )
+    .skill-slot {
+    left: auto;
+    right: 0;
+  }
+  .player-card:is(
+      [data-corner^="bottom"],
+      [data-seat="0"],
+      [data-seat="3"],
+      [data-seat="4"],
+      [data-seat="7"]
+    )
+    .skill-slot {
+    bottom: calc(100% + 8px);
+    top: auto;
+  }
+  .player-card:is(
+      [data-corner^="top"],
+      [data-seat="1"],
+      [data-seat="2"],
+      [data-seat="5"],
+      [data-seat="6"]
+    )
+    .skill-slot {
+    top: calc(100% + 8px);
+    bottom: auto;
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner^="bottom"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 26px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="bottom-left"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="bottom-left"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 84px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="1"][data-corner^="bottom"]
+    .skill-slot {
+    bottom: calc(100% + 14px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner^="top"]
+    .skill-slot {
+    top: calc(var(--hang) + 100% + 26px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="top-left"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="top-left"]
+    .skill-slot {
+    top: calc(var(--hang) + 100% + 84px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="top-right"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="top-right"]
+    .skill-slot {
+    top: calc(var(--hang) + 100% + 84px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="1"][data-corner^="top"]
+    .skill-slot {
+    top: calc(100% + 14px);
+  }
 }
 .skill-slot-card {
   position: relative;
@@ -40,21 +88,22 @@
   width: max-content;
   max-width: 232px;
   padding: 4px 12px 4px 4px;
-  border: 2px solid #c9d3d2;
-  border-radius: 12px;
-  background: #fffaf0;
-  color: #173b45;
+  border: var(--outline);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--nuit);
   font: inherit;
   text-align: left;
   cursor: help;
-  box-shadow: 0 3px 0 #173b4533;
+  box-shadow: inset 0 -3px 0 var(--surface-deep);
 }
 .skill-slot[data-ready="true"] .skill-slot-card {
-  border-color: #f4b740;
-  box-shadow: 0 3px 0 #b87b14;
+  border-color: var(--edge);
+  background: var(--yellow-soft);
+  box-shadow: inset 0 -3px 0 var(--yellow-lip);
 }
 .skill-slot-card:focus-visible {
-  outline: 3px solid #287aa7;
+  outline: 3px solid var(--violet);
   outline-offset: 2px;
 }
 .skill-slot .skill-art {
@@ -77,77 +126,113 @@
   white-space: nowrap;
 }
 .skill-slot-copy small {
-  color: #52676d;
+  color: var(--nuit-soft);
   font-size: 12px;
   font-weight: 700;
 }
 .skill-slot[data-ready="true"] .skill-slot-copy small {
-  color: #166a42;
+  color: var(--mint-text);
 }
 .skill-slot-rest {
   display: none;
 }
 .skill-slot-tip {
-  position: absolute;
-  z-index: 30;
-  left: 0;
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-tooltip);
   width: 248px;
+  max-width: calc(100vw - 24px);
+  margin: 0;
   padding: 10px 12px;
-  border-radius: 12px;
-  background: #173b45;
-  color: #fffaf0;
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--nuit);
+  color: var(--surface);
   font-size: 13px;
   line-height: 1.4;
-  visibility: hidden;
-  opacity: 0;
   pointer-events: none;
-  box-shadow: 0 8px 22px #0f2c3a4d;
 }
 .skill-slot-tip p {
   margin: 4px 0;
 }
-.skill-slot-card:is(:hover, :focus-visible, :focus) + .skill-slot-tip {
-  visibility: visible;
-  opacity: 1;
+@media (min-width: 1051px) {
+  /* The chat box sits on this corner's HUD, so the card stands beside it. */
+  .player-card[data-corner="bottom-right"] .skill-slot {
+    right: calc(100% + 8px);
+    left: auto;
+    bottom: 0;
+    top: auto;
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-corner="bottom-right"]
+    .skill-slot {
+    right: 0;
+    bottom: calc(100% + 124px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner="bottom-right"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 124px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="bottom-right"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="bottom-right"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 182px);
+  }
+  /* Speech leaves room for the card it would otherwise cover. */
+  .player-card:has(.skill-slot)[data-corner^="bottom"] .player-speech {
+    bottom: calc(100% + 68px);
+  }
+  .player-card:has(.skill-slot)[data-corner^="top"] .player-speech {
+    top: calc(100% + 68px);
+  }
 }
-.player-card:is(
-    [data-seat="2"],
-    [data-seat="3"],
-    [data-seat="5"],
-    [data-seat="7"]
-  )
-  .skill-slot-tip {
-  left: auto;
-  right: 0;
-}
-.player-card:is(
-    [data-seat="0"],
-    [data-seat="3"],
-    [data-seat="6"],
-    [data-seat="7"]
-  )
-  .skill-slot-tip {
-  bottom: calc(100% + 8px);
-}
-.player-card:is(
-    [data-seat="1"],
-    [data-seat="2"],
-    [data-seat="4"],
-    [data-seat="5"]
-  )
-  .skill-slot-tip {
-  top: calc(100% + 8px);
-}
-/* The chat box sits on this corner's HUD, so the card stands beside it. */
-.player-card[data-seat="3"] .skill-slot {
-  right: calc(100% + 8px);
-  bottom: 0;
-}
-/* Speech leaves room for the card it would otherwise cover. */
-.player-card:has(.skill-slot)[data-seat="0"] .player-speech {
-  bottom: calc(100% + 68px);
-}
-.player-card:has(.skill-slot):is([data-seat="1"], [data-seat="2"])
-  .player-speech {
-  top: calc(100% + 68px);
+@media (max-width: 1050px) {
+  .game-shell .player-roster .player-card[data-seat] .skill-slot {
+    position: absolute;
+    top: auto;
+    right: auto;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+  }
+  .game-shell .skill-slot-card {
+    padding: 0;
+    border-width: 1px;
+    border-radius: 7px;
+  }
+  .game-shell .skill-slot .skill-art {
+    width: 20px;
+    height: 20px;
+  }
+  .game-shell .skill-slot-copy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .game-shell .skill-slot-rest {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .game-shell
+    .player-roster
+    .player-card[data-seat]
+    .skill-slot-tip:popover-open {
+    position: fixed;
+    inset: auto 12px calc(var(--foot, 104px) + 8px);
+    width: fit-content;
+    height: auto;
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--foot, 104px) - 24px);
+    overflow: auto;
+    margin: 0 auto;
+  }
 }

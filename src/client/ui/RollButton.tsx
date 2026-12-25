@@ -1,39 +1,51 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { diceThrow } from "../dice-throw.js";
 import { translate as t } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
-import Icon from "./Icon.js";
+import RollDice from "./RollDice.js";
+import { useLasting } from "./useLasting.js";
 import "./RollButton.css";
 
 export function throwStrength(ms: number) {
   return Math.round(Math.max(0, Math.min(1, ms / 1200)) * 100);
 }
 
+/**
+ * Primary dice roll button with optional hold-to-charge throw power and
+ * Grand Jeu tumbling dice illustration.
+ * Adapted from Polytour (Apache-2.0); see NOTICE.
+ */
 export default function RollButton({
   disabled,
+  waiting = false,
   reason,
+  again = false,
   label,
   roll,
 }: {
   disabled?: boolean;
+  waiting?: boolean;
   reason?: string;
+  again?: boolean;
   label: string;
   roll: (power: number) => void;
 }) {
   const [power, setPower] = useState<number | null>(null);
   const displayed = useRef(0);
-  const start = useRef<number | null>(null),
-    frame = useRef(0),
-    pointerDown = useRef(false),
-    skipNextClick = useRef(false);
+  const start = useRef<number | null>(null);
+  const frame = useRef(0);
+  const pointerDown = useRef(false);
+  const skipNextClick = useRef(false);
+
   function cancel() {
     cancelAnimationFrame(frame.current);
     start.current = null;
     pointerDown.current = false;
     setPower(null);
   }
+
   function releaseThrow() {
-    if (disabled) {
+    if (disabled || waiting) {
       cancel();
       return;
     }
@@ -41,21 +53,23 @@ export default function RollButton({
     cancel();
     roll(value);
   }
+
   useEffect(() => {
     const reset = () => {
       cancelAnimationFrame(frame.current);
       start.current = null;
       setPower(null);
     };
-    if (disabled) reset();
+    if (disabled || waiting) reset();
     window.addEventListener("blur", reset);
     return () => {
       cancelAnimationFrame(frame.current);
       window.removeEventListener("blur", reset);
     };
-  }, [disabled]);
+  }, [disabled, waiting]);
+
   function charge() {
-    if (disabled || start.current !== null) return;
+    if (disabled || waiting || start.current !== null) return;
     start.current = performance.now();
     const tick = () => {
       if (start.current === null) return;
@@ -66,11 +80,16 @@ export default function RollButton({
     };
     tick();
   }
+
   const hint = t(
     "Maintenez pour charger",
     "Hold to add power",
     "Giữ để tăng lực",
   );
+  const lasting = useLasting(waiting);
+  const busy = Boolean(disabled || waiting);
+  const showUnavailable = Boolean(disabled || lasting);
+
   return (
     <div
       className="roll-control"
@@ -82,18 +101,25 @@ export default function RollButton({
             power === null ? undefined : `scale(${1 + power / 1000})`,
           "--roll-shake":
             power === null ? "0px" : `${((power / 100) * 2.8).toFixed(1)}px`,
-        } as React.CSSProperties
+        } as CSSProperties
       }
     >
+      {again && (
+        <p className="roll-again toy-tag" role="status">
+          {t("Double ! Rejouez", "Doubles! Roll again", "Gieo đôi! Gieo tiếp")}
+        </p>
+      )}
       <ActionButton
         type="button"
         className="button primary roll-button"
         disabled={disabled}
+        waiting={waiting}
         disabledReason={reason}
+        waitingReason={reason}
         aria-label={label}
         aria-description={hint}
         onPointerDown={(e) => {
-          if (!disabled && e.isPrimary && e.button === 0) {
+          if (!busy && e.isPrimary && e.button === 0) {
             e.currentTarget.setPointerCapture?.(e.pointerId);
             pointerDown.current = true;
             skipNextClick.current = false;
@@ -105,7 +131,6 @@ export default function RollButton({
           if (e.currentTarget.hasPointerCapture?.(e.pointerId))
             e.currentTarget.releasePointerCapture?.(e.pointerId);
           pointerDown.current = false;
-          skipNextClick.current = true;
           const bounds = e.currentTarget.getBoundingClientRect();
           if (
             e.clientX < bounds.left ||
@@ -114,7 +139,10 @@ export default function RollButton({
             e.clientY > bounds.bottom
           )
             cancel();
-          else releaseThrow();
+          else {
+            skipNextClick.current = true;
+            releaseThrow();
+          }
         }}
         onPointerCancel={cancel}
         onBlur={cancel}
@@ -130,10 +158,10 @@ export default function RollButton({
           releaseThrow();
         }}
       >
-        <Icon name="dice" size={24} />
-        {t("Lancer", "Roll", "Gieo")}
+        <RollDice />
+        <span className="roll-label">{t("Lancer", "Roll", "Gieo")}</span>
       </ActionButton>
-      {!disabled && (
+      {!showUnavailable && (
         <div className="throw-strength" aria-hidden="true">
           {power === null ? (
             hint

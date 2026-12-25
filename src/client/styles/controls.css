@@ -80,7 +80,7 @@
 }
 :is(.button, .text-button, .icon-button, .toy-button):is(
   :disabled,
-  [aria-disabled="true"]
+  [aria-disabled="true"]:where(:not([data-brief]))
 ) {
   --fill: var(--off);
   --hover: var(--off);
@@ -259,23 +259,31 @@ input::placeholder {
   box-shadow: inset 0 -4px 0 var(--off-lip);
   transform: none;
 }
+.toy-slider:disabled::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--off-lip) var(--setting-progress, 0%),
+    var(--surface-soft) var(--setting-progress, 0%)
+  );
+}
 
 /* Segmented radio pills. */
 .toy-segments {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 3px;
   border: var(--outline-s);
   border-radius: 14px;
   background: var(--surface-soft);
 }
 .toy-segment {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 12px;
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 4px 8px 6px;
   border: var(--line-w-s) solid transparent;
   border-radius: 10px;
   font-family: var(--font-display);
@@ -366,8 +374,41 @@ input::placeholder {
   box-shadow: inset 0 -6px 0 var(--violet-deep);
   color: #ffffff;
 }
+.toy-plate h2 {
+  font-size: 40px;
+  line-height: 1.05;
+}
+.toy-plate p {
+  margin-top: 5px;
+  font-weight: 700;
+}
+.toy-plate button {
+  align-self: flex-start;
+}
+@media (max-width: 860px) {
+  .toy-plate {
+    padding-left: 18px;
+  }
+  .toy-plate h2 {
+    font-size: 30px;
+  }
+}
 .toy-plate button:focus-visible {
   outline-color: #ffffff;
+}
+.print {
+  padding: 1.1em 1.1em 1.7em;
+  border: var(--outline);
+  border-radius: 2.4em;
+  background: var(--surface);
+  box-shadow: inset 0 -0.7em 0 var(--surface-deep);
+}
+.print > :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--outline);
+  border-radius: 1.5em;
 }
 .toy-tag {
   display: inline-flex;
@@ -382,6 +423,97 @@ input::placeholder {
   font-size: var(--text-s);
   line-height: 1.2;
   white-space: nowrap;
+}
+
+/* The part of a card that holds its picture. The card sets --card-radius; the
+   line between the two parts is the bay's own border, which reaches the outline
+   at both ends and stays smooth. */
+.bay {
+  --bay-radius: calc(var(--card-radius) - var(--line-w));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0 solid var(--edge);
+  background: var(--tint, var(--sky-soft));
+}
+.bay[data-side="left"] {
+  border-right-width: var(--line-w);
+  border-radius: var(--bay-radius) 0 0 var(--bay-radius);
+}
+.bay[data-side="top"] {
+  border-bottom-width: var(--line-w);
+  border-radius: var(--bay-radius) var(--bay-radius) 0 0;
+}
+
+/* A printed picture to hold: white paper with a lip, and a line round the
+   print. Sized in em by what carries it. */
+.print {
+  padding: 1.1em 1.1em 1.7em;
+  border: var(--outline);
+  border-radius: 2.4em;
+  background: var(--surface);
+  box-shadow: inset 0 -0.7em 0 var(--surface-deep);
+}
+.print > :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--outline);
+  border-radius: 1.5em;
+}
+
+/* The point of a bubble, on its top edge or its foot: one shape for the line
+   and one for the fill, which opens the outline cleanly where the two meet. The
+   bubble sets --point, its place along the edge, --point-fill and --half, the
+   half width. */
+.pointed {
+  --half: 17px;
+}
+.pointed::before,
+.pointed::after {
+  --cut: calc(var(--line-w) * 1.414);
+  content: "";
+  position: absolute;
+  left: calc(var(--point) - var(--half));
+  width: calc(var(--half) * 2);
+  height: var(--half);
+  background: var(--edge);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.pointed::after {
+  height: calc(var(--half) + 1px);
+  background: var(--point-fill);
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    calc(100% - var(--cut)) 1px,
+    50% calc(100% - var(--cut)),
+    var(--cut) 1px
+  );
+}
+.pointed[data-point="down"]::before {
+  top: 100%;
+}
+.pointed[data-point="down"]::after {
+  top: calc(100% - 1px);
+}
+.pointed[data-point="up"]::before {
+  bottom: 100%;
+  scale: 1 -1;
+}
+.pointed[data-point="up"]::after {
+  bottom: calc(100% - 1px);
+  scale: 1 -1;
+}
+/* Forced colours empty both shapes: the fill would only cut the outline. */
+@media (forced-colors: active) {
+  .pointed::after {
+    display: none;
+  }
+  .pointed::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
 dialog::backdrop {
@@ -415,4 +547,16 @@ dialog::backdrop {
 }
 .icon .bold {
   stroke-width: 3.4;
+}
+
+.coin-symbol {
+  flex-shrink: 0;
+  width: 0.92em;
+  height: 0.92em;
+}
+.coin-symbol .coin-shine {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }

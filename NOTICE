@@ -25,7 +25,82 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
 - src/client/ui/Lobby.tsx and src/client/ui/Lobby.css (lobby layout, ticket room code, and launch/rules bar)
 - src/client/ui/RoomPeople.tsx and src/client/ui/RoomPeople.css (lobby seat cards, open seats, and waiting room)
 - src/client/ui/RoomSettings.tsx and src/client/ui/RoomSettings.css (quick settings and rules controls)
+- src/client/ui/PauseMenu.tsx and src/client/ui/PauseMenu.css (pause plate, vote avatars, and leave confirmation)
+- src/client/ui/SettingsPanel.tsx and src/client/ui/SettingsPanel.css (vertical settings rail, sliding tab marker, and panel layout)
+- src/client/ui/VideoSettings.tsx, src/client/ui/AccessibilitySettings.tsx, src/client/ui/DebugSettings.tsx, src/client/ui/DebugSettings.css, and src/client/ui/SegmentedSetting.tsx
+- src/client/ui/PlayerCrew.tsx and src/client/ui/PlayerCrew.css (peeking figurines adapted to this project's SVG/GLB portraits)
+- src/client/ui/HelpDialog.tsx, src/client/ui/HelpDialog.css, src/client/ui/LuckCardHelp.tsx, src/client/ui/LuckCardHelp.css, src/client/ui/DrawnCard.tsx, and src/client/ui/DrawnCard.css (illustrated two-page rule book and luck-card detail modal)
 - src/client/App.css (header bar and lobby shell layout)
+- src/client/preload.ts (on-demand MatchView loader and lobby preload)
+- src/client/ui/MatchView.tsx and src/client/ui/MatchView.css (in-match shell,
+  alerts region, lazy overlays, and viewport zoom)
+- src/client/ui/PlayerHud.tsx and src/client/ui/PlayerHud.css (corner/rail
+  player seats, animated balance digits, money transfers, 4/6/8 seat grids)
+- src/client/ui/TurnRing.tsx (SVG turn timer arc around player medallion)
+- src/client/ui/table.ts (4/6/8 corner and side seat placements)
+- src/client/ui/Scoreboard.tsx and src/client/ui/Scoreboard.css (9-tool bar,
+  centered match clock, absent/bot takeover badges, and match news anchor)
+- src/client/ui/MatchClock.tsx and src/client/ui/match-clock.ts (match clock and
+  turn-countdown tone)
+- src/client/ui/Championship.tsx and src/client/ui/Championship.css (monopoly
+  and beach-line progress pips)
+- src/client/ui/MatchNews.tsx and src/client/ui/MatchNews.css (floating table
+  notices and join-request prompt)
+- src/client/ui/ToolDrawer.css (in-match drawer container for log, randomness,
+  and absent/bot tools)
+- src/client/ui/game-log.tsx (event-stream formatting for match log entries)
+- src/client/ui/RandomnessPanel.tsx and src/client/ui/RandomnessPanel.css (dice
+  proof inspector and verification panel)
+- src/client/ui/DiceFaces.tsx and src/client/ui/DiceFaces.css (inline rolled
+  die faces for log and proof entries)
+- src/client/ui/NetworkStatus.css (connection badge styling)
+- src/client/ui/AbsentPlayers.tsx and src/client/ui/AbsentPlayers.css (offline
+  player banner and hand-over/kick controls)
+- src/client/ui/BotTakeover.tsx and src/client/ui/BotTakeover.css (bot seat
+  takeover list)
+- src/client/ui/MatchResults.tsx, src/client/ui/MatchResults.css, and
+  src/client/ui/VictoryArt.tsx (end-of-match podium, confetti, standings, and
+  board inspection toggle)
+- src/client/ui/BoardFallback.tsx and src/client/ui/BoardFallback.css (32/40/48-
+  tile accessible flat board with disasters, wanted markers, and flood boats)
+- src/client/ui/Digits.tsx, src/client/ui/CoinIcon.tsx, src/client/ui/PriceLabel.css,
+  src/client/ui/useLeaving.ts, src/client/ui/useMoneyMoves.ts,
+  src/client/ui/counted-cash.ts, src/client/ui/tint.ts, and
+  src/client/ui/match-pictures.ts (HUD helpers and currency display)
+- src/client/ui/notice/victory.webp, src/client/ui/notice/tint-victory.webp,
+  and src/client/ui/cards/stadium-call.webp (match results and celebration art)
+- src/client/ui/Notice.tsx and src/client/ui/Notice.css (unaffordable notice
+  stage adapted around existing chibi-vietnam notice illustration)
+- src/client/ui/Show.tsx and src/client/ui/Show.css (full-stage comic ray
+  presentation for notices and Chance/Tax moments)
+- src/client/ui/CardMoment.tsx (Chance and Tax drawn-card reading moments)
+- src/client/ui/HeldCardHand.tsx and src/client/ui/HeldCardHand.css (kept-card
+  mini chips and hover preview tooltips using CardArt vector art)
+- src/client/ui/RentEffects.tsx, src/client/ui/RentEffects.css, and
+  src/client/ui/rent-effects.ts (rent modifier badges on deeds and trays)
+- src/client/ui/SpaceArt.tsx, src/client/ui/SpaceArt.css,
+  src/client/ui/SpaceCard.tsx, and src/client/ui/SpaceCard.css (special space
+  artwork and structured rules card including Tai Xiu and Vietnam prison)
+- src/client/ui/CityCard.tsx, src/client/ui/CityCard.css, and
+  src/client/ui/CityIllustration.tsx (two-column title deed card with building
+  miniatures, disaster/power-cut notices, and landmark gallery)
+- src/client/ui/Tray.css, src/client/ui/DecisionTimer.tsx,
+  src/client/ui/decision-copy.ts, src/client/ui/decision-shortfall.ts,
+  src/client/ui/DecisionTray.tsx, src/client/ui/DecisionTray.css,
+  src/client/ui/PickStrip.tsx, src/client/ui/SaleStrip.tsx,
+  src/client/ui/DecisionStrip.css, src/client/ui/DecisionPanel.tsx, and
+  src/client/ui/DecisionPanel.css (bottom decision tray, board-pick and
+  forced-sale strips, auction/Tai Xiu modals, and minimized dock)
+- src/client/ui/RollButton.tsx, src/client/ui/RollButton.css,
+  src/client/ui/RollDice.tsx, src/client/ui/Market.css,
+  src/client/ui/SkillSlot.css, and src/client/ui/FlatDice.css (primary dice
+  roll control with tumbling vector dice and throw-power gauge)
+- src/client/ui/PriceLabel.tsx, src/client/ui/ActionButton.tsx,
+  src/client/ui/useLeaving.ts, src/client/ui/useLasting.ts,
+  src/client/ui/keyboard-focus.ts, src/client/ui/skip-key.ts,
+  src/client/ui/tray-motion.ts, src/client/ui/board-spots.ts,
+  src/client/ui/useBoardFocus.ts, and src/client/board-view.ts (tray focus,
+  leave-animation tracking, and board focus clearing helpers)
 - index.html (hidden SVG `#ink` filter definition only)
 
 Adapted audio components and scripts from commit 8ffc420:
@@ -76,8 +151,10 @@ Third-party assets and fonts:
      Commons Attribution 4.0 (CC BY 4.0), trimmed, normalized, and re-encoded
      to Opus WebM.
    - Sound effects by Kenney, CapsLok, madvedj, Mateusz_Chenc, jack126guy,
-     Joseph Sardin, Dj Lio, strongbot, EpicWizard, and AlaskaRobotics,
-     dedicated under CC0 1.0 Universal, normalized and re-encoded to Opus WebM.
+     Joseph Sardin, Qvantor, Heigh-hoo, strongbot, EpicWizard, and
+     AlaskaRobotics, dedicated under CC0 1.0 Universal, normalized and
+     re-encoded to Opus WebM (`public/assets/audio/travel.webm` mixes Qvantor's
+     cabin chime with Heigh-hoo's passing airliner from Polytour commit `2bf6607`).
    - Full per-file attributions and source URLs are listed in
      `public/assets/audio/CREDITS.md` and `src/client/audio/catalogue.ts`.
 

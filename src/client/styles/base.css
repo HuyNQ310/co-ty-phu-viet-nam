@@ -123,6 +123,20 @@ a {
   background: var(--red);
 }
 
+[data-leaving] {
+  pointer-events: none;
+}
+@keyframes leave-fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Respect both the in-app reduced-motion toggle and OS preference. */
 :root:root[data-reduced-motion="true"] {
   *,
@@ -171,5 +185,24 @@ a {
   html:root[lang] .toy-switch:checked {
     border-color: ButtonText;
     background: Highlight;
+  }
+  html:root[lang] .choice-card,
+  html:root[lang] .sale-tile-quote,
+  html:root[lang] .sale-gauge > span {
+    border-color: ButtonText;
+    background: Canvas;
+    box-shadow: none;
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+  html:root[lang] .choice-card[aria-pressed="true"],
+  html:root[lang] .sale-tile-quote[aria-pressed="true"] {
+    border-color: ButtonText;
+    background: Highlight;
+    color: HighlightText;
+  }
+  html:root[lang] .choice-card[aria-pressed="true"] :is(strong, em, span),
+  html:root[lang] .sale-tile-quote[aria-pressed="true"] :is(strong, em, span) {
+    color: HighlightText;
   }
 }

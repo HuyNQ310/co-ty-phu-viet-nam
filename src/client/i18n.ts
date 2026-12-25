@@ -86,3 +86,7 @@ const vietnamese: Record<string, string> = {
 export function isVietnamBoard() {
   return getSettings().boardMap === "vietnam";
 }
+
+/** "de" before a French name, shortened before a vowel: d’Atlas, de Milo. */
+export const ofName = (name: string) =>
+  /^[aeiouyàâéèêëîïôöùûü]/i.test(name) ? `d’${name}` : `de ${name}`;

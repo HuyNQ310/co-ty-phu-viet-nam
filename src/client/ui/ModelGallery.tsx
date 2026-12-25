@@ -52,6 +52,9 @@ export default function ModelGallery({
         ref={dialog}
         onClose={() => setOpen(false)}
         onCancel={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") e.stopPropagation();
+        }}
       >
         {open && (
           <>

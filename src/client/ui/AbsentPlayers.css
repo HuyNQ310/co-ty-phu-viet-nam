@@ -1,0 +1,4 @@
+/* Adapted from Polytour (Apache-2.0); see NOTICE. */
+.match-news[data-news="leader"] {
+  --icon-tone: var(--yellow);
+}

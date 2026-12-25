@@ -440,10 +440,10 @@ async function dismissMatchIntros(page: Page) {
   }
 }
 
-async function startMatchAndAwaitTurn(page: Page) {
+async function startMatchAndAwaitTurn(page: Page, seats: 4 | 8 = 4) {
   await page.locator(".room-lobby-main .welcome-play").click();
   await expect(page.locator(".game-shell")).toBeVisible();
-  await expect(page.locator(".player-card")).toHaveCount(4);
+  await expect(page.locator(".player-card")).toHaveCount(seats);
 
   await dismissMatchIntros(page);
   // Wait for player 0's turn so Roll/Skill/Bank controls are rendered and measurable.
@@ -470,14 +470,13 @@ async function verifyInGame(page: Page, vp: Viewport) {
 
   const topCluster: Locator[] = [
     page.locator(".match-topbar"),
-    page.locator(".game-tools"),
+    page.locator(".game-tools .game-tool-button"),
     page.locator(".room-chat"),
   ];
   if (await page.locator(".weather-label").isVisible()) {
     topCluster.push(page.locator(".weather-label"));
   }
   await expectNoOverlap(topCluster, 4);
-  await expectNoOverlap(page.locator(".game-tools .game-tool-button"), 2);
 
   const actionControls: Locator[] = [page.locator(".roll-button")];
   if (await page.locator(".skill-button").isVisible()) {
@@ -817,7 +816,7 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
   await page.locator('.game-tools button[aria-label="Menu tạm dừng"]').click();
   const pauseDialog = page.locator("dialog.pause-dialog[open]");
   await expect(pauseDialog).toBeVisible();
-  await expect(page.locator(".match-topbar button")).toBeVisible();
+  await expect(page.locator(".scoreboard .match-paused")).toBeVisible();
   await expectNoOverlap(
     [
       page.locator(".match-topbar"),
@@ -905,3 +904,136 @@ test("waiting room and chat trigger do not overlap at 1024x768", async ({
   await switchLocale(page, "fr");
   await expectTopbarRightRow(page, vp, 5);
 });
+
+for (const seats of [4, 8] as const) {
+  test(`in-match HUD layout (${seats} seats) across desktop and mobile sizes`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await switchToVietnamese(page);
+    await page
+      .locator(".welcome-copy > fieldset.map-choice button")
+      .nth(seats === 8 ? 2 : 0)
+      .click();
+    await page.locator("#player-name").fill("An Khang");
+    await page.locator(".welcome-play").click();
+    await expect(page.locator(".room-lobby")).toBeVisible();
+    await expect(
+      page.locator('.lobby-connection .connection-dot[data-state="online"]'),
+    ).toBeVisible({ timeout: 30_000 });
+    await startMatchAndAwaitTurn(page, seats);
+
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ] as const) {
+      await page.setViewportSize(vp);
+
+      await expectNoHorizontalOverflow(page);
+      await expectContainedInViewport(page.locator(".player-card"), vp);
+      await expectNoOverlap(page.locator(".player-card"));
+
+      const orderBadges = page.locator(".player-card .player-order");
+      await expect(orderBadges).toHaveCount(seats);
+      for (let i = 0; i < seats; i++) {
+        await expect(orderBadges.nth(i)).toBeVisible();
+        await expect(orderBadges.nth(i)).toHaveAccessibleName(/Thứ tự lượt:/);
+      }
+
+      const toolButtons = page.locator(".game-tools .game-tool-button");
+      const toolCount = await toolButtons.count();
+      expect(toolCount).toBe(9);
+      for (let i = 0; i < toolCount; i++) {
+        const btn = toolButtons.nth(i);
+        await expect(btn).toBeVisible();
+        const box = await btn.boundingBox();
+        expect(box).not.toBeNull();
+        if (!box) continue;
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        const uncovered = await btn.evaluate(
+          (el, { x, y }) => {
+            const hit = document.elementFromPoint(x, y);
+            return hit !== null && (el === hit || el.contains(hit));
+          },
+          { x: cx, y: cy },
+        );
+        expect(
+          uncovered,
+          `Toolbar button ${i} centre (${cx.toFixed(1)}, ${cy.toFixed(1)}) is covered at ${vp.width}x${vp.height}`,
+        ).toBe(true);
+      }
+      await expectNoOverlap([
+        page.locator(".match-topbar"),
+        page.locator(".game-tools .game-tool-button"),
+      ]);
+
+      const weather = page.locator(".weather-label");
+      await expect(weather).toBeVisible();
+      await expectContainedInViewport(weather, vp);
+      const weatherBox = await weather.boundingBox();
+      expect(weatherBox).not.toBeNull();
+      if (weatherBox) {
+        expect(weatherBox.height).toBeLessThanOrEqual(60);
+      }
+      await expectNoOverlap([weather, page.locator(".player-card")]);
+
+      const ownCard = page.locator(".player-card[data-own]");
+      const ownMedallion = ownCard.locator(".player-medallion");
+      await expect(ownCard).toBeVisible();
+      await expect(ownMedallion).toBeVisible();
+      const ownCardBox = await ownCard.boundingBox();
+      const ownMedallionBox = await ownMedallion.boundingBox();
+      expect(ownCardBox).not.toBeNull();
+      expect(ownMedallionBox).not.toBeNull();
+      if (ownCardBox && ownMedallionBox) {
+        expect(ownMedallionBox.height).toBeLessThanOrEqual(
+          ownCardBox.height * 1.25,
+        );
+      }
+      await expectNoOverlap([
+        ownMedallion,
+        page.locator(".player-card:not([data-own])"),
+        page.locator(".game-tools"),
+      ]);
+
+      const skillCard = page.locator(".skill-slot-card");
+      await expect(skillCard).toBeVisible();
+      await expectContainedInViewport(skillCard, vp);
+      await expectNoOverlap([
+        skillCard,
+        page.locator(".player-card .player-name"),
+        page.locator(".room-chat"),
+      ]);
+      await expectNoOverlap([
+        skillCard,
+        page.locator(".player-card .player-cash"),
+      ]);
+      await expectNoOverlap(
+        [
+          page.locator(".player-card .player-name"),
+          page.locator(".player-card .player-money"),
+        ],
+        0,
+      );
+
+      const chat = page.locator(".room-chat");
+      await expect(chat).toBeVisible();
+      await expectContainedInViewport(chat, vp);
+      await expectNoOverlap([chat, page.locator(".player-card")]);
+
+      await expectNoOverlap([
+        page.locator(".player-card .player-money"),
+        page.locator(".player-card .player-tags"),
+      ]);
+      await maybeScreenshot(
+        page,
+        `match-${seats}seat-${vp.width}x${vp.height}`,
+      );
+    }
+  });
+}

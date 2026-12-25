@@ -1,0 +1,1004 @@
+/* A player is a physical set in a corner: a medallion whose ring is the turn
+   clock, a ribbon with the name, and a money capsule tucked behind it with
+   small tags hanging from its edge. Right corners mirror the left ones.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+.player-roster {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-hud);
+  pointer-events: none;
+}
+.player-card {
+  --tone: var(--player-color);
+  --hud-dark: var(--player-shade, var(--nuit));
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  transition: translate var(--medium) var(--ease-out);
+}
+@media (min-width: 1051px) {
+  .player-card {
+    --medallion: 92px;
+    --edge: 14px;
+    --hang: 112px;
+    position: absolute;
+    height: var(--medallion);
+    max-width: 358px;
+    padding-right: 8px;
+  }
+  .player-card[data-own] {
+    --medallion: 104px;
+  }
+  .player-card[data-corner^="top"] {
+    top: calc(var(--edge) + var(--stack) * var(--hang));
+  }
+  .player-card[data-corner^="bottom"] {
+    bottom: calc(var(--edge) + var(--stack) * var(--hang));
+  }
+  .player-card[data-corner$="left"] {
+    left: var(--edge);
+  }
+  .player-card[data-corner$="right"] {
+    right: calc(var(--edge) - 8px);
+    flex-direction: row-reverse;
+  }
+}
+
+.player-medallion {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  width: var(--medallion);
+  height: var(--medallion);
+  transition: transform var(--slow) var(--ease-spring);
+}
+.player-card.active .player-medallion {
+  transform: scale(1.13);
+}
+.player-timer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.player-timer-edge {
+  fill: var(--nuit);
+}
+.player-timer-disc {
+  fill: color-mix(in srgb, var(--tone) 24%, var(--surface));
+}
+.player-timer-track,
+.player-timer-fill {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 10;
+}
+.player-card.active .player-timer-track:has(+ .player-timer-fill) {
+  stroke: var(--surface);
+}
+.player-timer-fill {
+  stroke: var(--yellow);
+  stroke-dasharray: 100 100;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  animation: timer-drain var(--timer-window) linear var(--timer-delay) both;
+}
+@keyframes timer-drain {
+  0%,
+  60% {
+    stroke: var(--yellow);
+  }
+  75% {
+    stroke: var(--yellow-lip);
+  }
+  90% {
+    stroke: var(--red);
+  }
+  to {
+    stroke: var(--red);
+    stroke-dashoffset: 100;
+  }
+}
+/* An essential deadline keeps real time when decorative motion is reduced. */
+:root[data-reduced-motion="true"] .player-timer-fill {
+  animation: timer-drain var(--timer-window) linear var(--timer-delay) both;
+}
+
+/* The bust stands in the ring and its hat passes over it. */
+.player-medallion > .player-avatar,
+.player-medallion > .avatar-prison-wrap,
+.player-medallion > .reaction-avatar {
+  position: absolute;
+  inset: -7% 10.5% 16%;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0 0 999px 999px;
+  background: none;
+}
+.player-medallion .avatar-prison-wrap .reaction-avatar {
+  position: relative;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.player-medallion :is(.avatar-prison-wrap, .reaction-avatar) .player-avatar {
+  position: relative;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0 0 999px 999px;
+  background: none;
+}
+
+.player-order {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px 1px;
+  border: var(--outline-s);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-order {
+    left: auto;
+    right: 0;
+  }
+}
+.player-card.active .player-order {
+  background: var(--yellow);
+}
+
+/* Whose turn it is: the figurine says it, from above in the bottom corners
+   and from below in the top ones, so no face is covered. */
+.player-turn {
+  --tail: 43%;
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(100% + 3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 56px;
+  min-height: 30px;
+  padding: 3px 11px 5px;
+  border: var(--outline);
+  border-radius: 13px;
+  background: var(--yellow);
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(calc(-1 * var(--tail))) rotate(-3deg);
+  animation: turn-in var(--slow) var(--ease-spring) both;
+}
+.player-turn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: -9px;
+  left: calc(var(--tail) - 7px);
+  width: 14px;
+  height: 14px;
+  border: var(--outline);
+  border-width: 0 var(--line-w) var(--line-w) 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner^="top"] .player-turn {
+    top: calc(100% + 3px);
+    bottom: auto;
+  }
+  .player-card[data-corner$="right"] .player-turn {
+    left: auto;
+    right: 1px;
+    min-width: calc(var(--medallion) / 2 + 20px);
+    transform: rotate(-3deg);
+    animation-name: turn-in-right;
+  }
+  .player-card[data-corner$="right"] .player-turn::before {
+    left: auto;
+    right: calc(var(--medallion) / 2 - 8px);
+  }
+  .player-card[data-corner^="top"] .player-turn::before {
+    top: -9px;
+    bottom: auto;
+    border-width: var(--line-w) 0 0 var(--line-w);
+  }
+}
+@keyframes turn-tag {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--tail))) translateY(8px) scale(0.5);
+  }
+}
+@keyframes turn-in-right {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.5);
+  }
+}
+.player-card-body {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: -20px;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-card-body {
+    align-items: flex-end;
+    margin: 0 -20px 0 0;
+  }
+}
+.player-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 100%;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-head {
+    flex-direction: row-reverse;
+  }
+}
+.player-name {
+  max-width: clamp(150px, 50 * var(--uvw) - 410px, 260px);
+  margin: 0 4px -5px 22px;
+  padding: 3px 10px 6px;
+  border: var(--outline);
+  border-radius: 12px;
+  background: var(--player-color);
+  color: var(--player-ink);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: rotate(-1.6deg);
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner^="bottom"] .player-name {
+    max-width: clamp(172px, 50 * var(--uvw) - 540px, 260px);
+  }
+  .player-card[data-corner$="right"] .player-name {
+    margin: 0 22px -5px 4px;
+    transform: rotate(1.6deg);
+  }
+}
+.player-cash {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 190px;
+  height: 52px;
+  padding: 0 18px 4px 30px;
+  border: var(--outline);
+  border-radius: 0 20px 20px 0;
+  background: var(--surface);
+  box-shadow: inset 0 -5px 0 var(--surface-deep);
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: calc(27px * min(1, 9 / var(--glyphs, 9)));
+  line-height: 1;
+  white-space: nowrap;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-cash {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 0 30px 4px 16px;
+    border-radius: 20px 0 0 20px;
+  }
+}
+.player-card.active .player-cash {
+  background: var(--yellow-soft);
+  box-shadow: inset 0 -5px 0 var(--yellow);
+}
+.player-money {
+  transition: color var(--medium) var(--ease-out);
+}
+.player-money[data-change="gain"] {
+  color: var(--mint-text);
+}
+.player-money:is([data-change="loss"], [data-debt]) {
+  color: var(--red-text);
+}
+
+.money-tag {
+  --tag: var(--red-text);
+  position: absolute;
+  z-index: 3;
+  left: 118px;
+  color: var(--surface);
+  font-size: 34px;
+  pointer-events: none;
+}
+.money-tag[data-gain="true"] {
+  --tag: var(--mint-text);
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .money-tag {
+    right: 118px;
+    left: auto;
+    rotate: 2.5deg;
+  }
+  .player-card[data-corner^="top"] .money-tag {
+    top: calc(100% + 6px);
+  }
+  .player-card[data-corner^="bottom"] .money-tag {
+    bottom: calc(100% + 2px);
+  }
+}
+:root:not([data-reduced-motion="true"]) .money-tag[data-leaving] {
+  animation: leave-fade 150ms linear both;
+}
+
+/* Tags hanging from the capsule. */
+.player-tags {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 24px);
+  margin: -9px 0 0 24px;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-tags {
+    flex-direction: row-reverse;
+    margin: -9px 24px 0 0;
+  }
+}
+.player-tags > :is(span:not(.held-hand), button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 9px 3px;
+  border: var(--outline-s);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--nuit);
+  font-size: var(--text-s);
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+.player-tags > .player-lots {
+  --icon-tone: var(--yellow);
+  padding-inline: 5px 8px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.1;
+}
+.player-tags > span[data-status="own"] {
+  background: var(--yellow);
+}
+.player-tags > :is(span[data-status="bot"], .bot-swap) {
+  background: var(--surface-soft);
+}
+.player-tags > :is(span[data-status="bankrupt"], span[data-status="absent"]) {
+  background: var(--red-text);
+  color: var(--surface);
+}
+.player-tags > .bot-swap {
+  cursor: pointer;
+}
+.player-tags > .bot-swap:is(:hover, [aria-expanded="true"]) {
+  background: var(--yellow-high);
+}
+.player-tags > .player-held-cards {
+  padding-inline: 7px;
+  background: var(--yellow);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+}
+.player-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.player-statuses-trigger {
+  all: unset;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.player-status-short,
+.player-statuses-tip {
+  display: none;
+}
+.player-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  animation: cash-status-pop 240ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+:root[data-reduced-motion="true"] .player-status-pill {
+  animation: none;
+}
+.player-status-pill[data-tone="bad"] {
+  background: var(--red-soft);
+  color: var(--red-text);
+  border: 1px solid var(--red);
+}
+.player-status-pill[data-tone="good"] {
+  background: var(--mint-soft);
+  color: var(--mint-text);
+  border: 1px solid var(--mint-lip);
+}
+.player-status-pill[data-tone="cooldown"] {
+  background: var(--nuit);
+  color: var(--yellow);
+  border: 1px solid var(--yellow-lip);
+}
+.player-status-pill[data-tone="more"] {
+  background: var(--surface-soft);
+  color: var(--nuit);
+  border: 1px solid var(--edge);
+}
+@keyframes cash-status-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.player-card .player-statuses {
+  padding: 3px 0 0 28px;
+}
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-statuses {
+    padding: 3px 28px 0 0;
+    justify-content: flex-end;
+  }
+  .player-card[data-corner$="right"] .player-statuses-trigger {
+    justify-content: flex-end;
+  }
+}
+
+/* Somebody away sleeps in a paler medallion until they are back. */
+.player-card[data-absent] .player-medallion {
+  filter: saturate(0.45);
+}
+
+/* Out of the game: the colour is gone and the medallion lies dark. */
+.player-card.bankrupt {
+  --tone: var(--off-text);
+}
+.player-card.bankrupt .player-timer-disc {
+  fill: var(--off-lip);
+}
+.player-card.bankrupt .player-avatar {
+  filter: grayscale(1) brightness(0.92);
+  transform: translateY(13%) rotate(-9deg);
+}
+.player-card.bankrupt .player-cash {
+  background: var(--off);
+  box-shadow: inset 0 -3px 0 var(--off-lip);
+  color: var(--off-text);
+}
+.player-card.bankrupt .coin-symbol {
+  filter: grayscale(1);
+}
+.player-card.bankrupt .player-name {
+  background: var(--off-text);
+  color: var(--surface);
+}
+
+@media (max-width: 1640px) and (min-width: 1051px) {
+  body:has(:is(.decision-popup[open], .decision-strip))
+    .player-card[data-corner^="bottom"]
+    .player-tags
+    > :is(span[data-status="own"], span[data-status="bot"], .player-held-cards),
+  body:has(.decision-popup[open])
+    .player-card[data-corner^="bottom"]
+    .player-tags
+    > .bot-swap {
+    display: none;
+  }
+}
+@media (max-width: 1520px) and (min-width: 1051px) {
+  .player-card[data-corner] .player-cash {
+    min-width: 184px;
+    padding-inline: 30px 12px;
+    font-size: calc(25px * min(1, 9 / var(--glyphs, 9)));
+  }
+  .player-card[data-corner$="right"] .player-cash {
+    padding-inline: 12px 30px;
+  }
+}
+@media (max-width: 1360px) and (min-width: 1051px) {
+  .player-card {
+    max-width: 326px;
+  }
+  .player-name {
+    font-size: 17px;
+  }
+  .player-card[data-corner] .player-cash {
+    gap: 5px;
+    padding-inline: 30px 9px;
+    font-size: calc(24px * min(1, 9 / var(--glyphs, 9)));
+  }
+  .player-card[data-corner$="right"] .player-cash {
+    padding-inline: 9px 30px;
+  }
+}
+
+/* Two players share a corner: smaller sets, one above the other on desktop. */
+@media (min-width: 1051px) {
+  .player-roster[data-crowded="true"] {
+    .player-card {
+      --medallion: 74px;
+      --hang: 98px;
+    }
+    .player-card[data-own] {
+      --medallion: 80px;
+    }
+    .player-card[data-corner^="top"] {
+      align-items: flex-start;
+    }
+    .player-card[data-corner^="bottom"] {
+      align-items: flex-end;
+    }
+    .player-card.active .player-medallion {
+      transform: scale(1.16);
+    }
+    .player-name {
+      max-width: clamp(130px, 50 * var(--uvw) - 420px, 200px);
+      font-size: 16px;
+    }
+    .player-cash {
+      min-width: 160px;
+      height: 44px;
+      font-size: calc(23px * min(1, 9 / var(--glyphs, 9)));
+    }
+    .player-turn {
+      position: relative;
+      inset: auto;
+      flex: none;
+      align-self: center;
+      min-width: 0;
+      min-height: 0;
+      margin: 0 0 4px 4px;
+      padding: 3px 10px 5px;
+      border-width: 2px;
+      border-radius: 11px;
+      font-size: 15px;
+      line-height: 1.1;
+      transform: none;
+      transform-origin: 0 50%;
+      animation-name: turn-tag;
+    }
+    .player-card[data-corner$="right"] .player-turn {
+      margin: 0 4px 4px 0;
+      transform-origin: 100% 50%;
+    }
+    .player-turn::before {
+      top: calc(50% - 5px);
+      bottom: auto;
+      left: -6px;
+      width: 9px;
+      height: 9px;
+      border-width: 0 0 2px 2px;
+    }
+    .player-card[data-corner$="right"] .player-turn::before {
+      right: -6px;
+      left: auto;
+      border-width: 2px 2px 0 0;
+    }
+    .player-away {
+      background: var(--red-text);
+      color: var(--surface);
+    }
+    .player-card:is(.active, [data-absent]) .player-name {
+      max-width: clamp(118px, 50 * var(--uvw) - 520px, 200px);
+    }
+    .player-card .player-head > .player-name:not(:last-child) {
+      margin-inline: 22px 4px;
+    }
+    .player-card[data-corner] .money-tag {
+      top: auto;
+      bottom: -11px;
+      left: calc(var(--hang) - 4px);
+      font-size: 18.5px;
+      rotate: -1.5deg;
+    }
+    .player-card[data-corner$="right"] .money-tag {
+      right: calc(var(--hang) - 4px);
+      left: auto;
+      rotate: 1.5deg;
+    }
+    .player-card[data-corner]:has(.held-mini) .money-tag {
+      bottom: -6px;
+    }
+    .player-card[data-corner$="right"]
+      .player-head
+      > .player-name:not(:last-child) {
+      margin-inline: 4px 22px;
+    }
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-corner^="bottom"]:is(.active, [data-absent])
+    .player-name {
+    max-width: 112px;
+  }
+}
+@media (min-width: 1400px) and (min-height: 860px) {
+  .player-roster[data-crowded="true"] {
+    .player-card {
+      --medallion: 84px;
+      --hang: 110px;
+    }
+    .player-card[data-own] {
+      --medallion: 92px;
+    }
+    .player-name {
+      font-size: 18px;
+    }
+    .player-card[data-corner^="bottom"] .player-name {
+      max-width: 190px;
+    }
+    .player-card[data-corner^="bottom"]:is(.active, [data-absent])
+      .player-name {
+      max-width: 102px;
+    }
+    .player-cash {
+      min-width: 176px;
+      height: 48px;
+      font-size: calc(25px * min(1, 9 / var(--glyphs, 9)));
+    }
+  }
+}
+
+@media (min-width: 1051px) {
+  .player-roster
+    .player-card[data-corner]:has(.held-mini:is(:hover, :focus-visible))
+    .player-turn,
+  body:has(.show-dialog[open])
+    .player-roster
+    .player-card[data-corner]
+    .player-turn {
+    visibility: hidden;
+  }
+
+  /* The network reading keeps the last line of the screen for itself. */
+  .game-shell:has(.match-network) .player-card[data-corner^="bottom"] {
+    --edge: 28px;
+  }
+  .game-shell:has(.match-network) .player-card[data-corner="bottom-left"] {
+    left: 14px;
+  }
+  .game-shell:has(.match-network) .player-card[data-corner="bottom-right"] {
+    right: 6px;
+  }
+}
+.match-network {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 3px;
+}
+
+/* 1024x768: leave room in the center for the 9-button Scoreboard. */
+@media (max-width: 1180px) and (min-width: 1051px) {
+  .player-card,
+  .player-card[data-own] {
+    --medallion: 74px;
+    --edge: 10px;
+    --hang: 96px;
+    max-width: 246px;
+  }
+  .player-card[data-corner] .player-name {
+    max-width: 138px;
+    font-size: 15px;
+  }
+  .player-card[data-corner] .player-cash {
+    min-width: 150px;
+    height: 42px;
+    padding-inline: 26px 10px;
+    font-size: calc(21px * min(1, 9 / var(--glyphs, 9)));
+  }
+  .player-card[data-corner$="right"] .player-cash {
+    padding-inline: 10px 26px;
+  }
+}
+
+/* Phones and compact screens: 2-column top grid in portrait, left/right rails in landscape. */
+@media (max-width: 1050px) {
+  .game-shell .player-roster {
+    display: grid;
+    inset: var(--head, 92px) 6px auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: var(--seat-height, 40px);
+    gap: var(--seat-gap, 7px) 8px;
+  }
+  .game-shell .player-roster .player-card,
+  .game-shell .player-roster .player-card[data-own] {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: var(--seat-height, 40px);
+    min-height: 0;
+    padding-right: 0;
+    flex-direction: row;
+    --medallion: 36px;
+    zoom: 1;
+  }
+  .game-shell .player-roster .prison-turns-badge {
+    bottom: -3px;
+    padding: 0 4px;
+    font-size: 8.5px;
+    line-height: 1.2;
+  }
+  .game-shell .player-roster .player-card.active .player-medallion {
+    transform: scale(1.06);
+  }
+  .game-shell .player-roster .player-card-body,
+  .game-shell
+    .player-roster
+    .player-card[data-corner$="right"]
+    .player-card-body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(52px, 1fr) minmax(0, auto);
+    align-items: center;
+    justify-items: start;
+    margin: 0 0 0 -8px;
+  }
+  .game-shell .player-roster .player-head,
+  .game-shell .player-roster .player-card[data-corner$="right"] .player-head {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    width: 100%;
+    min-width: 0;
+  }
+  .game-shell
+    .player-roster
+    .player-card-body:has(.player-statuses)
+    .player-head {
+    grid-column: 1;
+  }
+  .game-shell .player-roster .player-card[data-corner] .player-name {
+    max-width: 100%;
+    flex: 1;
+    min-width: 0;
+    margin: 0 2px -2px 10px;
+    padding: 1px 6px 3px;
+    border-width: var(--line-w-s);
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 1.1;
+    transform: none;
+  }
+  .game-shell .player-roster .player-card[data-corner] .player-cash {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    height: 21px;
+    padding: 1px 5px 1px 10px;
+    border-width: var(--line-w-s);
+    border-radius: 0 10px 10px 0;
+    box-shadow: inset 0 -2px 0 var(--surface-deep);
+    font-size: calc(12px * min(1, 9 / max(9, var(--glyphs, 9))));
+    justify-content: flex-start;
+    gap: 3px;
+  }
+  .game-shell .player-roster .player-card.active .player-cash {
+    box-shadow: inset 0 -2px 0 var(--yellow);
+  }
+  .game-shell .player-roster .player-tags,
+  .game-shell .player-roster .player-card[data-corner$="right"] .player-tags {
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    max-width: none;
+    margin: 0 0 0 3px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .game-shell .player-roster .player-tags > :is(span:not(.held-hand), button) {
+    max-width: 66px;
+    padding: 0 4px 1px;
+    border-width: 1px;
+    border-radius: 6px;
+    font-size: 9px;
+    line-height: 1.05;
+  }
+  .game-shell .player-roster .player-order,
+  .game-shell .player-roster .player-card[data-corner$="right"] .player-order {
+    top: 0;
+    left: 0;
+    right: auto;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-width: 1px;
+    font-size: 9px;
+  }
+  .game-shell .player-roster .player-card .player-statuses {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    margin: 0 2px 0 3px;
+  }
+  .game-shell .player-roster .player-statuses-trigger {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    cursor: help;
+  }
+  .game-shell .player-roster .player-statuses-trigger:focus-visible {
+    outline: 2px solid var(--violet);
+    outline-offset: 2px;
+    border-radius: 999px;
+  }
+  .game-shell .player-roster .player-status-pill {
+    padding: 1px 4px;
+    font-size: 9px;
+    line-height: 1.1;
+  }
+  .game-shell .player-roster .player-status-short {
+    display: inline;
+  }
+  .game-shell .player-roster .player-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .game-shell .player-roster .player-statuses-tip:popover-open {
+    position: fixed;
+    inset: auto 12px calc(var(--foot, 104px) + 8px);
+    z-index: var(--z-tooltip);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: fit-content;
+    height: auto;
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--foot, 104px) - 24px);
+    overflow: auto;
+    margin: 0 auto;
+    padding: 8px 10px;
+    border: var(--outline-s);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--nuit);
+    box-shadow: 0 6px 18px var(--scrim);
+    pointer-events: none;
+  }
+  .game-shell .player-roster .player-statuses-tip .player-status-pill {
+    padding: 2px 7px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .game-shell .player-roster .player-lots,
+  .game-shell .player-roster .player-turn {
+    display: none;
+  }
+  .game-shell .player-roster .reaction-avatar > span {
+    width: 14px;
+    height: 14px;
+    font-size: 10px;
+    line-height: 11px;
+    border-width: 1px;
+    bottom: -2px;
+    right: -2px;
+    left: auto;
+  }
+  .game-shell .player-roster .money-tag {
+    font-size: 14px;
+    left: 44px;
+    top: auto;
+    bottom: -6px;
+    right: auto;
+  }
+}
+
+@media (max-width: 1050px) and (orientation: landscape) {
+  .game-shell .player-roster {
+    inset: 44px var(--edge, 6px) 38px;
+    grid-template-columns: var(--rail, 168px) var(--rail, 168px);
+    grid-auto-flow: dense;
+    justify-content: space-between;
+    align-content: center;
+    row-gap: 5px;
+    --seat-height: 38px;
+  }
+  .game-shell .player-roster[data-crowded="true"] {
+    --seat-height: 35px;
+    row-gap: 5px;
+  }
+  .game-shell .player-roster .player-card[data-corner$="left"] {
+    grid-column: 1;
+  }
+  .game-shell .player-roster .player-card[data-corner$="right"] {
+    grid-column: 2;
+  }
+  .game-shell .player-roster .player-card,
+  .game-shell .player-roster .player-card[data-own] {
+    --medallion: 34px;
+    height: var(--seat-height);
+  }
+  .game-shell .player-roster .player-tags > :is(span:not(.held-hand), button) {
+    max-width: 54px;
+    padding: 0 3px 1px;
+    font-size: 8.5px;
+  }
+  .game-shell .player-roster .held-mini {
+    width: 11px;
+    height: 15px;
+    border-width: 1.5px;
+  }
+  .game-shell .player-roster .player-card[data-corner] .player-cash {
+    height: 20px;
+    font-size: calc(11px * min(1, 9 / max(9, var(--glyphs, 9))));
+  }
+  .game-shell
+    .player-roster
+    .player-statuses-trigger:has(.player-status-more)
+    .player-status-short {
+    display: none;
+  }
+}

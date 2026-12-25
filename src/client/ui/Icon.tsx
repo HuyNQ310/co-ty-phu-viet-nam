@@ -137,6 +137,9 @@ const ICONS = {
       />
     </>
   ),
+  bolt: (
+    <path className="solid" d="M13.6 3.4 5 13.4h5.8l-.9 7.2L18.6 10.2h-5.9z" />
+  ),
   shield: (
     <>
       <path className="tone" d="M12 3.4v17.2c4.8-1.7 7.6-4.9 7.6-9.2V6z" />
@@ -153,6 +156,16 @@ const ICONS = {
       />
     </>
   ),
+  accessibility: (
+    <>
+      <circle className="tone" cx="12" cy="4.8" r="2" />
+      <path
+        className="bold"
+        d="m4.8 9 7.2 1.6L19.2 9M12 10.8v3.8l-3.2 5.8M12 14.6l3.2 5.8"
+      />
+    </>
+  ),
+  pulse: <path className="bold" d="M2.6 12.6h4.2l2.8-7 4.6 13.2 2.8-6.2h4.4" />,
   sliders: (
     <>
       <path d="M5 3.2v17.6M12 3.2v17.6M19 3.2v17.6" />

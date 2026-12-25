@@ -32,6 +32,8 @@ for (const locale of ["fr", "en"] as const) {
             player: "Votre nom de joueur",
             play: "Jouer",
             streamer: "Mode streamer",
+            accessibility: "Accessibilité",
+            rules: "Règles",
             building: "Les bots peuvent construire",
             easyCopy: "profite moins bien de certaines occasions",
             hardCopy: "garde une réserve pour les loyers",
@@ -46,6 +48,8 @@ for (const locale of ["fr", "en"] as const) {
             player: "Player name",
             play: "Play",
             streamer: "Streamer mode",
+            accessibility: "Accessibility",
+            rules: "Rules",
             building: "Bots can build",
             easyCopy: "occasionally misses opportunities",
             hardCopy: "keeps cash for rent",
@@ -136,6 +140,9 @@ for (const locale of ["fr", "en"] as const) {
     await expect(
       dialog.locator(".room-settings [data-help-title]"),
     ).toHaveCount(3);
+    await dialog
+      .getByRole("tab", { name: words.accessibility, exact: true })
+      .click();
     const settingsStreamer = dialog.getByRole("button", {
       name: words.streamer,
       exact: true,
@@ -143,6 +150,7 @@ for (const locale of ["fr", "en"] as const) {
     await settingsStreamer.hover();
     await expect(popup.locator("strong")).toHaveText(words.streamer);
     await dismissHelp(page, dialog);
+    await dialog.getByRole("tab", { name: words.rules, exact: true }).click();
     await dialog.getByRole("slider", { name: words.cash, exact: true }).focus();
     await expect(popup).not.toBeVisible();
     const building = dialog.getByRole("checkbox", {

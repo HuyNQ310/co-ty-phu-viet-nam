@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import {
   type PlayerState,
   type PublicState,
@@ -12,6 +12,7 @@ import {
   skillRestLabel,
   skillScale,
 } from "./skill-cards.js";
+import { usePopoverTooltip } from "./usePopoverTooltip.js";
 import "./SkillSlot.css";
 
 /** The player's own skill card, on show for the whole match, resting or not. */
@@ -23,6 +24,40 @@ export function SkillSlot({
   player: PlayerState;
 }) {
   const tip = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const triggerProps = usePopoverTooltip(triggerRef, tipRef, {
+    onShow: (trigger, tipEl) => {
+      if (window.matchMedia("(max-width: 1050px)").matches) {
+        tipEl.style.left = "";
+        tipEl.style.top = "";
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const bounds = tipEl.getBoundingClientRect();
+      const zoom = tipEl.offsetWidth > 0 ? bounds.width / tipEl.offsetWidth : 1;
+      const margin = 12;
+      const gap = 8;
+      const targetLeft = Math.max(
+        margin,
+        Math.min(
+          window.innerWidth - bounds.width - margin,
+          rect.right > window.innerWidth / 2
+            ? rect.right - bounds.width
+            : rect.left,
+        ),
+      );
+      const placeBelow = rect.top < window.innerHeight / 2;
+      const targetTop = placeBelow
+        ? Math.min(
+            window.innerHeight - bounds.height - margin,
+            rect.bottom + gap,
+          )
+        : Math.max(margin, rect.top - bounds.height - gap);
+      tipEl.style.left = `${targetLeft / zoom}px`;
+      tipEl.style.top = `${targetTop / zoom}px`;
+    },
+  });
   if (state.config.trollSkills !== true || player.skill === undefined)
     return null;
   const skill = player.skill;
@@ -43,12 +78,11 @@ export function SkillSlot({
   return (
     <div className="skill-slot" data-ready={ready}>
       <button
+        ref={triggerRef}
         type="button"
         className="skill-slot-card"
         aria-describedby={tip}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") event.currentTarget.blur();
-        }}
+        {...triggerProps}
       >
         <SkillCardArt index={skill} />
         <span className="skill-slot-copy">
@@ -61,7 +95,13 @@ export function SkillSlot({
           </span>
         )}
       </button>
-      <div className="skill-slot-tip" id={tip} role="tooltip">
+      <div
+        ref={tipRef}
+        className="skill-slot-tip"
+        id={tip}
+        role="tooltip"
+        popover="manual"
+      >
         <strong>{skillName(skill)}</strong>
         <p>
           {skillDetail(

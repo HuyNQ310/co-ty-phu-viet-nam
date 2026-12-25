@@ -1,0 +1,65 @@
+/* Adapted from Polytour (Apache-2.0); see NOTICE. */
+.take-seat-facts {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.take-seat-facts > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.take-seat-facts strong {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.take-seat-facts small {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nuit-soft);
+}
+.replace-bots h3 {
+  font-size: var(--title-s);
+}
+.replace-bots > p {
+  margin: 6px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.replace-bots ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.replace-bots li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.replace-bots .take-seat-facts small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.take-seat-lots {
+  --icon-tone: var(--yellow);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.replace-bots .player-avatar {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
