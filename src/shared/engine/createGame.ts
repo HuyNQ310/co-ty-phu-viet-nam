@@ -489,6 +489,7 @@ export function powerCutRemaining(
 ): {
   unit: "round" | "lap";
   remaining: number;
+  lapRemaining?: number;
   reason: "silenced" | "power-cut";
 } | null {
   const silencedRemaining =
@@ -496,13 +497,16 @@ export function powerCutRemaining(
     state.round < property.silencedUntilRound
       ? property.silencedUntilRound - state.round
       : 0;
+  const powerCutLapRemaining =
+    property.owner !== null && property.powerCutUntilLap !== undefined
+      ? property.powerCutUntilLap - getPlayer(state, property.owner).laps
+      : undefined;
   const roundPowerCutRemaining =
     state.config.roundPowerCut &&
     property.powerCutUntilRound !== undefined &&
     state.round < property.powerCutUntilRound &&
     property.owner !== null &&
-    (property.powerCutUntilLap === undefined ||
-      getPlayer(state, property.owner).laps < property.powerCutUntilLap)
+    (powerCutLapRemaining === undefined || powerCutLapRemaining > 0)
       ? property.powerCutUntilRound - state.round
       : 0;
   if (silencedRemaining > 0 || roundPowerCutRemaining > 0) {
@@ -510,6 +514,9 @@ export function powerCutRemaining(
       ? {
           unit: "round",
           remaining: roundPowerCutRemaining,
+          ...(powerCutLapRemaining !== undefined
+            ? { lapRemaining: powerCutLapRemaining }
+            : {}),
           reason: "power-cut",
         }
       : { unit: "round", remaining: silencedRemaining, reason: "silenced" };

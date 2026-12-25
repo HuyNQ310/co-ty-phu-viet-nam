@@ -54,15 +54,30 @@ export default function InvitationEntry({
 
   return (
     <div className="welcome-copy">
-      <span className="travel-stamp">
-        <Icon name="people" size={17} />
-        {t("Invitation", "Invitation", "Lời mời")}
-      </span>
-      <h1>
-        {watch
-          ? t("Regarder", "Watch match", "Xem trận")
-          : t("Rejoindre la salle", "Join room", "Vào phòng")}
-      </h1>
+      <div className="welcome-head">
+        <h1>
+          {watch
+            ? t("Regarder", "Watch match", "Xem trận")
+            : t("Rejoindre la salle", "Join room", "Vào phòng")}
+        </h1>
+        <p className="welcome-intro">
+          {watch
+            ? t(
+                "Spectateur",
+                "Spectator only",
+                "Bạn chỉ xem, không chiếm ghế người chơi.",
+              )
+            : t(
+                "Choisissez votre pseudo pour rejoindre vos amis.",
+                "Choose a nickname to join your friends.",
+                "Chọn biệt danh để vào phòng cùng bạn bè.",
+              )}
+        </p>
+        <span className="toy-tag welcome-seats">
+          <Icon name="people" size={16} />
+          {t("Invitation", "Invitation", "Lời mời")}
+        </span>
+      </div>
       {invalid ? (
         <p className="error-message" role="alert">
           {t(
@@ -72,69 +87,58 @@ export default function InvitationEntry({
           )}
         </p>
       ) : (
-        <>
-          <p className="welcome-intro">
-            {watch
-              ? t(
-                  "Spectateur",
-                  "Spectator only",
-                  "Bạn chỉ xem, không chiếm ghế người chơi.",
-                )
-              : t(
-                  "Choisissez votre pseudo pour rejoindre vos amis.",
-                  "Choose a nickname to join your friends.",
-                  "Chọn biệt danh để vào phòng cùng bạn bè.",
-                )}
-          </p>
-          <form
-            className="welcome-form invitation-form"
-            aria-busy={loading}
-            onSubmit={(event) => {
-              event.preventDefault();
-              onJoin();
-            }}
+        <form
+          className="welcome-form invitation-form"
+          aria-busy={loading}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onJoin();
+          }}
+        >
+          {!watch && onOpenCharacter ? (
+            <div className="welcome-player-row">
+              <div className="welcome-name-col">{nameField}</div>
+              <button
+                type="button"
+                className="welcome-character-btn"
+                aria-haspopup="dialog"
+                aria-expanded={characterOpen}
+                disabled={loading}
+                onClick={onOpenCharacter}
+              >
+                <PlayerAvatar seat={0} />
+                <span className="welcome-character-meta">
+                  <strong>{t("Personnage", "Character", "Nhân vật")}</strong>
+                  <small>{characterLabel}</small>
+                </span>
+              </button>
+            </div>
+          ) : (
+            nameField
+          )}
+          <ActionButton
+            type="submit"
+            className="button primary welcome-play"
+            disabled={loading}
           >
-            {!watch && onOpenCharacter ? (
-              <div className="welcome-player-row">
-                <div className="welcome-name-col">{nameField}</div>
-                <button
-                  type="button"
-                  className="welcome-character-btn"
-                  aria-haspopup="dialog"
-                  aria-expanded={characterOpen}
-                  disabled={loading}
-                  onClick={onOpenCharacter}
-                >
-                  <PlayerAvatar seat={0} />
-                  <span className="welcome-character-meta">
-                    <strong>{t("Personnage", "Character", "Nhân vật")}</strong>
-                    <small>{characterLabel}</small>
-                  </span>
-                </button>
-              </div>
+            {loading ? (
+              <span className="spinner" />
             ) : (
-              nameField
+              <Icon name="people" size={26} />
             )}
-            <ActionButton
-              type="submit"
-              className="button primary welcome-play"
-              disabled={loading}
-            >
-              {loading ? <span className="spinner" /> : <Icon name="people" />}
-              {loading
-                ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
-                : watch
-                  ? t("Regarder", "Watch", "Xem trận")
-                  : t("Rejoindre", "Join", "Tham gia")}
-              <Icon name="arrow" />
-            </ActionButton>
-            {error && (
-              <p id="invitation-error" className="error-message" role="alert">
-                {error}
-              </p>
-            )}
-          </form>
-        </>
+            {loading
+              ? t("Connexion à la salle…", "Joining room…", "Đang vào phòng…")
+              : watch
+                ? t("Regarder", "Watch", "Xem trận")
+                : t("Rejoindre", "Join", "Tham gia")}
+            <Icon name="arrow" size={22} />
+          </ActionButton>
+          {error && (
+            <p id="invitation-error" className="error-message" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
       )}
     </div>
   );

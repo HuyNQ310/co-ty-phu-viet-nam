@@ -24,7 +24,7 @@
   font: 800 18px / 18px system-ui;
 }
 .reaction-avatar:hover > span {
-  background: #15566a;
+  background: var(--violet);
   transform: scale(1.15);
 }
 @media (min-width: 1051px) {

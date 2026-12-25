@@ -146,13 +146,17 @@ function cardTargetCopy(
         `Chọn thành phố để nâng một cấp do ${opponent(true)} chi trả.`,
       );
     case "Power Cut":
-      return t(
-        `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
-        `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
-        state.config.roundPowerCut
-          ? "Chọn thành phố đối thủ để cúp điện tối đa 3 vòng bàn."
-          : `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
-      );
+      return state.config.roundPowerCut
+        ? t(
+            `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} manches ou ${CHANCE_AMOUNTS.powerCutLaps} passages de son propriétaire par le Départ (selon la première échéance).`,
+            `Choose the opponent’s city that earns no rent for ${CHANCE_AMOUNTS.powerCutLaps} rounds or until its owner passes Start ${CHANCE_AMOUNTS.powerCutLaps} times (whichever comes first).`,
+            `Chọn thành phố đối thủ để cúp điện tối đa ${CHANCE_AMOUNTS.powerCutLaps} vòng bàn hoặc đến khi chủ qua Xuất phát ${CHANCE_AMOUNTS.powerCutLaps} lần (tùy điều kiện nào đến trước).`,
+          )
+        : t(
+            `Choisissez la ville adverse privée de loyer pendant ${CHANCE_AMOUNTS.powerCutLaps} tours de son propriétaire.`,
+            `Choose the opponent’s city that earns no rent for its owner’s next ${CHANCE_AMOUNTS.powerCutLaps} laps.`,
+            `Chọn thành phố đối thủ để ngừng thu tiền thuê trong ${CHANCE_AMOUNTS.powerCutLaps} vòng của chủ sở hữu.`,
+          );
     case "Forced Sale":
       return t(
         "Choisissez la propriété adverse à vendre. Son propriétaire est remboursé ; un hôtel perd seulement un niveau.",

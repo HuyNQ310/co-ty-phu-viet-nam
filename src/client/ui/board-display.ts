@@ -1,6 +1,8 @@
+import type { CSSProperties } from "react";
 import {
   ECONOMY,
   getBoard,
+  getTile,
   getTileLandPrice,
   originalTile,
 } from "../../shared/board/index.js";
@@ -9,7 +11,10 @@ import {
   economyRule,
   type GameConfig,
   landPrice,
+  type PropertyState,
   type PublicState,
+  powerCutActive,
+  powerCutRemaining,
   type Seat,
 } from "../../shared/engine/index.js";
 import { getLocale, translate } from "../i18n.js";
@@ -58,22 +63,114 @@ export const PALETTE = [
   "#1264ce",
   "#8e35cf",
   "#00844d",
-  "#c15a08",
+  "#b85404",
   "#b31e72",
   "#087783",
   "#585046",
-  "#aa8000",
+  "#8a6700",
   "#39439e",
-  "#709512",
+  "#5a790e",
   "#933c28",
 ] as const;
+
+const PLAYER_LIGHT_INK = "#ffffff";
+const PLAYER_DARK_INK = "#3a2f63";
+
+function parseHex(hex: string): [number, number, number] {
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
+  return [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function toHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) =>
+    Math.max(0, Math.min(255, Math.round(v)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
+
+/** WCAG 2.1 relative luminance for a 6-digit sRGB hex color. */
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = parseHex(hex).map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG 2.1 contrast ratio between two 6-digit hex colors. */
+export function contrastRatio(foreground: string, background: string): number {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  const light = Math.max(a, b);
+  const dark = Math.min(a, b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** Readable text color printed on top of a player's fill color. */
+export function playerInkFor(hex: string): string {
+  const onLight = contrastRatio(PLAYER_LIGHT_INK, hex);
+  const onDark = contrastRatio(PLAYER_DARK_INK, hex);
+  return onDark > onLight ? PLAYER_DARK_INK : PLAYER_LIGHT_INK;
+}
+
+/** Darkened copy of a player's color guaranteed to hit >= 4.5:1 on white/ivory. */
+export function playerTextFor(hex: string): string {
+  const [r, g, b] = parseHex(hex);
+  if (contrastRatio(hex, "#fffaf0") >= 4.5) return hex;
+  for (let step = 1; step <= 20; step++) {
+    const factor = 1 - step * 0.04;
+    const candidate = toHex(r * factor, g * factor, b * factor);
+    if (contrastRatio(candidate, "#fffaf0") >= 4.5) return candidate;
+  }
+  return PLAYER_DARK_INK;
+}
+
+/** Darker shade used for chunky button lips and borders. */
+export function playerShadeFor(hex: string): string {
+  const [r, g, b] = parseHex(hex);
+  return toHex(r * 0.68, g * 0.68, b * 0.68);
+}
+
 // One active room per client. Both Three.js and React read the same seat colors.
 export let PLAYER_COLORS: readonly string[] = PALETTE.slice(0, 8);
+export let PLAYER_INKS: readonly string[] = PLAYER_COLORS.map(playerInkFor);
+export let PLAYER_TEXTS: readonly string[] = PLAYER_COLORS.map(playerTextFor);
+export let PLAYER_SHADES: readonly string[] = PLAYER_COLORS.map(playerShadeFor);
+
 export function syncColors(seats: readonly { seat: number; color?: number }[]) {
   const colors: string[] = PALETTE.slice(0, 8);
-  for (const s of seats) colors[s.seat] = PALETTE[s.color ?? s.seat];
+  for (const s of seats) {
+    colors[s.seat] =
+      PALETTE[s.color ?? s.seat] ?? PALETTE[s.seat % PALETTE.length];
+  }
   PLAYER_COLORS = colors;
+  PLAYER_INKS = colors.map(playerInkFor);
+  PLAYER_TEXTS = colors.map(playerTextFor);
+  PLAYER_SHADES = colors.map(playerShadeFor);
 }
+
+/** CSS custom properties for a seat's fill, ink, text, and chunky shade. */
+export function playerColorVars(hex: string): CSSProperties {
+  return {
+    "--player-color": hex,
+    "--player-ink": playerInkFor(hex),
+    "--player-text": playerTextFor(hex),
+    "--player-shade": playerShadeFor(hex),
+  } as CSSProperties;
+}
+
+export const playerStyle = (seat: Seat): CSSProperties =>
+  ({
+    "--player-color": PLAYER_COLORS[seat],
+    "--player-ink": PLAYER_INKS[seat],
+    "--player-text": PLAYER_TEXTS[seat],
+    "--player-shade": PLAYER_SHADES[seat],
+  }) as CSSProperties;
 export const PLAYER_LABELS = [
   "Corail",
   "Océan",
@@ -399,6 +496,28 @@ export function fullMoney(value: number) {
     },
   ).format(value);
 }
+/**
+ * Resorts still collect rent during Blackout Hood in regularRent(), so only
+ * city tiles display power-cut/silenced visuals. Engine logic stays untouched.
+ */
+export function isDisplayedPowerCut(
+  state: PublicState,
+  property: PropertyState,
+): boolean {
+  return (
+    getTile(property.tile, state.config)?.kind === "city" &&
+    powerCutActive(state, property)
+  );
+}
+
+export function displayedPowerCutRemaining(
+  state: PublicState,
+  property: PropertyState,
+): ReturnType<typeof powerCutRemaining> {
+  if (getTile(property.tile, state.config)?.kind !== "city") return null;
+  return powerCutRemaining(state, property);
+}
+
 export function money(value: number) {
   const locale =
     getLocale() === "vi" ? "vi-VN" : getLocale() === "fr" ? "fr-CH" : "en-GB";

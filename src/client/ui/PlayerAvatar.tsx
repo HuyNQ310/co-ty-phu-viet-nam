@@ -1,7 +1,6 @@
-import type { CSSProperties } from "react";
 import { useState } from "react";
 import type { Seat } from "../../shared/engine/index.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { PLAYER_COLORS, playerColorVars } from "./board-display.js";
 import { Portrait, useCharacter } from "./Characters.js";
 import "./PlayerAvatar.css";
 
@@ -35,11 +34,7 @@ export default function PlayerAvatar({
       className="player-avatar"
       data-avatar-kind={showPortrait ? "portrait" : "pawn"}
       aria-hidden="true"
-      style={
-        {
-          "--player-color": previewColor ?? PLAYER_COLORS[seat],
-        } as CSSProperties
-      }
+      style={playerColorVars(previewColor ?? PLAYER_COLORS[seat])}
     >
       {showPortrait && portrait ? (
         <img

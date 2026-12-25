@@ -164,14 +164,19 @@
   font-size: 12px;
 }
 .start-order-continue {
+  --fill: var(--violet);
+  --hover: var(--violet-high);
+  --lip: var(--violet-deep);
+  --on: #ffffff;
   min-width: 180px;
   justify-content: center;
-  color: #fffaf0;
-  background: #236cce;
-  box-shadow: 0 4px 0 #194d99;
+  border-color: var(--violet-deep);
+  color: #ffffff;
+  background: var(--violet);
+  box-shadow: 0 4px 0 var(--violet-deep);
 }
 .start-order-continue:hover:not(:disabled) {
-  background: #195dab;
+  background: var(--violet-high);
 }
 .start-order-continue:focus-visible {
   outline: 3px solid #203c42;

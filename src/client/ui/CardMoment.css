@@ -76,15 +76,20 @@
   line-height: 1.35;
 }
 .chance-continue {
+  --fill: var(--violet);
+  --hover: var(--violet-high);
+  --lip: var(--violet-deep);
+  --on: #ffffff;
   min-width: 220px;
   justify-content: center;
+  border-color: var(--violet-deep);
   border-radius: 14px;
-  color: #fffaf0;
-  background: #236cce;
-  box-shadow: 0 4px 0 #194d99;
+  color: #ffffff;
+  background: var(--violet);
+  box-shadow: 0 4px 0 var(--violet-deep);
 }
 .chance-continue:hover:not(:disabled) {
-  background: #195dab;
+  background: var(--violet-high);
 }
 .chance-continue span {
   margin-left: 14px;

@@ -6,11 +6,11 @@ import { PLAYER_COLORS, tileColor, tileName } from "../ui/board-display.js";
 import type { Season, Sky } from "../weather.js";
 import {
   BUILDING_BAND,
-  INNER_HALF,
   LOT_DEPTH,
   LOT_WIDTH,
+  NAME_BAND,
+  PAWN_BAND,
   PRICE_BAND,
-  ROAD_WIDTH,
   START_BANK_PRINT,
   screenTop,
   TOWN_HALF,
@@ -46,14 +46,9 @@ export const PAPER = "#fdfaf3";
 const DISPLAY_FONT =
   "'Segoe UI Black', 'Arial Black', 'Segoe UI', system-ui, sans-serif";
 const LABEL_FONT = "'Segoe UI', 'Trebuchet MS', system-ui, sans-serif";
-const WHEEL_COLORS = [
-  "#ef5b74",
-  "#f6b93b",
-  "#5bbf74",
-  "#41a9d8",
-  "#9a6bd0",
-  "#f5874a",
-];
+const PAVEMENT = "#e6e3ea";
+const PRINT_SHADOW = "#1d3a4624";
+const CHANCE_CARD_COLORS = ["#f6b93b", "#ef5b74", "#3fb5ad"] as const;
 
 type Context = CanvasRenderingContext2D;
 
@@ -82,10 +77,243 @@ const mixB = new THREE.Color();
 export function mix(color: string, other: string, amount: number) {
   return `#${mixA.set(color).lerp(mixB.set(other), amount).getHexString()}`;
 }
-/** Road markings stay close to the asphalt so they never compete with the tiles. */
-const ASPHALT = "#86929a";
-const ROAD_PAINT = mix(ASPHALT, "#eef1ea", 0.9);
-const ROAD_CURB = mix(ASPHALT, "#dfe4dc", 0.55);
+/** Minimum width left for padding inside each lot's name band. */
+export const NAME_BAND_MARGIN = 22;
+export const NAME_BAND_HEIGHT_PX = Math.round(NAME_BAND * PIXELS_PER_UNIT);
+export const NAME_BAND_WIDTH_PX =
+  LOT_WIDTH * PIXELS_PER_UNIT - NAME_BAND_MARGIN;
+export const NAME_FONT_MAX = 42;
+export const NAME_FONT_MIN = 22;
+const NAME_SINGLE_LINE_MIN = 32;
+const NAME_FONT_STEP = 2;
+const NAME_FONT_WEIGHT = 800;
+const NAME_LINE_HEIGHT = 1.15;
+
+export type TextMeasure = (text: string, fontSize: number) => number;
+
+export type LotNameLayout = {
+  readonly lines: readonly string[];
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly maxLineWidth: number;
+  readonly totalHeight: number;
+  readonly fits: boolean;
+};
+
+function wrapWords(
+  words: readonly string[],
+  fontSize: number,
+  measure: TextMeasure,
+  maxWidth: number,
+): readonly string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || measure(candidate, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function measureLines(
+  lines: readonly string[],
+  fontSize: number,
+  measure: TextMeasure,
+  maxWidth: number,
+  maxHeight: number,
+): LotNameLayout {
+  const lineHeight = fontSize * NAME_LINE_HEIGHT;
+  let maxLineWidth = 0;
+  for (const line of lines) {
+    maxLineWidth = Math.max(maxLineWidth, measure(line, fontSize));
+  }
+  const totalHeight = lines.length * lineHeight;
+  return {
+    lines,
+    fontSize,
+    lineHeight,
+    maxLineWidth,
+    totalHeight,
+    fits: maxLineWidth <= maxWidth && totalHeight <= maxHeight,
+  };
+}
+
+/**
+ * Computes line wrapping and font size for a lot title inside `NAME_BAND`.
+ * Prefers a single line down to 32 px before wrapping multi-word names across
+ * lines so long Vietnamese city names stay legible without horizontal squishing.
+ */
+export function layoutLotName(
+  name: string,
+  measure: TextMeasure,
+  maxWidth = NAME_BAND_WIDTH_PX,
+  maxHeight = NAME_BAND_HEIGHT_PX,
+): LotNameLayout {
+  const normalized = name.trim().replace(/\s+/g, " ");
+  if (!normalized) {
+    return {
+      lines: [],
+      fontSize: NAME_FONT_MAX,
+      lineHeight: NAME_FONT_MAX * NAME_LINE_HEIGHT,
+      maxLineWidth: 0,
+      totalHeight: 0,
+      fits: true,
+    };
+  }
+  for (
+    let size = NAME_FONT_MAX;
+    size >= NAME_SINGLE_LINE_MIN;
+    size -= NAME_FONT_STEP
+  ) {
+    const single = measureLines(
+      [normalized],
+      size,
+      measure,
+      maxWidth,
+      maxHeight,
+    );
+    if (single.fits) return single;
+  }
+  const words = normalized.split(" ");
+  for (
+    let size = NAME_FONT_MAX;
+    size >= NAME_FONT_MIN;
+    size -= NAME_FONT_STEP
+  ) {
+    const lines = wrapWords(words, size, measure, maxWidth);
+    const candidate = measureLines(lines, size, measure, maxWidth, maxHeight);
+    if (candidate.fits) return candidate;
+  }
+  const fallback = wrapWords(words, NAME_FONT_MIN, measure, maxWidth);
+  return measureLines(fallback, NAME_FONT_MIN, measure, maxWidth, maxHeight);
+}
+
+function drawLotName(
+  context: Context,
+  name: string,
+  centerX: number,
+  centerY: number,
+  maxWidth: number,
+  maxHeight: number,
+) {
+  const layout = layoutLotName(
+    name,
+    (text, fontSize) => {
+      context.font = `${NAME_FONT_WEIGHT} ${fontSize}px ${LABEL_FONT}`;
+      return context.measureText(text).width;
+    },
+    maxWidth,
+    maxHeight,
+  );
+  if (layout.lines.length === 0) return;
+  context.font = `${NAME_FONT_WEIGHT} ${layout.fontSize}px ${LABEL_FONT}`;
+  const firstY = centerY - ((layout.lines.length - 1) * layout.lineHeight) / 2;
+  for (let i = 0; i < layout.lines.length; i++) {
+    context.fillText(
+      layout.lines[i],
+      centerX,
+      firstY + i * layout.lineHeight,
+      maxWidth,
+    );
+  }
+}
+
+/** Center avenue paint stays close to the town asphalt so it never competes with the lots. */
+const AVENUE_PAINT = mix("#88939b", "#eef1ea", 0.9);
+
+/** Digits of a rent due, and of the price of a free lot, in print pixels. */
+export const RENT_SIZE = 124;
+const PRICE_SIZE = 96;
+/** The unit after a printed amount is smaller, leaving room for digits. */
+const UNIT_SCALE = 0.68;
+const DARK_STRIP_INK = "#081722";
+const WCAG_AA_NORMAL = 4.5;
+
+function relativeLuminance(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number) => {
+    const c = ((value >> shift) & 255) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+}
+
+/** WCAG 2.1 contrast ratio between two opaque #rrggbb colors. */
+export function contrastRatio(foreground: string, background: string) {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function darkenUntilContrast(color: string, background: string, min: number) {
+  let candidate = color;
+  for (let step = 1; step <= 20; step++) {
+    if (contrastRatio(candidate, background) >= min) return candidate;
+    candidate = mix(color, "#000000", step * 0.03);
+  }
+  return candidate;
+}
+
+/** Pick white or dark ink on a player strip, nudging only borderline hues. */
+function readableStrip(ownerColor: string): { fill: string; ink: string } {
+  if (contrastRatio("#ffffff", ownerColor) >= WCAG_AA_NORMAL)
+    return { fill: ownerColor, ink: "#ffffff" };
+  if (contrastRatio(DARK_STRIP_INK, ownerColor) >= WCAG_AA_NORMAL)
+    return { fill: ownerColor, ink: DARK_STRIP_INK };
+  return {
+    fill: darkenUntilContrast(ownerColor, "#ffffff", WCAG_AA_NORMAL),
+    ink: "#ffffff",
+  };
+}
+
+/** An amount in large digits followed by its smaller unit, centred on x. */
+function figureText(
+  context: Context,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  size: number,
+  stroke?: { readonly color: string; readonly width: number },
+) {
+  const unit = /[KM]$/.exec(text)?.[0] ?? "";
+  const digits = unit ? text.slice(0, -1) : text;
+  const font = (scale: number) => `900 ${scale}px ${DISPLAY_FONT}`;
+  const measure = (value: string, scale: number) => {
+    context.font = font(scale);
+    return context.measureText(value).width;
+  };
+  const widthAt = (scale: number) =>
+    measure(digits, scale) + (unit ? measure(unit, scale * UNIT_SCALE) : 0);
+  const measured = widthAt(size);
+  const scale =
+    measured > 0 ? Math.min(size, (size * maxWidth) / measured) : size;
+  const left = x - widthAt(scale) / 2;
+  context.save();
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  const baseline = y + scale * 0.355;
+  const split = left + measure(digits, scale);
+  const draw = (str: string, sx: number, sy: number, sScale: number) => {
+    context.font = font(sScale);
+    if (stroke) {
+      context.lineJoin = "round";
+      context.strokeStyle = stroke.color;
+      context.lineWidth = stroke.width;
+      context.strokeText(str, sx, sy);
+    }
+    context.fillText(str, sx, sy);
+  };
+  draw(digits, left, baseline, scale);
+  if (unit) draw(unit, split, baseline, scale * UNIT_SCALE);
+  context.restore();
+}
 
 /** Board prints use the compact amounts of a printed board: 350K, 1,2M. */
 export function boardAmount(value: number, locale: Locale) {
@@ -129,41 +357,6 @@ function fitText(
     context.restore();
   }
   context.fillText(text, x, y, maxWidth);
-}
-
-function wheel(context: Context, x: number, y: number, radius: number) {
-  context.save();
-  context.fillStyle = "#00000014";
-  context.beginPath();
-  context.arc(x + 4, y + 6, radius, 0, Math.PI * 2);
-  context.fill();
-  for (let wedge = 0; wedge < 6; wedge++) {
-    context.fillStyle = WHEEL_COLORS[wedge];
-    context.beginPath();
-    context.moveTo(x, y);
-    context.arc(
-      x,
-      y,
-      radius,
-      (wedge * Math.PI) / 3 - Math.PI / 2,
-      ((wedge + 1) * Math.PI) / 3 - Math.PI / 2,
-    );
-    context.closePath();
-    context.fill();
-  }
-  context.lineWidth = radius * 0.08;
-  context.strokeStyle = "#fffaf0";
-  context.beginPath();
-  context.arc(x, y, radius, 0, Math.PI * 2);
-  context.stroke();
-  context.fillStyle = "#fffaf0";
-  context.beginPath();
-  context.arc(x, y, radius * 0.3, 0, Math.PI * 2);
-  context.fill();
-  context.fillStyle = INK;
-  context.font = `900 ${Math.round(radius * 0.42)}px ${DISPLAY_FONT}`;
-  context.fillText("?", x, y + radius * 0.02);
-  context.restore();
 }
 
 function umbrella(context: Context, x: number, y: number, size: number) {
@@ -668,28 +861,34 @@ export function lotStripStyle({
     };
   }
   const ownerColor = PLAYER_COLORS[owner];
+  const solid = readableStrip(ownerColor);
+  const badgeInkOnWhite = darkenUntilContrast(
+    ownerColor,
+    "#ffffff",
+    WCAG_AA_NORMAL,
+  );
   if (forSale) {
     return {
       stripFill: "#ffffff",
       topEdgeColor: isResort ? "#ffd043" : null,
       topEdgeWidth: isResort ? 3 : 0,
-      badgeFill: ownerColor,
+      badgeFill: solid.fill,
       badgeBorder: null,
-      badgeText: "#ffffff",
+      badgeText: solid.ink,
       figureColor: INK,
       figureStroke: null,
       forSaleBorder: "#ffd043",
     };
   }
   return {
-    stripFill: ownerColor,
+    stripFill: solid.fill,
     topEdgeColor: isResort ? "#ffffff" : null,
     topEdgeWidth: isResort ? 3 : 0,
     badgeFill: "#ffffff",
     badgeBorder: "#0d223033",
-    badgeText: ownerColor,
-    figureColor: "#ffffff",
-    figureStroke: "#0d223055",
+    badgeText: badgeInkOnWhite,
+    figureColor: solid.ink,
+    figureStroke: solid.ink === "#ffffff" ? "#0d223055" : null,
     forSaleBorder: null,
   };
 }
@@ -706,12 +905,82 @@ export type LotPrint = {
   readonly taiXiuTile?: boolean;
 };
 
+function paintPavement(
+  context: Context,
+  index: number,
+  width: number,
+  height: number,
+  y: number,
+) {
+  paintConcrete(context, index + 211, width, height, y, PAVEMENT);
+  // A curb separating the price strip from the pawns' pavement, then a center slab joint.
+  context.fillStyle = "#1d3a4640";
+  context.fillRect(0, y - 2, width, 4);
+  context.fillStyle = "#ffffffb3";
+  context.fillRect(0, y + 2, width, 4);
+  context.fillStyle = "#1d3a4617";
+  context.fillRect(width / 2 - 1.5, y + 6, 3, height - 6);
+  context.fillStyle = "#1d3a461a";
+  context.fillRect(0, y + height - 6, width, 6);
+}
+
+/** A fan of three drawn Chance cards replacing the old spinner wheel. */
+function drawChanceCards(context: Context, centerX: number, centerY: number) {
+  const cards = [
+    { dx: -44, dy: 12, turn: -0.28, color: CHANCE_CARD_COLORS[2], symbol: "◆" },
+    { dx: 44, dy: 12, turn: 0.28, color: CHANCE_CARD_COLORS[1], symbol: "★" },
+    { dx: 0, dy: -6, turn: 0, color: CHANCE_CARD_COLORS[0], symbol: "?" },
+  ] as const;
+  const w = 104;
+  const h = 138;
+  const border = 8;
+  context.save();
+  for (const item of cards) {
+    context.save();
+    context.translate(centerX + item.dx, centerY + item.dy);
+    context.rotate(item.turn);
+    // Soft shadow under the card.
+    context.fillStyle = PRINT_SHADOW;
+    context.beginPath();
+    context.roundRect(-w / 2 + 5, -h / 2 + 7, w, h, 14);
+    context.fill();
+    // White card border.
+    context.fillStyle = "#ffffff";
+    context.beginPath();
+    context.roundRect(-w / 2, -h / 2, w, h, 14);
+    context.fill();
+    // Colored face.
+    context.fillStyle = item.color;
+    context.beginPath();
+    context.roundRect(
+      -w / 2 + border,
+      -h / 2 + border,
+      w - border * 2,
+      h - border * 2,
+      9,
+    );
+    context.fill();
+    // Pale inner disc matching classic board-card art.
+    context.fillStyle = "#ffffff44";
+    context.beginPath();
+    context.arc(0, 0, w * 0.28, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = INK;
+    context.font = `900 ${item.symbol === "?" ? 58 : 44}px ${DISPLAY_FONT}`;
+    context.fillText(item.symbol, 0, 3);
+    context.restore();
+  }
+  context.restore();
+}
+
 export function lotTexture(index: number, print: LotPrint) {
   const width = LOT_WIDTH * PIXELS_PER_UNIT;
   const height = LOT_DEPTH * PIXELS_PER_UNIT;
   const band = Math.round((BUILDING_BAND / LOT_DEPTH) * height);
+  const nameHeight = Math.round((NAME_BAND / LOT_DEPTH) * height);
   const strip = Math.round((PRICE_BAND / LOT_DEPTH) * height);
-  const ground = height - strip;
+  const front = Math.round((PAWN_BAND / LOT_DEPTH) * height);
+  const ground = height - front - strip;
   const {
     amount,
     owner,
@@ -729,10 +998,11 @@ export function lotTexture(index: number, print: LotPrint) {
     ).toLocaleUpperCase(locale);
     if (tile.kind === "chance" || tile.kind === "tai-xiu") {
       paintConcrete(context, index, width, height);
+      paintPavement(context, index, width, front, height - front);
       if (tile.kind === "tai-xiu") {
         context.fillStyle = "#b91c1c";
         context.beginPath();
-        context.arc(width / 2, height * 0.38, width * 0.32, 0, Math.PI * 2);
+        context.arc(width / 2, height * 0.29, width * 0.29, 0, Math.PI * 2);
         context.fill();
         context.strokeStyle = "#fde047";
         context.lineWidth = 6;
@@ -742,47 +1012,47 @@ export function lotTexture(index: number, print: LotPrint) {
           context,
           "T / X",
           width / 2,
-          height * 0.41,
-          width * 0.5,
-          56,
+          height * 0.305,
+          width * 0.46,
+          50,
           900,
           LABEL_FONT,
         );
       } else {
-        wheel(context, width / 2, height * 0.38, width * 0.36);
+        drawChanceCards(context, width / 2, height * 0.285);
       }
       context.fillStyle = INK;
       fitText(
         context,
         name,
         width / 2,
-        height * 0.79,
-        width - 34,
-        50,
+        height * 0.59,
+        width - 28,
+        46,
         900,
         LABEL_FONT,
       );
       return;
     }
-    // Beaches are one piece of sand; every other lot has a city ground with
-    // its buildings and name, then a separate concrete price strip.
+    // Beaches are one piece of sand; every other lot has a city ground
+    // (building plot + name band), a price/rent strip, then the pawn pavement.
     const beach = tile.kind === "resort";
     const stripStyle = lotStripStyle({ owner, forSale, isResort: beach });
     if (beach) paintBeach(context, index, width, height, band);
-    else paintGround(context, index, width, ground, band, boardRule);
+    else {
+      paintGround(context, index, width, ground, band, boardRule);
+      paintPavement(context, index, width, front, ground + strip);
+    }
     context.fillStyle = INK;
-    fitText(
+    drawLotName(
       context,
       name,
       width / 2,
-      ground - 46,
-      width - 30,
-      42,
-      800,
-      LABEL_FONT,
+      band + nameHeight / 2,
+      NAME_BAND_WIDTH_PX,
+      nameHeight,
     );
     if (!beach) {
-      // Keep the dark/light seam at y = ground while painting owned strips in the owner's color.
       if (owner == null || forSale) {
         paintConcrete(
           context,
@@ -798,18 +1068,19 @@ export function lotTexture(index: number, print: LotPrint) {
       }
       context.fillStyle = "#1d3a4666";
       context.fillRect(0, ground - 2, width, 4);
-      context.fillStyle = "#ffffffd9";
+      context.fillStyle = owner != null && !forSale ? "#ffffff59" : "#ffffffd9";
       context.fillRect(0, ground + 2, width, 4);
       context.fillStyle = "#1d3a461a";
-      context.fillRect(0, height - 6, width, 6);
+      context.fillRect(0, ground + strip - 6, width, 6);
     } else if (stripStyle.stripFill) {
-      const footerTop = ground + 12;
       context.fillStyle = stripStyle.stripFill;
-      context.fillRect(0, footerTop, width, height - footerTop);
+      context.fillRect(0, ground, width, strip);
       if (stripStyle.topEdgeColor && stripStyle.topEdgeWidth > 0) {
         context.fillStyle = stripStyle.topEdgeColor;
-        context.fillRect(0, footerTop, width, stripStyle.topEdgeWidth);
+        context.fillRect(0, ground, width, stripStyle.topEdgeWidth);
       }
+      context.fillStyle = "#1d3a461a";
+      context.fillRect(0, ground + strip - 6, width, 6);
     }
     const figure =
       tile.kind === "tax"
@@ -817,14 +1088,13 @@ export function lotTexture(index: number, print: LotPrint) {
         : amount === null
           ? ""
           : boardAmount(amount, locale);
-    const stripTop = beach && stripStyle.stripFill ? ground + 12 : ground;
-    const stripHeight = height - stripTop;
-    const stripCenterY = stripTop + stripHeight * 0.5;
+    const stripCenterY = ground + strip * 0.5;
     if (owner != null && stripStyle.badgeFill && stripStyle.badgeText) {
-      const radius = Math.min(width * 0.108, stripHeight * 0.38);
+      const radius = Math.min(width * 0.088, strip * 0.31);
+      const badgeX = width * 0.12;
       context.fillStyle = stripStyle.badgeFill;
       context.beginPath();
-      context.arc(width * 0.145, stripCenterY, radius, 0, Math.PI * 2);
+      context.arc(badgeX, stripCenterY, radius, 0, Math.PI * 2);
       context.fill();
       if (stripStyle.badgeBorder) {
         context.strokeStyle = stripStyle.badgeBorder;
@@ -835,26 +1105,23 @@ export function lotTexture(index: number, print: LotPrint) {
       fitText(
         context,
         String(owner + 1),
-        width * 0.145,
+        badgeX,
         stripCenterY + 2,
-        width * 0.145,
-        54,
+        radius * 1.45,
+        42,
         900,
         DISPLAY_FONT,
       );
       context.fillStyle = stripStyle.figureColor;
-      fitText(
+      figureText(
         context,
         figure,
-        width * 0.625,
+        width * 0.595,
         stripCenterY + 3,
-        width * 0.69,
-        83,
-        900,
-        DISPLAY_FONT,
-        83 * 0.55,
+        width * 0.72,
+        RENT_SIZE,
         stripStyle.figureStroke
-          ? { color: stripStyle.figureStroke, width: 6 }
+          ? { color: stripStyle.figureStroke, width: 5 }
           : undefined,
       );
       if (stripStyle.forSaleBorder) {
@@ -864,15 +1131,13 @@ export function lotTexture(index: number, print: LotPrint) {
       }
     } else {
       context.fillStyle = stripStyle.figureColor;
-      fitText(
+      figureText(
         context,
         figure,
         width / 2,
-        ground + strip / 2 + 3,
-        width - 26,
-        96,
-        900,
-        DISPLAY_FONT,
+        stripCenterY + 3,
+        width - 20,
+        PRICE_SIZE,
       );
     }
   });
@@ -1312,7 +1577,7 @@ export function lawnTexture(
       const [x, z] = cornerDirection(corner);
       context.save();
       context.rotate(Math.atan2(z, x));
-      context.strokeStyle = ROAD_PAINT;
+      context.strokeStyle = AVENUE_PAINT;
       context.lineWidth = 0.012;
       context.setLineDash([0.07, 0.06]);
       context.beginPath();
@@ -1326,7 +1591,7 @@ export function lawnTexture(
     disc(0, 0, RING_RADIUS + RING_HALF_WIDTH + 0.05, "#ece4d2");
     disc(0, 0, RING_RADIUS + RING_HALF_WIDTH, "#88939b");
     context.setLineDash([0.07, 0.06]);
-    ring(RING_RADIUS, 0.012, ROAD_PAINT);
+    ring(RING_RADIUS, 0.012, AVENUE_PAINT);
     context.setLineDash([]);
     disc(0, 0, PLAZA_RADIUS, "#efe5cf");
     ring(PLAZA_RADIUS - 0.03, 0.035, "#dccdb0");
@@ -1514,81 +1779,6 @@ export function weatherEdges(
   return texture;
 }
 
-export function roadTexture(season: Season = "spring", sky: Sky = "clear") {
-  const size = 1024;
-  const unit = size / (INNER_HALF * 2);
-  const road = ROAD_WIDTH * unit;
-  return canvasTexture(size, size, (context) => {
-    const snowy = season === "winter";
-    const wet = !snowy && (sky === "rain" || sky === "storm");
-    context.fillStyle = snowy ? "#8eaabc" : wet ? "#48647a" : ASPHALT;
-    context.fillRect(0, 0, size, size);
-    for (let side = 0; side < 4; side++) {
-      if (snowy) {
-        for (const y of [0, road]) {
-          context.fillStyle = "#eefaff";
-          context.fillRect(0, y - road * 0.13, size, road * 0.26);
-          for (let i = 0; i < 100; i++) {
-            context.beginPath();
-            context.ellipse(
-              (i * size) / 98,
-              y,
-              16,
-              road * (0.13 + 0.08 * Math.sin(i * 1.7 + side)),
-              0,
-              0,
-              Math.PI * 2,
-            );
-            context.fill();
-          }
-        }
-        context.fillStyle = "#ecfaff77";
-        for (const offset of [0.26, 0.72])
-          context.fillRect(0, road * offset, size, road * 0.04);
-      } else {
-        for (let i = 0; i < 65; i++) {
-          const a = i + side * 31;
-          const x = ((a * 0.618034) % 1) * size,
-            y = road * (0.1 + 0.8 * ((a * 0.347) % 1));
-          context.fillStyle = wet
-            ? "#b6e6ff78"
-            : season === "spring"
-              ? "#ffc9dc"
-              : season === "autumn"
-                ? "#ffaf41"
-                : "#fff6c437";
-          context.beginPath();
-          context.ellipse(
-            x,
-            y,
-            wet ? 14 : 4,
-            wet ? 2.2 : 2,
-            wet ? 0 : a,
-            0,
-            Math.PI * 2,
-          );
-          context.fill();
-        }
-      }
-      context.translate(size, 0);
-      context.rotate(Math.PI / 2);
-    }
-    context.strokeStyle = ROAD_PAINT;
-    context.lineWidth = 4;
-    context.setLineDash([22, 18]);
-    context.strokeRect(road / 2, road / 2, size - road, size - road);
-    context.setLineDash([]);
-    context.strokeStyle = ROAD_CURB;
-    context.lineWidth = 5;
-    context.strokeRect(
-      road - 3,
-      road - 3,
-      size - road * 2 + 6,
-      size - road * 2 + 6,
-    );
-  });
-}
-
 /** A sign label: bold white letters with a dark outline, like a printed sticker. */
 export function labelTexture(text: string) {
   return canvasTexture(640, 150, (context) => {
@@ -1608,6 +1798,46 @@ export function labelTexture(text: string) {
 }
 
 /** The dice total, shown on a small scoreboard above the dice. */
+/**
+ * Sign attached to a pawn: either the player's own label ("Ban"/"You"/"Vous")
+ * placed before its feet (or above its head on Start), or a pointer arrow over
+ * the active player's pawn.
+ */
+export function pawnSignTexture(
+  text: string | null,
+  seat: Seat,
+  playing: boolean,
+  below = false,
+) {
+  return canvasTexture(256, 160, (context) => {
+    const sign = new Path2D();
+    if (text) sign.roundRect(24, below ? 54 : 14, 208, 88, 40);
+    const tip = new Path2D(
+      !text
+        ? "M58 26h140l-70 108Z"
+        : below
+          ? "M96 64h64l-32 -46Z"
+          : "M96 92h64l-32 46Z",
+    );
+    context.lineJoin = "round";
+    for (const [width, stroke] of [
+      [26, INK],
+      [16, "#fffaf0"],
+    ] as const) {
+      context.lineWidth = width;
+      context.strokeStyle = stroke;
+      context.stroke(tip);
+      context.stroke(sign);
+    }
+    context.fillStyle = playing ? PLAYER_COLORS[seat] : "#fffaf0";
+    context.fill(tip);
+    context.fill(sign);
+    if (!text) return;
+    context.fillStyle = playing ? "#ffffff" : PLAYER_COLORS[seat];
+    fitText(context, text, 128, below ? 102 : 62, 176, 72, 900, DISPLAY_FONT);
+  });
+}
+
 export function scoreTexture(total: number, double: boolean) {
   return canvasTexture(160, 160, (context) => {
     context.fillStyle = "#173b4533";
@@ -1667,10 +1897,25 @@ export function shieldTexture() {
   });
 }
 
+/** Localized short countdown label for a power-cut marker pill. */
+export function powerCutCountdownLabel(
+  remaining: number,
+  unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
+): string {
+  if (unit === "round") {
+    const suffix = locale === "vi" ? "V" : locale === "fr" ? "m" : "R";
+    return `${remaining}${suffix}`;
+  }
+  const suffix = locale === "fr" ? "p" : "L";
+  return `${remaining}${suffix}`;
+}
+
 /** High-contrast countdown pill shown over a power-cut city. */
 export function powerCutTexture(
   remaining: number,
   unit: "round" | "lap" = "lap",
+  locale: Locale = "en",
 ) {
   return canvasTexture(192, 96, (context) => {
     context.fillStyle = "#0d223088";
@@ -1695,7 +1940,7 @@ export function powerCutTexture(
     context.fill(bolt);
 
     // Bold remaining countdown on the right, outlined for mobile legibility.
-    const label = `${remaining}${unit === "round" ? "R" : "L"}`;
+    const label = powerCutCountdownLabel(remaining, unit, locale);
     context.fillStyle = "#fffdf6";
     fitText(context, label, 126, 48, 84, 44, 900, DISPLAY_FONT, 24, {
       color: "#0d2230",

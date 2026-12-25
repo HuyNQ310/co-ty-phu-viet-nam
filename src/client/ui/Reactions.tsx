@@ -320,6 +320,7 @@ export function ReactionFlight({
       !node ||
       !hit ||
       !mark ||
+      !fromEl ||
       !portrait
     ) {
       finish(event.id);
@@ -362,7 +363,7 @@ export function ReactionFlight({
     const victim = event.reflected
       ? (document.querySelector<HTMLElement>(
           `.player-card[data-seat="${event.seat}"] .player-avatar`,
-        ) ?? portrait)
+        ) ?? fromEl)
       : portrait;
     const ms = partyDuration(event.kind);
     const duration =

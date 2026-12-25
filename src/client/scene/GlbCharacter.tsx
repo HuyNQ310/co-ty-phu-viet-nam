@@ -187,6 +187,8 @@ export type GlbCharacterProps = {
   night?: boolean;
   animated?: boolean;
   castShadow?: boolean;
+  opacity?: number;
+  renderOrder?: number;
   fallback?: ReactNode;
   onReady?: (hasAnimations: boolean) => void;
   onError?: () => void;
@@ -196,31 +198,47 @@ function GlbPawnBase({
   color,
   night,
   castShadow,
+  opacity = 1,
+  renderOrder = 0,
   children,
 }: {
   color: string;
   night: boolean;
   castShadow: boolean;
+  opacity?: number;
+  renderOrder?: number;
   children?: ReactNode;
 }) {
+  const seeThrough = opacity < 1;
   return (
     <group>
-      <mesh position={[0, 0.008, 0]} castShadow={castShadow} receiveShadow>
+      <mesh
+        position={[0, 0.008, 0]}
+        castShadow={castShadow}
+        receiveShadow
+        renderOrder={renderOrder}
+      >
         <cylinderGeometry args={[0.204, 0.214, 0.072, 28]} />
         <meshStandardMaterial
-          key={String(night)}
+          key={`${night}-${seeThrough}`}
           {...(night ? { onBeforeCompile: litPawns } : {})}
           color={color}
           roughness={0.68}
+          transparent={seeThrough}
+          opacity={opacity}
+          depthWrite={!seeThrough}
         />
       </mesh>
-      <mesh position={[0, 0.046, 0]} receiveShadow>
+      <mesh position={[0, 0.046, 0]} receiveShadow renderOrder={renderOrder}>
         <cylinderGeometry args={[0.177, 0.177, 0.011, 28]} />
         <meshStandardMaterial
-          key={String(night)}
+          key={`${night}-${seeThrough}`}
           {...(night ? { onBeforeCompile: litPawns } : {})}
           color="#fff5d4"
           roughness={0.75}
+          transparent={seeThrough}
+          opacity={opacity}
+          depthWrite={!seeThrough}
         />
       </mesh>
       {children}
@@ -239,6 +257,8 @@ export function GlbCharacter({
   night = false,
   animated = true,
   castShadow = true,
+  opacity = 1,
+  renderOrder = 0,
   fallback,
   onReady,
   onError,
@@ -246,6 +266,14 @@ export function GlbCharacter({
   const invalidate = useThree((state) => state.invalidate);
   const [prepared, setPrepared] = useState<PreparedGlb | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const clonedMaterialsRef = useRef<Map<THREE.Material, THREE.Material>>(
+    new Map(),
+  );
+  const depthMeshesRef = useRef<THREE.Mesh[]>([]);
+  const opacityRef = useRef(opacity);
+  opacityRef.current = opacity;
+  const renderOrderRef = useRef(renderOrder);
+  renderOrderRef.current = renderOrder;
   const castShadowRef = useRef(castShadow);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
@@ -381,13 +409,20 @@ export function GlbCharacter({
     if (!active) return;
     for (const mesh of active.meshes) {
       mesh.castShadow = castShadow;
+      mesh.renderOrder = renderOrder;
+    }
+    for (const depthMesh of depthMeshesRef.current) {
+      depthMesh.renderOrder = renderOrder - 1;
     }
     invalidate();
-  }, [active, castShadow, invalidate]);
+  }, [active, castShadow, renderOrder, invalidate]);
+
+  const seeThrough = opacity < 1;
 
   useEffect(() => {
     if (!active) return;
     const clonedMaterials = new Map<THREE.Material, THREE.Material>();
+    const currentOpacity = opacityRef.current;
 
     for (const binding of active.bindings) {
       const resolved = binding.sources.map((srcMat) => {
@@ -395,7 +430,7 @@ export function GlbCharacter({
           srcMat.transparent && (srcMat.depthWrite || srcMat.alphaTest === 0);
         const needsNightPatch =
           night && srcMat instanceof THREE.MeshStandardMaterial;
-        if (!needsAlphaFix && !needsNightPatch) {
+        if (!needsAlphaFix && !needsNightPatch && !seeThrough) {
           return srcMat;
         }
         let cloned = clonedMaterials.get(srcMat);
@@ -406,6 +441,11 @@ export function GlbCharacter({
             if (cloned.alphaTest === 0) {
               cloned.alphaTest = 0.01;
             }
+          }
+          if (seeThrough) {
+            cloned.transparent = true;
+            cloned.opacity = srcMat.opacity * currentOpacity;
+            cloned.depthWrite = false;
           }
           if (needsNightPatch && cloned instanceof THREE.MeshStandardMaterial) {
             cloned.onBeforeCompile = litPawns;
@@ -419,9 +459,52 @@ export function GlbCharacter({
       binding.object.material = binding.isArray ? resolved : resolved[0];
     }
 
+    clonedMaterialsRef.current = clonedMaterials;
+
+    // Depth-only prepass when see-through so overlapping GLB body parts do not show seams.
+    const depthMat = seeThrough
+      ? new THREE.MeshBasicMaterial({
+          transparent: true,
+          colorWrite: false,
+          depthWrite: true,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        })
+      : null;
+    const depthClones: { parent: THREE.Object3D; mesh: THREE.Mesh }[] = [];
+    if (depthMat) {
+      for (const mesh of active.meshes) {
+        const parent = mesh.parent;
+        if (!parent) continue;
+        let depthMesh: THREE.Mesh;
+        if (mesh instanceof THREE.SkinnedMesh) {
+          const skinned = new THREE.SkinnedMesh(mesh.geometry, depthMat);
+          skinned.bind(mesh.skeleton, mesh.bindMatrix);
+          skinned.frustumCulled = false;
+          depthMesh = skinned;
+        } else {
+          depthMesh = new THREE.Mesh(mesh.geometry, depthMat);
+        }
+        depthMesh.position.copy(mesh.position);
+        depthMesh.quaternion.copy(mesh.quaternion);
+        depthMesh.scale.copy(mesh.scale);
+        depthMesh.renderOrder = renderOrderRef.current - 1;
+        depthMesh.castShadow = false;
+        depthMesh.receiveShadow = false;
+        parent.add(depthMesh);
+        depthClones.push({ parent, mesh: depthMesh });
+      }
+    }
+    depthMeshesRef.current = depthClones.map((entry) => entry.mesh);
+
     invalidate();
 
     return () => {
+      depthMeshesRef.current = [];
+      for (const { parent, mesh } of depthClones) parent.remove(mesh);
+      depthMat?.dispose();
+      clonedMaterialsRef.current = new Map();
       for (const binding of active.bindings) {
         binding.object.material = binding.isArray
           ? binding.sources
@@ -434,7 +517,18 @@ export function GlbCharacter({
         skeletons: [],
       });
     };
-  }, [active, night, invalidate]);
+  }, [active, night, seeThrough, invalidate]);
+
+  // Adjust opacity in place between 0.88 and 0.62 without re-cloning materials.
+  useEffect(() => {
+    if (!active || !seeThrough) return;
+    const clonedMaterials = clonedMaterialsRef.current;
+    if (clonedMaterials.size === 0) return;
+    for (const [srcMat, cloned] of clonedMaterials) {
+      cloned.opacity = srcMat.opacity * opacity;
+    }
+    invalidate();
+  }, [active, seeThrough, opacity, invalidate]);
 
   useEffect(() => {
     if (!active || !animated || !active.hasAnimations) {
@@ -472,11 +566,25 @@ export function GlbCharacter({
     if (fallback !== undefined) {
       return <>{fallback}</>;
     }
-    return <GlbPawnBase color={color} night={night} castShadow={castShadow} />;
+    return (
+      <GlbPawnBase
+        color={color}
+        night={night}
+        castShadow={castShadow}
+        opacity={opacity}
+        renderOrder={renderOrder}
+      />
+    );
   }
 
   return (
-    <GlbPawnBase color={color} night={night} castShadow={castShadow}>
+    <GlbPawnBase
+      color={color}
+      night={night}
+      castShadow={castShadow}
+      opacity={opacity}
+      renderOrder={renderOrder}
+    >
       <group rotation={[0, rotationY, 0]}>
         <primitive object={active.wrapper} />
       </group>

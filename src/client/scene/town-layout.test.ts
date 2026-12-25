@@ -3,17 +3,12 @@ import { BOARD, getBoard } from "../../shared/board/index.js";
 import type { Seat } from "../../shared/engine/index.js";
 import {
   CAMERA_OFFSET,
-  isCorner,
   LAWN_HALF,
   LAWN_TOP,
   LOT_TOP,
-  passingSpot,
   pawnSpot,
-  ROAD_TOP,
-  ROAD_WIDTH,
   screenPoint,
   setBoardLength,
-  sideFrame,
   TOWN_HALF,
   TOWN_SCALE,
   tilePoint,
@@ -47,10 +42,10 @@ import {
   townTrees,
 } from "./town-layout.js";
 
-it.each(["six", "eight"] as const)(
+it.each(["country", "six", "eight"] as const)(
   "scales the plaza and keeps the %s streets on the lawn",
   (rule) => {
-    const board = getBoard(rule);
+    const board = getBoard(rule === "country" ? "country" : rule);
     try {
       setBoardLength(board.length);
       expect(TOWN_SCALE).toBeGreaterThan(1);
@@ -155,11 +150,11 @@ function corners(box: Box) {
   const points: [number, number, number][] = [];
   for (const dx of [-1, 1])
     for (const dz of [-1, 1])
-      for (const y of [LAWN_TOP, LAWN_TOP + box.height])
+      for (const y of [LAWN_TOP, LAWN_TOP + box.height * TOWN_SCALE])
         points.push([
-          box.center[0] + dx * box.halfX,
+          (box.center[0] + dx * box.halfX) * TOWN_SCALE,
           y,
-          box.center[1] + dz * box.halfZ,
+          (box.center[1] + dz * box.halfZ) * TOWN_SCALE,
         ]);
   return points;
 }
@@ -212,9 +207,9 @@ function silhouette(box: Box): Silhouette {
   return {
     name: box.name,
     nearness: nearness([
-      box.center[0],
-      LAWN_TOP + box.height / 2,
-      box.center[1],
+      box.center[0] * TOWN_SCALE,
+      LAWN_TOP + (box.height * TOWN_SCALE) / 2,
+      box.center[1] * TOWN_SCALE,
     ]),
     outline: hull(corners(box).map(([x, y, z]) => screenPoint(x, y, z))),
   };
@@ -231,18 +226,15 @@ function hides(box: Silhouette, point: Spot) {
 function protectedPoints(): Spot[] {
   const points: { at: [number, number, number]; name: string }[] = [];
   for (const tile of BOARD) {
-    for (const seat of SEATS) {
-      const [x, z] = pawnSpot(seat, tile.index);
-      points.push({
-        at: [x, isCorner(tile.index) ? LOT_TOP : ROAD_TOP, z],
-        name: `pawn ${seat} on ${tile.index}`,
-      });
-      // Walking pawns turn corners on the road's corner square.
-      const [px, pz] = passingSpot(seat, tile.index);
-      points.push({
-        at: [px, ROAD_TOP, pz],
-        name: `pawn ${seat} passing ${tile.index}`,
-      });
+    for (const crowded of [false, true] as const) {
+      const seats = crowded ? ([0, 1, 2, 3, 4, 5, 6, 7] as const) : SEATS;
+      for (const seat of seats) {
+        const [x, z] = pawnSpot(seat, tile.index, crowded);
+        points.push({
+          at: [x, LOT_TOP, z],
+          name: `pawn ${seat} (crowded=${crowded}) on ${tile.index}`,
+        });
+      }
     }
     // The whole printed lot: name, price, plot and buildings.
     const [along, depth] = tileSize(tile.index);
@@ -256,27 +248,15 @@ function protectedPoints(): Spot[] {
         points.push({ at: [x, LOT_TOP, z], name: `lot ${tile.index}` });
       }
   }
-  // The board road from just outside the lawn to the lots.
-  for (let side = 0; side < 4; side++) {
-    const { along, inward } = sideFrame(side);
-    for (let step = -34; step <= 34; step++)
-      for (const out of [0.06, ROAD_WIDTH / 2, ROAD_WIDTH - 0.02]) {
-        const distance = LAWN_HALF + out;
-        points.push({
-          at: [
-            along[0] * step * 0.1 - inward[0] * distance,
-            ROAD_TOP,
-            along[1] * step * 0.1 - inward[1] * distance,
-          ],
-          name: `road of side ${side}`,
-        });
-      }
-  }
   for (const [index, [dx, dz]] of DICE.entries())
     for (let i = -4; i <= 4; i++)
       for (let j = -4; j <= 4; j++)
         points.push({
-          at: [dx + (i / 4) * DIE_HALF, LAWN_TOP, dz + (j / 4) * DIE_HALF],
+          at: [
+            (dx + (i / 4) * DIE_HALF) * TOWN_SCALE,
+            LAWN_TOP,
+            (dz + (j / 4) * DIE_HALF) * TOWN_SCALE,
+          ],
           name: `die ${index}`,
         });
   return points.map(({ at, name }) => ({
@@ -366,9 +346,10 @@ describe.each(["country", "legacy"] as const)("%s town layout", (rule) => {
         [box.center[0] - box.halfX, box.center[1] - box.halfZ],
         [box.center[0] + box.halfX, box.center[1] + box.halfZ],
       ])
-        expect(Math.max(Math.abs(x), Math.abs(z)), box.name).toBeLessThan(
-          LAWN_HALF,
-        );
+        expect(
+          Math.max(Math.abs(x), Math.abs(z)) * TOWN_SCALE,
+          box.name,
+        ).toBeLessThan(LAWN_HALF);
       if (box.name !== "fountain") {
         expect(onAvenue(box), box.name).toBe(false);
         const nearest = Math.hypot(
@@ -382,7 +363,7 @@ describe.each(["country", "legacy"] as const)("%s town layout", (rule) => {
     }
   });
 
-  it("never hides a pawn, a lot, the board road or the dice", () => {
+  it("never hides a pawn, a lot or the dice after scaling to fill the lawn", () => {
     // About 200,000 box/point pairs: one expect per pair took over a second,
     // so collect every hidden pair and assert once.
     const hidden: string[] = [];

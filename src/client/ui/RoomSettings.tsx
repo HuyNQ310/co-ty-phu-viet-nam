@@ -137,7 +137,7 @@ function NumberSetting({
         </output>
       </div>
       <input
-        className="room-setting-range"
+        className="room-setting-range toy-slider"
         id={`${id}-range`}
         type="range"
         min={0}
@@ -429,7 +429,7 @@ function TimeSetting({
       </legend>
       <div className="room-setting-time-row">
         <input
-          className="room-setting-range"
+          className="room-setting-range toy-slider"
           type="range"
           min={min}
           max={sliderMax}
@@ -584,7 +584,7 @@ export function RoomSettings({
           choices={[20, 60, 120, null]}
           min={15}
           max={120}
-          suffix="min"
+          suffix={t("min", "min", "phút")}
           unlimitedLabel={t(
             "Durée illimitée",
             "Unlimited duration",
@@ -603,7 +603,7 @@ export function RoomSettings({
           choices={[15, 30, 45, 60]}
           min={10}
           max={60}
-          suffix="s"
+          suffix={t("s", "s", "giây")}
           disabled={disabled}
           onChange={(decisionSeconds) => {
             if (decisionSeconds !== null) update({ decisionSeconds });
@@ -635,7 +635,7 @@ export function RoomSettings({
                 {[1, 3, 5].map((n) => (
                   <option key={n} value={n}>
                     {k === "partyCooldown"
-                      ? n + " s"
+                      ? n + t(" s", " s", " giây")
                       : n + "-" + (n + 2) + t(" tours", " rounds", " vòng")}
                   </option>
                 ))}
@@ -647,6 +647,7 @@ export function RoomSettings({
               <label className="room-setting-toggle">
                 <input
                   type="checkbox"
+                  className="toy-switch"
                   disabled={disabled}
                   checked={config[key] ?? true}
                   onChange={(event) =>

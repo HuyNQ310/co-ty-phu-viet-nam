@@ -1,9 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { BOARD_ZOOM, clampBoardZoom } from "../board-view.js";
 
+export const DEFAULT_MUSIC_VOLUME = 0.5;
+export const DEFAULT_SFX_VOLUME = 0.7;
+
 export type ClientSettings = {
   version: 1;
   lighting?: "auto" | "day" | "night";
+  muted?: boolean;
   sound?: boolean;
   music?: boolean;
   sfxVolume?: number;
@@ -16,6 +20,26 @@ export type ClientSettings = {
   reducedMotion: "system" | "on" | "off";
   locale: "fr" | "en" | "vi";
 };
+
+export function isMusicEnabled(s: ClientSettings): boolean {
+  return (
+    !s.muted && s.music !== false && (s.musicVolume ?? DEFAULT_MUSIC_VOLUME) > 0
+  );
+}
+
+export function isSoundEnabled(s: ClientSettings): boolean {
+  return (
+    !s.muted && s.sound !== false && (s.sfxVolume ?? DEFAULT_SFX_VOLUME) > 0
+  );
+}
+
+export function isAllMuted(s: ClientSettings): boolean {
+  return !audioWanted(s);
+}
+
+export function audioWanted(s: ClientSettings): boolean {
+  return isMusicEnabled(s) || isSoundEnabled(s);
+}
 
 export const SETTINGS_KEY = "polytour.settings.v1";
 const listeners = new Set<() => void>();
@@ -59,6 +83,7 @@ function validate(value: unknown, fallback: ClientSettings): ClientSettings {
     record.lighting === "night"
       ? { lighting: record.lighting }
       : {}),
+    ...(typeof record.muted === "boolean" ? { muted: record.muted } : {}),
     ...(typeof record.sound === "boolean" ? { sound: record.sound } : {}),
     ...(typeof record.music === "boolean" ? { music: record.music } : {}),
     ...(typeof record.sfxVolume === "number" &&
@@ -166,7 +191,11 @@ function notifyMotion(previous: boolean) {
 function apply(next: ClientSettings) {
   if (
     next.lighting === settings.lighting &&
+    next.muted === settings.muted &&
     next.sound === settings.sound &&
+    next.music === settings.music &&
+    next.sfxVolume === settings.sfxVolume &&
+    next.musicVolume === settings.musicVolume &&
     next.boardMap === settings.boardMap &&
     next.graphics === settings.graphics &&
     next.boardZoom === settings.boardZoom &&

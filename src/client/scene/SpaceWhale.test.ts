@@ -10,6 +10,7 @@ import {
   spaceWhaleOrbitRadius,
   spaceWhalePose,
   spaceWhaleSwimOffset,
+  writeSpaceWhalePose,
 } from "./SpaceWhale.js";
 
 function projectToCamera(p: readonly [number, number, number]) {
@@ -222,6 +223,26 @@ describe("SpaceWhale swim deformation", () => {
       expect(scaled[0]).toBeCloseTo(base[0] * nodeScale, 10);
       expect(scaled[1]).toBeCloseTo(base[1] * nodeScale, 10);
       expect(scaled[2]).toBe(0);
+    }
+  });
+
+  it("writes poses in place without reallocating position or rotation arrays", () => {
+    const out = {
+      position: [0, 0, 0] as [number, number, number],
+      rotation: [0, 0, 0] as [number, number, number],
+      radius: 0,
+      theta: 0,
+    };
+    const posRef = out.position;
+    const rotRef = out.rotation;
+
+    for (const time of [0, 1.25, 4.5]) {
+      const expected = spaceWhalePose(time, 6.05);
+      const returned = writeSpaceWhalePose(time, 6.05, out);
+      expect(returned).toBe(out);
+      expect(out.position).toBe(posRef);
+      expect(out.rotation).toBe(rotRef);
+      expect(out).toEqual(expected);
     }
   });
 });

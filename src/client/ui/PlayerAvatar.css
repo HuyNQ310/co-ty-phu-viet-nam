@@ -7,7 +7,7 @@
   justify-content: center;
   flex-shrink: 0;
   border-radius: 13px;
-  background: color-mix(in srgb, var(--player-color) 10%, #fffaf0);
+  background: color-mix(in srgb, var(--player-color) 14%, var(--surface));
   overflow: hidden;
 }
 .avatar-head {
@@ -29,7 +29,11 @@
   top: -21%;
   border-radius: 90% 90% 20% 20%;
   background: var(--player-color);
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--player-color) 75%, #173b45);
+  box-shadow: 0 3px 0
+    var(
+      --player-shade,
+      color-mix(in srgb, var(--player-color) 75%, var(--nuit))
+    );
 }
 .avatar-eyes {
   position: absolute;

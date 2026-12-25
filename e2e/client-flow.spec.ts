@@ -1447,7 +1447,7 @@ test("four-seat UI, settings, legal roll, inspection and refresh", async ({
   await expectDiceHelp(page.locator(".help-dialog"));
   await expect(page.locator(".dice-explanation-link")).toHaveCount(1);
   await page.getByRole("button", { name: "C’est parti" }).click();
-  await expect(page.locator("dialog")).not.toBeVisible();
+  await expect(page.locator("dialog:visible")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -1942,7 +1942,15 @@ test("travel, rent protections and exchanges show the complete legal choice", as
       // may already have moved cash with a card, so the balance is fixed too.
       players: state.players.map((player) =>
         player.seat === 0
-          ? { ...player, position: 24, travelPending: true, cash: 2_000_000 }
+          ? {
+              ...player,
+              position: 24,
+              travelPending: true,
+              cash: 2_000_000,
+              // Clear both skill and legacy character fallback so skillBonus() is 0.
+              skill: undefined,
+              character: undefined,
+            }
           : player,
       ),
       pending: {
@@ -2529,18 +2537,18 @@ for (const locale of ["fr", "en"] as const) {
     await expect(lastCard).toBeFocused();
     await expect(help).toContainText(
       locale === "fr"
-        ? "Cartes de talent & 12 cartes Troll"
-        : "Skill cards & 12 Troll skills",
+        ? "Cartes de talent et ciblage"
+        : "Skill cards and targeting",
     );
     await expect(help).toContainText(
       locale === "fr"
-        ? "Personnages 3D, garde-robe, photo & modèles .glb"
-        : "3D characters, wardrobe, face photo & .glb portal",
+        ? "Personnages et personnalisation"
+        : "Characters and customization",
     );
     await expect(help).toContainText(
       locale === "fr"
-        ? "Spectateurs & encouragements (CheerBurst)"
-        : "Spectators & cheers (CheerBurst)",
+        ? "Farces, bouclier, spectateurs et salon"
+        : "Pranks, shields, spectators, and lobby",
     );
     await help
       .getByRole("button", {
@@ -2561,9 +2569,29 @@ for (const startLandingBonus of [undefined, true]) {
     await page.goto("/");
     await page.getByLabel("Votre nom de joueur").fill("Card help match");
     await playWithBots(page);
-    await expect(
-      page.getByRole("button", { name: "Lancer les dés", exact: true }),
-    ).toBeEnabled({ timeout: 60_000 });
+    // Wait for the live match to start (do not depend on random turn order:
+    // if all 3 bots roll ahead of seat 0, CI SwiftShader can spend >60s on
+    // their turns before this test replaces the presentation snapshot anyway).
+    await expect(page.locator(".game-shell")).toBeVisible({ timeout: 60_000 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const modulePath =
+              performance
+                .getEntriesByType("resource")
+                .find((entry) =>
+                  entry.name.includes("/src/client/director/director.ts"),
+                )?.name ?? "/src/client/director/director.ts";
+            const { director } = await import(modulePath);
+            return director.getSnapshot().serverState?.status ?? null;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe("active");
+    await expect(page.locator(".start-order-dialog[open]")).toHaveCount(0, {
+      timeout: 60_000,
+    });
     // A legacy presentation fixture differs deliberately from welcome settings.
     // It does not modify the authoritative room or send a game action.
     await page.evaluate(async (startLandingBonus) => {

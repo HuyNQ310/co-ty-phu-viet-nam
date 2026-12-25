@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { BotDifficulty, Seat } from "../../shared/engine/index.js";
 import type { LobbySeat, LobbyState } from "../../shared/protocol/index.js";
@@ -13,7 +13,7 @@ import {
   setCustomGlbFile,
 } from "../scene/glb-registry.js";
 import ActionButton from "./ActionButton.js";
-import { PLAYER_COLORS } from "./board-display.js";
+import { playerStyle } from "./board-display.js";
 import { botDifficultyName, nextBotDifficulty } from "./bot-display.js";
 import { PreviewErrorBoundary, useSeatCharacterLabel } from "./Characters.js";
 import Icon from "./Icon.js";
@@ -286,12 +286,17 @@ function ChooseLook({
   return (
     <>
       <button
-        className="seat-choice"
+        className="seat-choice text-button"
         type="button"
         disabled={disabled}
+        title={t(
+          "Changer le personnage, la couleur et le talent",
+          "Change character, color and skill",
+          "Đổi nhân vật, màu và thẻ kỹ năng",
+        )}
         onClick={() => setOpen(true)}
       >
-        {characterLabel} · {t("Couleur", "Color", "Màu")} ✎
+        <span>{characterLabel} ✎</span>
       </button>
       {open && (
         <PreviewErrorBoundary
@@ -551,12 +556,14 @@ export function LobbySeats({
     setLocalName("");
   }
   return (
-    <ul className="lobby-seats">
+    <ul
+      className="lobby-seats"
+      data-seats={SEATS.length}
+      data-crowded={SEATS.length > 4}
+    >
       {SEATS.map((seat) => {
         const player = lobby?.seats.find((item) => item.seat === seat);
-        const style = {
-          "--player-color": PLAYER_COLORS[seat],
-        } as CSSProperties;
+        const style = playerStyle(seat);
         if (
           !player?.control &&
           naming === seat &&
@@ -564,7 +571,12 @@ export function LobbySeats({
           you !== null
         )
           return (
-            <li key={seat} className="lobby-seat empty" style={style}>
+            <li
+              key={seat}
+              className="lobby-seat empty"
+              data-seat={seat}
+              style={style}
+            >
               <form
                 className="seat-local-form"
                 onSubmit={(event) => addLocal(event, seat)}
@@ -623,13 +635,18 @@ export function LobbySeats({
           );
         if (!player?.control)
           return (
-            <li key={seat} className="lobby-seat empty" style={style}>
+            <li
+              key={seat}
+              className="lobby-seat empty"
+              data-seat={seat}
+              style={style}
+            >
               <div className="seat-open">
                 {you === null ? (
                   <span className="seat-plus seat-color" aria-hidden="true" />
                 ) : (
                   <span className="seat-plus" aria-hidden="true">
-                    +
+                    <Icon name="plus" size={26} />
                   </span>
                 )}
                 <strong>{t("Place libre", "Open seat", "Ghế trống")}</strong>
@@ -646,7 +663,7 @@ export function LobbySeats({
                     {leader && (
                       <ActionButton
                         type="button"
-                        className="seat-choice"
+                        className="seat-choice text-button"
                         disabled={disabled || seat !== firstOpen}
                         disabledReason={
                           seat !== firstOpen ? orderReason : undefined
@@ -658,13 +675,13 @@ export function LobbySeats({
                         )}
                         onClick={() => onAddBot(seat)}
                       >
-                        <Icon name="bot" size={16} />
+                        <Icon name="bot" size={18} />
                         Bot
                       </ActionButton>
                     )}
                     <ActionButton
                       type="button"
-                      className="seat-choice"
+                      className="seat-choice text-button"
                       disabled={disabled || seat !== firstOpen}
                       disabledReason={
                         seat !== firstOpen ? orderReason : undefined
@@ -679,7 +696,7 @@ export function LobbySeats({
                         setNaming(seat);
                       }}
                     >
-                      <Icon name="screen" size={16} />
+                      <Icon name="screen" size={18} />
                       {t("Sur ce PC", "On this PC", "Trên máy này")}
                     </ActionButton>
                   </div>
@@ -736,79 +753,86 @@ export function LobbySeats({
                   glbId={player.glbId ?? null}
                   allowCustom={isDeviceSeat}
                 />
-                {player.character !== undefined &&
-                  (isDeviceSeat || (leader && player.control === "bot")) && (
-                    <ChooseLook
-                      seat={seat}
-                      value={player.character}
-                      disabled={disabled || pending}
-                      seats={lobby?.seats ?? []}
-                      isDeviceSeat={isDeviceSeat}
-                      save={onCharacter}
-                    />
-                  )}
-                <strong>{player.name}</strong>
-                {player.control === "bot" ? (
-                  <ActionButton
-                    type="button"
-                    className="seat-status seat-bot-difficulty"
-                    aria-label={t(
-                      `${player.name} : Bot · ${currentLevel}. Passer à ${nextLevel}`,
-                      `${player.name}: Bot · ${currentLevel}. Switch to ${nextLevel}`,
-                      `${player.name}: Máy · ${currentLevel}. Đổi sang ${nextLevel}`,
-                    )}
-                    disabled={disabled || pending || !leader}
-                    disabledReason={
-                      !leader
-                        ? t(
-                            "Seul le chef de salle peut changer le niveau de ce bot.",
-                            "Only the room leader can change this bot's level.",
-                            "Chỉ chủ phòng được thay đổi cài đặt này.",
-                          )
-                        : pending
+                <strong className="seat-name" title={player.name}>
+                  <span>{player.name}</span>
+                </strong>
+                <div className="seat-line">
+                  {player.control === "bot" ? (
+                    <ActionButton
+                      type="button"
+                      className="seat-status seat-bot-difficulty text-button"
+                      aria-label={t(
+                        `${player.name} : Bot · ${currentLevel}. Passer à ${nextLevel}`,
+                        `${player.name}: Bot · ${currentLevel}. Switch to ${nextLevel}`,
+                        `${player.name}: Máy · ${currentLevel}. Đổi sang ${nextLevel}`,
+                      )}
+                      disabled={disabled || pending || !leader}
+                      disabledReason={
+                        !leader
                           ? t(
-                              "En attente de confirmation.",
-                              "Waiting for confirmation.",
-                              "Đang chờ xác nhận.",
+                              "Seul le chef de salle peut changer le niveau de ce bot.",
+                              "Only the room leader can change this bot's level.",
+                              "Chỉ chủ phòng được thay đổi cài đặt này.",
                             )
+                          : pending
+                            ? t(
+                                "En attente de confirmation.",
+                                "Waiting for confirmation.",
+                                "Đang chờ xác nhận.",
+                              )
+                            : t(
+                                "Reconnectez-vous pour changer le niveau de ce bot.",
+                                "Reconnect to change this bot's level.",
+                                "Kết nối lại để đổi độ khó của máy.",
+                              )
+                      }
+                      onClick={() => onBotDifficulty(seat, nextDifficulty)}
+                    >
+                      {`Bot · ${currentLevel}`}
+                    </ActionButton>
+                  ) : (
+                    <span
+                      className="seat-status"
+                      data-online={player.online}
+                      data-here={isDeviceSeat || undefined}
+                    >
+                      {local
+                        ? player.controller === you
+                          ? t("Sur votre PC", "On your PC", "Trên máy bạn")
                           : t(
-                              "Reconnectez-vous pour changer le niveau de ce bot.",
-                              "Reconnect to change this bot's level.",
-                              "Kết nối lại để đổi độ khó của máy.",
+                              `Sur le PC de ${controllerName}`,
+                              `On ${controllerName}’s PC`,
+                              `Trên máy của ${controllerName}`,
                             )
-                    }
-                    onClick={() => onBotDifficulty(seat, nextDifficulty)}
-                  >
-                    {`Bot · ${currentLevel}`}
-                    <Icon name="arrow" size={13} />
-                  </ActionButton>
-                ) : (
-                  <span className="seat-status">
-                    {local
-                      ? player.controller === you
-                        ? t("Sur votre PC", "On your PC", "Trên máy bạn")
-                        : t(
-                            `Sur le PC de ${controllerName}`,
-                            `On ${controllerName}’s PC`,
-                            `Trên máy của ${controllerName}`,
-                          )
-                      : !player.online
-                        ? t("Connexion…", "Connecting…", "Đang kết nối…")
-                        : seat === you
-                          ? t("Vous", "You", "Bạn")
-                          : t("En ligne", "Online", "Trực tuyến")}
-                  </span>
-                )}
+                        : !player.online
+                          ? t("Connexion…", "Connecting…", "Đang kết nối…")
+                          : seat === you
+                            ? t("Vous", "You", "Bạn")
+                            : t("En ligne", "Online", "Trực tuyến")}
+                    </span>
+                  )}
+                  {player.character !== undefined &&
+                    (isDeviceSeat || (leader && player.control === "bot")) && (
+                      <ChooseLook
+                        seat={seat}
+                        value={player.character}
+                        disabled={disabled || pending}
+                        seats={lobby?.seats ?? []}
+                        isDeviceSeat={isDeviceSeat}
+                        save={onCharacter}
+                      />
+                    )}
+                </div>
                 {seat === lobby?.hostSeat && (
                   <span className="host-label">
-                    <Icon name="crown" size={13} />
+                    <Icon name="crown" size={17} />
                     {t("Chef", "Leader", "Chủ phòng")}
                   </span>
                 )}
                 {removable && (
                   <ActionButton
                     type="button"
-                    className="seat-remove"
+                    className="seat-remove icon-button"
                     disabled={disabled || pending}
                     disabledReason={
                       pending
@@ -861,7 +885,7 @@ export function LobbySeats({
                       }
                     }}
                   >
-                    <Icon name="close" size={15} />
+                    <Icon name="close" size={18} />
                   </ActionButton>
                 )}
                 {leader &&
@@ -870,7 +894,12 @@ export function LobbySeats({
                   seat !== you && (
                     <ActionButton
                       type="button"
-                      className="seat-promote"
+                      className="seat-promote icon-button"
+                      title={t(
+                        "Nommer chef",
+                        "Make leader",
+                        "Trao quyền chủ phòng",
+                      )}
                       disabled={disabled}
                       aria-label={t(
                         `Nommer ${player.name} chef de salle`,
@@ -879,14 +908,14 @@ export function LobbySeats({
                       )}
                       onClick={() => onTransferHost(seat)}
                     >
-                      <Icon name="crown" size={13} />
-                      {t("Nommer chef", "Make leader", "Trao quyền chủ phòng")}
+                      <Icon name="crown" size={18} />
                     </ActionButton>
                   )}
                 {canKick && onKick && (
                   <ActionButton
                     type="button"
-                    className="seat-kick"
+                    className="seat-kick icon-button"
+                    title={t("Exclure", "Kick", "Kích")}
                     disabled={disabled || pending}
                     aria-label={t(
                       `Exclure ${player.name}`,
@@ -895,8 +924,7 @@ export function LobbySeats({
                     )}
                     onClick={() => onKick(seat)}
                   >
-                    <Icon name="close" size={13} />
-                    {t("Exclure", "Kick", "Kích")}
+                    <Icon name="close" size={18} />
                   </ActionButton>
                 )}
               </motion.div>
@@ -1069,6 +1097,7 @@ export function RoomLock({
     >
       <input
         type="checkbox"
+        className="toy-switch"
         checked={draft ?? locked}
         disabled={disabled}
         onChange={(event) => {
@@ -1078,7 +1107,7 @@ export function RoomLock({
       />
       <span>
         <strong>
-          <Icon name="lock" size={14} />
+          <Icon name="lock" size={18} />
           {t("Verrouiller la salle", "Lock the room", "Khóa phòng")}
         </strong>
         <small>
@@ -1113,7 +1142,7 @@ export function WaitingNotice({
         ? t(
             `${leaderName ?? "Le chef de salle"} doit accepter votre entrée.`,
             `${leaderName ?? "The room leader"} needs to let you in.`,
-            `Cần ${leaderName ?? "The room leader"} cho phép bạn vào.`,
+            `Cần ${leaderName ?? "chủ phòng"} cho phép bạn vào.`,
           )
         : lobby?.status === "lobby"
           ? t(

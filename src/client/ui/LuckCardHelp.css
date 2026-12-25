@@ -6,6 +6,7 @@
 .help-cards h3 {
   margin: 0;
   font-size: 18px;
+  scroll-margin-top: 84px;
 }
 .help-cards > p {
   margin: 8px 0 16px;
@@ -90,8 +91,8 @@
   cursor: pointer;
 }
 .luck-card-button:hover {
-  border-color: #236cce;
-  background: #e7f2f8;
+  border-color: var(--violet);
+  background: var(--surface-soft);
 }
 .luck-card-thumb {
   width: 44px;
@@ -139,17 +140,20 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 24px;
-  background: #236cce;
+  background: var(--violet);
   color: #fffaf0;
   font-size: 16px;
   font-weight: 700;
 }
 .luck-card-close {
-  color: #fffaf0;
+  color: #ffffff;
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
-.luck-card-close:hover {
-  background: #194d99;
+.luck-card-close:hover:not(:is(:disabled, [aria-disabled="true"])) {
+  background: var(--violet-deep);
+  color: #ffffff;
 }
 .luck-card-art {
   display: block;
@@ -178,7 +182,7 @@
   color: #a53221;
 }
 .luck-card-detail[data-tone="travel"] .luck-card-impact {
-  color: #195dab;
+  color: var(--violet);
 }
 .luck-card-detail[data-tone="keep"] .luck-card-impact {
   color: #74449f;
@@ -248,6 +252,6 @@
   font-weight: 500;
 }
 .luck-search input:focus {
-  outline: 2px solid #236cce;
+  outline: 2px solid var(--violet);
   outline-offset: 1px;
 }

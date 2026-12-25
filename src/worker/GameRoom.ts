@@ -81,7 +81,52 @@ type Attachment = {
   tokens: number;
   rateAt: number;
   workerDiagnostics?: WorkerDiagnostics;
+  order?: number;
+  tabId?: string;
 };
+const TAB_ID_PATTERN = /^[a-f0-9]{16,64}$/;
+
+type SocketEvictionCandidate = {
+  socket: WebSocket;
+  order: number;
+  departing: boolean;
+  sameTab: boolean;
+  synced: boolean;
+};
+
+/**
+ * Pick stale sockets to close when a seat/member reaches its 2-socket cap.
+ * Order: departing first, then same tabId, then never synced, then lowest order.
+ */
+function selectStaleSockets(
+  existing: readonly WebSocket[],
+  tabId: string | undefined,
+): { stale: WebSocket[]; nextOrder: number } {
+  const candidates: SocketEvictionCandidate[] = existing.map((socket) => {
+    const attachment = socket.deserializeAttachment() as Attachment | null;
+    return {
+      socket,
+      order: attachment?.order ?? 0,
+      departing: Boolean(attachment?.departing),
+      sameTab: Boolean(tabId && attachment?.tabId === tabId),
+      synced: Boolean(attachment?.synced),
+    };
+  });
+  const nextOrder =
+    candidates.reduce((max, item) => Math.max(max, item.order), 0) + 1;
+  if (candidates.length < 2) return { stale: [], nextOrder };
+
+  const ordered = [...candidates].sort((a, b) => {
+    if (a.departing !== b.departing) return a.departing ? -1 : 1;
+    if (a.sameTab !== b.sameTab) return a.sameTab ? -1 : 1;
+    if (a.synced !== b.synced) return a.synced ? 1 : -1;
+    return a.order - b.order;
+  });
+  return {
+    stale: ordered.slice(0, candidates.length - 1).map((item) => item.socket),
+    nextOrder,
+  };
+}
 type PendingDice = {
   power?: number;
   commitment: DiceCommitment;
@@ -1074,12 +1119,10 @@ export class GameRoom extends DurableObject<Env> {
       .split(",")
       .map((part) => part.trim());
     if (offered.includes(SPECTATOR_PROTOCOL)) return this.watchRoom(request);
-    const token = request.headers
-      .get("Sec-WebSocket-Protocol")
-      ?.split(",")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith("seat."))
-      ?.slice(5);
+    const token = offered.find((part) => part.startsWith("seat."))?.slice(5);
+    const rawTabId = offered.find((part) => part.startsWith("tab."))?.slice(4);
+    const tabId =
+      rawTabId && TAB_ID_PATTERN.test(rawTabId) ? rawTabId : undefined;
     if (!token || !/^[a-f0-9]{64}$/.test(token))
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const tokenHash = await hashToken(token);
@@ -1094,8 +1137,23 @@ export class GameRoom extends DurableObject<Env> {
     const existing = entry
       ? this.socketsWhere((attachment) => attachment.seat === entry.seat)
       : this.memberSockets(member?.id ?? "");
-    if (existing.length >= 2)
-      return Response.json({ error: "too-many-connections" }, { status: 429 });
+    // Keep the cap of 2 open sockets per seat/member. Retire departing,
+    // same-tab, unsynced, then oldest sockets.
+    const { stale: staleSockets, nextOrder: socketOrder } = selectStaleSockets(
+      existing,
+      tabId,
+    );
+    for (const stale of staleSockets) {
+      try {
+        const staleAttachment =
+          stale.deserializeAttachment() as Attachment | null;
+        if (staleAttachment)
+          stale.serializeAttachment({ ...staleAttachment, departing: true });
+        stale.close(1000, "Replaced by newer connection");
+      } catch {
+        // A failing close on a dead socket must not block the new connection.
+      }
+    }
     const pair = new WebSocketPair();
     // Tags name the socket at connection time for inspection only. A waiting
     // member's socket can take a seat later, so the room reads attachments.
@@ -1110,6 +1168,8 @@ export class GameRoom extends DurableObject<Env> {
       tokens: 40,
       rateAt: Date.now(),
       workerDiagnostics: workerDiagnostics(request),
+      order: socketOrder,
+      ...(tabId ? { tabId } : {}),
     } satisfies Attachment);
     // The device is back for its own seat and every local player on it.
     if (entry) {
@@ -1908,12 +1968,6 @@ export class GameRoom extends DurableObject<Env> {
             "DELETE FROM commands WHERE seat=?",
             target,
           );
-          const glbIds = this.readMeta<(string | null)[]>("glbIds");
-          if (glbIds) {
-            const next = [...glbIds];
-            next[target] = null;
-            this.writeMeta("glbIds", next);
-          }
         }
         this.clearGlbIds(target);
       });
