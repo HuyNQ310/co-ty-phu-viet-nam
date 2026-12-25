@@ -4,6 +4,7 @@ import {
   Component,
   lazy,
   Suspense,
+  startTransition,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -94,7 +95,7 @@ import Lobby from "./ui/Lobby.js";
 
 import { eventCopy, Weather, WorldNotice } from "./ui/Market.js";
 import { PartyShow } from "./ui/PartyShow.js";
-import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
+import type { SettingsTab } from "./ui/PauseMenu.js";
 import { PlayerStatuses } from "./ui/PlayerStatuses.js";
 import { ReactionFlight, ReactionPicker } from "./ui/Reactions.js";
 import { PlayerSpeech, RoomChat } from "./ui/RoomChat.js";
@@ -131,6 +132,7 @@ const CityCard = lazy(() => import("./ui/CityCard.js"));
 const DecisionPanel = lazy(() => import("./ui/DecisionPanel.js"));
 const BoardScene = lazy(() => import("./scene/BoardScene.js"));
 const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
+const PauseMenu = lazy(() => import("./ui/PauseMenu.js"));
 const WelcomeCharacterDialog = lazy(
   () => import("./ui/WelcomeCharacterDialog.js"),
 );
@@ -1835,10 +1837,12 @@ function MatchView({
     menuShouldPause.current = pauseGame;
     setMenuPauses(pauseGame);
     soloMenuPause.current = solo && pauseGame;
-    setPauseSettingsTab(settingsTab);
     setTool(null);
     setInspectorOpen(false);
-    setPauseOpen(true);
+    startTransition(() => {
+      setPauseSettingsTab(settingsTab);
+      setPauseOpen(true);
+    });
   };
   const authoritativeSeat =
     authoritative.pending?.seat ?? authoritative.activeSeat;
@@ -2788,52 +2792,55 @@ function MatchView({
           onClick={() => openPauseMenu("debug")}
         />
       )}
-      {pauseOpen && (
-        <PauseMenu
-          initialSettingsTab={pauseSettingsTab}
-          rules={{ config, disabled: true, onChange: () => {} }}
-          willPause={menuPauses}
-          returnFocus={overlayTrigger}
-          game={authoritative}
-          mySeats={mySeats}
-          blocked={pauseBlocked}
-          solo={solo}
-          error={room.error}
-          onRequestPause={() => {
-            if (pauseSeat !== null)
-              room.act({ type: "RequestPause" }, pauseSeat);
-          }}
-          onVote={(seat, accept) =>
-            room.act({ type: "VotePause", accept }, seat)
-          }
-          onResume={() => {
-            if (pauseSeat !== null) room.act({ type: "ResumeGame" }, pauseSeat);
-            setPauseOpen(false);
-          }}
-          onClose={() => {
-            setPauseOpen(false);
-          }}
-          onLeave={() => {
-            setPauseOpen(false);
-            onLeave();
-          }}
-          onViewReset={onViewReset}
-          zoomAvailable={boardZoomAvailable}
-          streamer={streamer}
-          onStreamerChange={onStreamerChange}
-          debugAvailable={debug}
-          connection={room.connection}
-          ping={cloudflarePing}
-          roomDebug={room.roomDebug}
-          ownSeat={own}
-          onDebugActiveChange={room.setDebugActive}
-          bank={{
-            received: authoritative.bankReceived,
-            paidOut: authoritative.bankPaidOut,
-            balance: authoritative.bankReceived - authoritative.bankPaidOut,
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {pauseOpen && (
+          <PauseMenu
+            initialSettingsTab={pauseSettingsTab}
+            rules={{ config, disabled: true, onChange: () => {} }}
+            willPause={menuPauses}
+            returnFocus={overlayTrigger}
+            game={authoritative}
+            mySeats={mySeats}
+            blocked={pauseBlocked}
+            solo={solo}
+            error={room.error}
+            onRequestPause={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "RequestPause" }, pauseSeat);
+            }}
+            onVote={(seat, accept) =>
+              room.act({ type: "VotePause", accept }, seat)
+            }
+            onResume={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "ResumeGame" }, pauseSeat);
+              setPauseOpen(false);
+            }}
+            onClose={() => {
+              setPauseOpen(false);
+            }}
+            onLeave={() => {
+              setPauseOpen(false);
+              onLeave();
+            }}
+            onViewReset={onViewReset}
+            zoomAvailable={boardZoomAvailable}
+            streamer={streamer}
+            onStreamerChange={onStreamerChange}
+            debugAvailable={debug}
+            connection={room.connection}
+            ping={cloudflarePing}
+            roomDebug={room.roomDebug}
+            ownSeat={own}
+            onDebugActiveChange={room.setDebugActive}
+            bank={{
+              received: authoritative.bankReceived,
+              paidOut: authoritative.bankPaidOut,
+              balance: authoritative.bankReceived - authoritative.bankPaidOut,
+            }}
+          />
+        )}
+      </Suspense>
       {debug && getBoard(game.config).length === 32 && (
         <div id="frame-monitor" className="frame-monitor">
           {t(
@@ -3348,7 +3355,7 @@ function App() {
               title={t("Réglages", "Settings", "Cài đặt")}
               aria-haspopup="dialog"
               aria-expanded={homeSettingsTab !== null}
-              onClick={() => setHomeSettingsTab("video")}
+              onClick={() => startTransition(() => setHomeSettingsTab("video"))}
             >
               <Icon name="settings" size={18} />
               <span>{t("Réglages", "Settings", "Cài đặt")}</span>
@@ -3445,7 +3452,7 @@ function App() {
           onCopyWatch={() => void copyWatch()}
           settingsDirty={settingsDirty}
           rulesOpen={homeSettingsTab === "rules"}
-          onRules={() => setHomeSettingsTab("rules")}
+          onRules={() => startTransition(() => setHomeSettingsTab("rules"))}
         >
           {previewBoard}
         </Lobby>
@@ -3603,53 +3610,55 @@ function App() {
           </Suspense>
         </SceneBoundary>
       )}
-      {!isGame && homeSettingsTab !== null && (
-        <PauseMenu
-          game={null}
-          initialSettingsTab={homeSettingsTab}
-          mySeats={[]}
-          blocked={false}
-          solo={false}
-          onRequestPause={() => {}}
-          onVote={() => {}}
-          onResume={() => {}}
-          error={null}
-          onClose={() => setHomeSettingsTab(null)}
-          onLeave={() => {}}
-          onViewReset={resetBoardView}
-          zoomAvailable={previewZoomAvailable}
-          streamer={streamer}
-          onStreamerChange={changeStreamer}
-          debugAvailable={debug}
-          connection={room.connection}
-          ping={cloudflarePing}
-          roomDebug={credentials ? room.roomDebug : null}
-          ownSeat={room.you?.seat ?? null}
-          onDebugActiveChange={room.setDebugActive}
-          bank={null}
-          rules={
-            room.lobby
-              ? {
-                  config,
-                  disabled: !leader || roomOffline,
-                  onChange: setConfig,
-                  save: leader
-                    ? {
-                        dirty: settingsDirty,
-                        onSave: () => room.settings(config),
-                      }
-                    : undefined,
-                }
-              : null
-          }
-        />
-      )}
+      <Suspense fallback={null}>
+        {!isGame && homeSettingsTab !== null && (
+          <PauseMenu
+            game={null}
+            initialSettingsTab={homeSettingsTab}
+            mySeats={[]}
+            blocked={false}
+            solo={false}
+            onRequestPause={() => {}}
+            onVote={() => {}}
+            onResume={() => {}}
+            error={null}
+            onClose={() => setHomeSettingsTab(null)}
+            onLeave={() => {}}
+            onViewReset={resetBoardView}
+            zoomAvailable={previewZoomAvailable}
+            streamer={streamer}
+            onStreamerChange={changeStreamer}
+            debugAvailable={debug}
+            connection={room.connection}
+            ping={cloudflarePing}
+            roomDebug={credentials ? room.roomDebug : null}
+            ownSeat={room.you?.seat ?? null}
+            onDebugActiveChange={room.setDebugActive}
+            bank={null}
+            rules={
+              room.lobby
+                ? {
+                    config,
+                    disabled: !leader || roomOffline,
+                    onChange: setConfig,
+                    save: leader
+                      ? {
+                          dirty: settingsDirty,
+                          onSave: () => room.settings(config),
+                        }
+                      : undefined,
+                  }
+                : null
+            }
+          />
+        )}
+      </Suspense>
       {!isGame && debug && (
         <div className="lobby-debug-bar">
           <NetworkStatus
             className="lobby-network"
             ping={cloudflarePing}
-            onClick={() => setHomeSettingsTab("debug")}
+            onClick={() => startTransition(() => setHomeSettingsTab("debug"))}
           />
         </div>
       )}

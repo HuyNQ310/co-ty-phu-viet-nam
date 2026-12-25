@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type CSSProperties, useId } from "react";
 import {
   type AudioCredit,
   LICENSE_LINKS,
@@ -16,7 +16,7 @@ import {
 } from "../settings/store.js";
 import { unlockSound } from "../sound.js";
 import Icon from "./Icon.js";
-import "./AudioSettings.css";
+import PlayerCrew from "./PlayerCrew.js";
 
 const STEP = 0.05;
 
@@ -58,46 +58,53 @@ export default function AudioSettings() {
   const id = useId();
 
   return (
-    <div className="pause-video-settings">
-      <label className="pause-view-lock audio-toggle-row">
+    <>
+      <label className="settings-row settings-switch-row">
+        <span>
+          <Icon name={allMuted ? "muted" : "sound"} size={24} />
+          {t("Couper le son", "Mute sound", "Tắt toàn bộ âm thanh")}
+        </span>
         <input
           type="checkbox"
+          className="settings-switch toy-switch"
           checked={isMuted}
           onChange={(event) => updateSettings({ muted: event.target.checked })}
         />
-        <Icon name={allMuted ? "muted" : "sound"} size={18} />
-        <span>{t("Couper le son", "Mute sound", "Tắt toàn bộ âm thanh")}</span>
       </label>
 
-      <div className="audio-group">
-        <label className="pause-view-lock audio-toggle-row">
-          <input
-            type="checkbox"
-            checked={musicEnabled}
-            disabled={isMuted}
-            onChange={(event) =>
-              updateSettings({ music: event.target.checked })
-            }
-          />
-          <span>
-            {t("Musique d'ambiance", "Background music", "Bật nhạc nền")}
-          </span>
+      <label className="settings-row settings-switch-row">
+        <span>
+          <Icon name="music" size={24} />
+          {t("Musique d'ambiance", "Background music", "Bật nhạc nền")}
+        </span>
+        <input
+          type="checkbox"
+          className="settings-switch toy-switch"
+          checked={musicEnabled}
+          disabled={isMuted}
+          onChange={(event) => updateSettings({ music: event.target.checked })}
+        />
+      </label>
+
+      <div className="settings-row">
+        <label htmlFor={`${id}-music`}>
+          <Icon name="music" size={24} />
+          {t("Musique", "Music", "Nhạc nền")}
         </label>
-        <div className="pause-zoom-row audio-slider-row">
-          <label htmlFor={`${id}-music`}>
-            <Icon name="music" size={18} />
-            <span>{t("Musique", "Music", "Nhạc nền")}</span>
-          </label>
+        <div className="settings-zoom">
           <input
             id={`${id}-music`}
             type="range"
-            className="pause-zoom-slider"
+            className="toy-slider"
             min={0}
             max={1}
             step={STEP}
             value={musicVol}
             disabled={isMuted || !musicEnabled}
             aria-valuetext={`${Math.round(musicVol * 100)} %`}
+            style={
+              { "--setting-progress": `${musicVol * 100}%` } as CSSProperties
+            }
             onChange={(event) =>
               updateSettings({ musicVolume: Number(event.target.value) })
             }
@@ -108,46 +115,48 @@ export default function AudioSettings() {
         </div>
       </div>
 
-      <div className="audio-group">
-        <label className="pause-view-lock audio-toggle-row">
-          <input
-            type="checkbox"
-            checked={soundEnabled}
-            disabled={isMuted}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              updateSettings({ sound: enabled });
-              if (enabled) {
-                unlockSound();
-                import("../audio/audio.js")
-                  .then((m) => m.previewEffect("buy", true))
-                  .catch(() => {});
-              }
-            }}
-          />
-          <span>
-            {t(
-              "Effets sonores",
-              "Enable sound effects",
-              "Bật hiệu ứng âm thanh",
-            )}
-          </span>
+      <label className="settings-row settings-switch-row">
+        <span>
+          <Icon name="sound" size={24} />
+          {t("Effets sonores", "Enable sound effects", "Bật hiệu ứng âm thanh")}
+        </span>
+        <input
+          type="checkbox"
+          className="settings-switch toy-switch"
+          checked={soundEnabled}
+          disabled={isMuted}
+          onChange={(event) => {
+            const enabled = event.target.checked;
+            updateSettings({ sound: enabled });
+            if (enabled) {
+              unlockSound();
+              import("../audio/audio.js")
+                .then((m) => m.previewEffect("buy", true))
+                .catch(() => {});
+            }
+          }}
+        />
+      </label>
+
+      <div className="settings-row">
+        <label htmlFor={`${id}-sound`}>
+          <Icon name="dice" size={24} />
+          {t("Bruitages", "Sound effects", "Hiệu ứng âm thanh")}
         </label>
-        <div className="pause-zoom-row audio-slider-row">
-          <label htmlFor={`${id}-sound`}>
-            <Icon name="sound" size={18} />
-            <span>{t("Bruitages", "Sound effects", "Hiệu ứng âm thanh")}</span>
-          </label>
+        <div className="settings-zoom">
           <input
             id={`${id}-sound`}
             type="range"
-            className="pause-zoom-slider"
+            className="toy-slider"
             min={0}
             max={1}
             step={STEP}
             value={sfxVol}
             disabled={isMuted || !soundEnabled}
             aria-valuetext={`${Math.round(sfxVol * 100)} %`}
+            style={
+              { "--setting-progress": `${sfxVol * 100}%` } as CSSProperties
+            }
             onChange={(event) =>
               updateSettings({ sfxVolume: Number(event.target.value) })
             }
@@ -187,6 +196,10 @@ export default function AudioSettings() {
         </p>
         <CreditList credits={SOUND_IDS.map((item) => SOUNDS[item])} />
       </details>
-    </div>
+
+      <div className="settings-floor">
+        <PlayerCrew mood={() => (allMuted ? "asleep" : "joy")} />
+      </div>
+    </>
   );
 }
