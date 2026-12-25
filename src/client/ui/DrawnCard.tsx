@@ -1,5 +1,4 @@
-import type { ChanceCard } from "../../shared/engine/index.js";
-import CardArt from "./CardArt.js";
+import CardArt, { type CardArtId } from "./CardArt.js";
 import "./DrawnCard.css";
 
 /** One card in the hand, with the deck behind it. Sized in em. */
@@ -7,7 +6,7 @@ export default function DrawnCard({
   card,
   roll,
 }: {
-  card: ChanceCard;
+  card: CardArtId;
   roll?: number;
 }) {
   return (

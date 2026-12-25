@@ -2,29 +2,26 @@
 .market-dialog button {
   font: inherit;
   cursor: pointer;
-  border: 0;
 }
 .game-shell .bank-trigger {
-  position: absolute;
-  top: calc(100% + 48px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
+  --depth: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px calc(6px + var(--depth));
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--yellow-soft);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--yellow-lip);
+  color: var(--nuit);
   white-space: nowrap;
   pointer-events: auto;
   font-size: 14px;
   font-weight: 800;
-  color: #14495b;
-  padding: 7px 14px;
-  background: #fff9e8;
-  border: 2px solid white;
-  border-radius: 24px;
-  box-shadow:
-    0 3px 0 #287b88,
-    0 6px 12px #0d324544;
 }
-.decision-actions:has(.bank-trigger) {
-  position: relative;
+.game-shell .bank-trigger:active {
+  transform: translateY(2px);
 }
 .market-dialog {
   margin: auto;
@@ -32,27 +29,26 @@
   width: min(410px, 93vw);
   max-height: 92dvh;
   overflow: auto;
-  border: 0;
-  background: #fffaf0;
-  color: #173b45;
-  border-radius: 16px;
-  box-shadow:
-    0 8px 0 #526f5f,
-    0 23px 70px #173b454d;
+  border: var(--outline-l);
+  background: var(--surface);
+  color: var(--nuit);
+  border-radius: var(--radius-panel);
+  box-shadow: inset 0 -6px 0 var(--surface-deep);
   font-size: 16px;
   line-height: 1.4;
   text-align: left;
 }
 .market-dialog::backdrop {
-  background: #173b4561;
+  background: var(--scrim);
 }
 .market-dialog header {
   display: flex;
   gap: 15px;
   align-items: center;
   padding: 18px;
-  color: #fffaf0;
-  background: #173b45;
+  color: var(--surface);
+  background: var(--violet);
+  border-bottom: var(--outline);
 }
 .market-dialog header > div {
   flex: 1;
@@ -66,11 +62,11 @@
   transform: rotate(-6deg);
 }
 .market-dialog header small {
-  font-weight: 700;
-  color: #d4fff0;
+  font-weight: 800;
+  color: var(--yellow);
 }
 .market-dialog header h2 {
-  color: white;
+  color: var(--surface);
   font-size: 25px;
   line-height: 1.25;
   margin: 0;
@@ -78,10 +74,11 @@
 }
 .market-dialog header button {
   align-self: flex-start;
+  border: var(--outline-s);
   border-radius: 50%;
-  background: #ffffff30;
-  color: white;
-  font-size: 23px;
+  background: var(--surface);
+  color: var(--nuit);
+  font-size: 21px;
   width: 34px;
   height: 34px;
   line-height: 1;
@@ -97,7 +94,7 @@
   font-size: 15px;
 }
 .market-dialog .market-body small {
-  color: #51677b;
+  color: var(--nuit-soft);
   font-size: 13px;
 }
 .market-total,
@@ -112,18 +109,19 @@
   overflow-wrap: anywhere;
 }
 .market-dialog .market-option {
-  border-radius: 14px;
-  padding: 14px 12px;
-  background: #ddf6ed;
-  color: #07625b;
+  border-radius: var(--radius-control);
+  padding: 12px 14px 15px;
+  background: var(--mint-soft);
+  color: var(--nuit);
   width: 100%;
   font-size: 15px;
-  border: 1px solid #a3dfce;
+  font-weight: 800;
+  border: var(--outline);
+  box-shadow: inset 0 -3px 0 var(--mint-lip);
 }
 .market-dialog .market-option + .market-option {
-  background: #fff0d7;
-  color: #75400f;
-  border-color: #f4cd92;
+  background: var(--yellow-soft);
+  box-shadow: inset 0 -3px 0 var(--yellow-lip);
 }
 .market-dialog button:disabled {
   opacity: 0.5;
@@ -131,28 +129,29 @@
 }
 .market-dialog button:enabled:hover,
 .bank-trigger:hover {
-  filter: brightness(0.94);
+  filter: brightness(0.97);
 }
 .auction-actions {
   display: flex;
   gap: 10px;
 }
 .market-dialog .auction-actions button {
-  border-radius: 14px;
-  padding: 13px 12px;
-  background: #e5edf4;
-  color: #204462;
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  padding: 11px 14px 14px;
+  background: var(--surface-soft);
+  color: var(--nuit);
   font-weight: 800;
 }
 .market-dialog .auction-actions button + button {
   flex: 1;
-  background: #087965;
-  color: white;
-  box-shadow: 0 3px 0 #034c40;
+  background: var(--mint);
+  color: var(--nuit);
+  box-shadow: inset 0 -3px 0 var(--mint-lip);
 }
 .auction-hint {
   display: block;
-  color: #21616a;
+  color: var(--nuit-soft);
   text-align: center;
   font-weight: 700;
 }
@@ -160,18 +159,16 @@
 .world-notice {
   display: flex;
   align-items: center;
-  border-radius: 14px;
-  padding: 10px 15px;
+  border-radius: 20px;
+  padding: 10px 16px 13px;
   gap: 11px;
-  color: #173b45;
-  background: linear-gradient(#fffaf0, #f5ecd9);
-  border: 2px solid #526f5f;
-  box-shadow:
-    0 4px 0 #526f5f,
-    0 12px 24px rgba(23, 59, 69, 0.22);
-  font-family: var(--font-ui);
+  color: var(--nuit);
+  background: var(--surface);
+  border: var(--outline-l);
+  box-shadow: inset 0 -4px 0 var(--surface-deep);
+  font-family: var(--font-body);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: left;
@@ -193,7 +190,7 @@
 }
 .world-notice strong,
 .auction-watch strong {
-  color: #c74024;
+  color: var(--red-text);
 }
 .world-notice > span {
   font-size: 28px;
@@ -204,7 +201,7 @@
 .world-notice-meta {
   font-size: 12px;
   font-weight: 750;
-  color: #3c646d;
+  color: var(--nuit-soft);
 }
 @media (prefers-reduced-motion: no-preference) {
   .world-notice,

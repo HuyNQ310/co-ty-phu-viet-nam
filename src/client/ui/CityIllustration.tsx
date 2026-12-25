@@ -1,3 +1,4 @@
+import { type BoardRule, getTile } from "../../shared/board/index.js";
 import type { BuildLevel } from "../../shared/board/types.js";
 
 function IsoBuilding({
@@ -86,20 +87,31 @@ function IsoBuilding({
 // Original vector toy geometry, matching the game’s isometric board materials.
 // Shared by the buy/build popup and the board inspection card.
 export default function CityIllustration({
+  tile,
+  boardRule,
   level,
   color,
-  resort = false,
-  flag = false,
+  resort,
+  flag,
+  free,
 }: {
+  tile?: number;
+  boardRule?: BoardRule;
   level: BuildLevel;
   color: string;
   resort?: boolean;
   /** An owned or chosen lot flies a flag in the player's color. */
   flag?: boolean;
+  free?: boolean;
 }) {
+  const isResort =
+    resort ??
+    (tile !== undefined ? getTile(tile, boardRule)?.kind === "resort" : false);
+  const showFlag = flag ?? (free !== undefined ? !free : false);
   return (
     <svg
       className="city-art"
+      data-level={level}
       viewBox="0 0 340 245"
       aria-hidden="true"
       focusable="false"
@@ -117,7 +129,7 @@ export default function CityIllustration({
       <polygon points="170,213 316,145 316,160 170,228" fill="#91a475" />
       <polygon
         points="32,144 170,82 308,144 170,208"
-        fill={resort ? "#a3decc" : "#b5cd70"}
+        fill={isResort ? "#a3decc" : "#b5cd70"}
       />
       <path
         d="m74 143 98 46 97-46"
@@ -131,7 +143,7 @@ export default function CityIllustration({
         strokeWidth="5"
         fill="none"
       />
-      {resort ? (
+      {isResort ? (
         <>
           <ellipse cx="190" cy="168" rx="45" ry="18" fill="#63bdcf" />
           <ellipse cx="188" cy="166" rx="35" ry="12" fill="#9fe2e2" />
@@ -181,7 +193,7 @@ export default function CityIllustration({
       <ellipse cx="260" cy="157" rx="13" ry="5" fill="#708c50" />
       <path d="M260 155v-30" stroke="#9a7745" strokeWidth="3" />
       <path d="m260 126-22-8 16-4 5-20 9 19 19 4-26 9" fill="#679b4e" />
-      {flag && (
+      {showFlag && (
         <g transform="translate(246 179)">
           <path d="M0 0v-38" stroke="#526b50" strokeWidth="2" />
           <path d="M1-38h27l-5 9 5 9H1Z" fill={color} />

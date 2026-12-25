@@ -60,8 +60,9 @@ import "./ToolDrawer.css";
 // Listed here so that the initial lobby bundle never carries match artwork URLs.
 export { MATCH_PICTURES } from "./match-pictures.js";
 
+import CardMoment from "./CardMoment.js";
+
 const BoardScene = lazy(() => import("../scene/BoardScene.js"));
-const CardMoment = lazy(() => import("./CardMoment.js"));
 const CityCard = lazy(() => import("./CityCard.js"));
 const DecisionPanel = lazy(() => import("./DecisionPanel.js"));
 const PrisonMomentOverlay = lazy(() =>
@@ -791,9 +792,7 @@ export default function MatchView({
       )}
       <Weather state={game} showLabel={!podium} />
       <WorldNotice state={game} />
-      <Suspense fallback={null}>
-        <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
-      </Suspense>
+      <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
       <SignatureMoment />
       <SkillMoment />
       <WantedPanel
@@ -1104,6 +1103,7 @@ export default function MatchView({
                 onSelect={salePending ? inspectTile : onSelect}
                 picked={picked}
                 onPick={choosePick}
+                place={answerRef}
               />
             </Suspense>
           </motion.div>

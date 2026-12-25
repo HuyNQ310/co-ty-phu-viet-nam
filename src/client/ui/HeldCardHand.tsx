@@ -8,9 +8,13 @@ import CardArt from "./CardArt.js";
 import { cardName, describeChanceCard } from "./chance-display.js";
 import "./HeldCardHand.css";
 
-const PREVIEW_WIDTH = 210;
+const PREVIEW_WIDTH = 236;
 
-/** Kept cards beside a player's name; hovering or focusing one shows it large. */
+/**
+ * Kept cards beside a player's name; hovering or focusing one shows it large.
+ * Reuses crisp CardArt vector artwork and Grand Jeu tokens.
+ * Adapted from Polytour (Apache-2.0); see NOTICE.
+ */
 export default function HeldCardHand({
   cards,
   config,
@@ -30,7 +34,7 @@ export default function HeldCardHand({
     top: number;
     bottom: number;
   } | null>(null);
-  // Centred on the mini card, outside the HUD so the cash stays readable.
+
   const show = (card: KeepCard) => (event: { currentTarget: HTMLElement }) => {
     const chip = event.currentTarget.getBoundingClientRect();
     const hud = (
@@ -45,7 +49,7 @@ export default function HeldCardHand({
   };
   const hide = () => setOpen(null);
   const face = open ? describeChanceCard(open.card, config) : null;
-  // The HUD body clips its overflow, so the preview lives on the page.
+
   const preview = (
     <AnimatePresence>
       {open && face && (
@@ -81,12 +85,13 @@ export default function HeldCardHand({
         >
           <CardArt card={open.card} />
           <strong>{face.title}</strong>
-          <span>{face.badge}</span>
+          {face.badge && <span>{face.badge}</span>}
           <p>{face.text}</p>
         </motion.div>
       )}
     </AnimatePresence>
   );
+
   return (
     <span className="held-hand">
       {cards.map((card) => (
@@ -98,7 +103,7 @@ export default function HeldCardHand({
           aria-label={t(
             `Carte « ${cardName(card)} »`,
             `Card “${cardName(card)}”`,
-            `Thẻ “${cardName(card)}”`,
+            `Thẻ « ${cardName(card)} »`,
           )}
           aria-describedby={open?.card === card ? id : undefined}
           onPointerEnter={show(card)}
@@ -111,7 +116,9 @@ export default function HeldCardHand({
               hide();
             }
           }}
-        />
+        >
+          <CardArt card={card} />
+        </button>
       ))}
       {createPortal(preview, document.body)}
     </span>

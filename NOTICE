@@ -69,6 +69,39 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
   src/client/ui/match-pictures.ts (HUD helpers and currency display)
 - src/client/ui/notice/victory.webp, src/client/ui/notice/tint-victory.webp,
   and src/client/ui/cards/stadium-call.webp (match results and celebration art)
+- src/client/ui/Notice.tsx and src/client/ui/Notice.css (unaffordable notice
+  stage adapted around existing chibi-vietnam notice illustration)
+- src/client/ui/Show.tsx and src/client/ui/Show.css (full-stage comic ray
+  presentation for notices and Chance/Tax moments)
+- src/client/ui/CardMoment.tsx and src/client/ui/CardMoment.css (Chance and
+  Tax drawn-card reading moments)
+- src/client/ui/HeldCardHand.tsx and src/client/ui/HeldCardHand.css (kept-card
+  mini chips and hover preview tooltips using CardArt vector art)
+- src/client/ui/RentEffects.tsx, src/client/ui/RentEffects.css, and
+  src/client/ui/rent-effects.ts (rent modifier badges on deeds and trays)
+- src/client/ui/SpaceArt.tsx, src/client/ui/SpaceArt.css,
+  src/client/ui/SpaceCard.tsx, and src/client/ui/SpaceCard.css (special space
+  artwork and structured rules card including Tai Xiu and Vietnam prison)
+- src/client/ui/CityCard.tsx, src/client/ui/CityCard.css, and
+  src/client/ui/CityIllustration.tsx (two-column title deed card with building
+  miniatures, disaster/power-cut notices, and landmark gallery)
+- src/client/ui/Tray.css, src/client/ui/DecisionTimer.tsx,
+  src/client/ui/decision-copy.ts, src/client/ui/decision-shortfall.ts,
+  src/client/ui/DecisionTray.tsx, src/client/ui/DecisionTray.css,
+  src/client/ui/PickStrip.tsx, src/client/ui/SaleStrip.tsx,
+  src/client/ui/DecisionStrip.css, src/client/ui/DecisionPanel.tsx, and
+  src/client/ui/DecisionPanel.css (bottom decision tray, board-pick and
+  forced-sale strips, auction/Tai Xiu modals, and minimized dock)
+- src/client/ui/RollButton.tsx, src/client/ui/RollButton.css,
+  src/client/ui/RollDice.tsx, src/client/ui/Market.css,
+  src/client/ui/SkillSlot.css, and src/client/ui/FlatDice.css (primary dice
+  roll control with tumbling vector dice and throw-power gauge)
+- src/client/ui/PriceLabel.tsx, src/client/ui/ActionButton.tsx,
+  src/client/ui/useLeaving.ts, src/client/ui/useLasting.ts,
+  src/client/ui/keyboard-focus.ts, src/client/ui/skip-key.ts,
+  src/client/ui/tray-motion.ts, src/client/ui/board-spots.ts,
+  src/client/ui/useBoardFocus.ts, and src/client/board-view.ts (tray focus,
+  leave-animation tracking, and board focus clearing helpers)
 - index.html (hidden SVG `#ink` filter definition only)
 
 Adapted audio components and scripts from commit 8ffc420:
@@ -119,8 +152,10 @@ Third-party assets and fonts:
      Commons Attribution 4.0 (CC BY 4.0), trimmed, normalized, and re-encoded
      to Opus WebM.
    - Sound effects by Kenney, CapsLok, madvedj, Mateusz_Chenc, jack126guy,
-     Joseph Sardin, Dj Lio, strongbot, EpicWizard, and AlaskaRobotics,
-     dedicated under CC0 1.0 Universal, normalized and re-encoded to Opus WebM.
+     Joseph Sardin, Qvantor, Heigh-hoo, strongbot, EpicWizard, and
+     AlaskaRobotics, dedicated under CC0 1.0 Universal, normalized and
+     re-encoded to Opus WebM (`public/assets/audio/travel.webm` mixes Qvantor's
+     cabin chime with Heigh-hoo's passing airliner from Polytour commit `2bf6607`).
    - Full per-file attributions and source URLs are listed in
      `public/assets/audio/CREDITS.md` and `src/client/audio/catalogue.ts`.
 

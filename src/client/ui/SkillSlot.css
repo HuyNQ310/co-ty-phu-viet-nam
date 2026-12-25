@@ -88,21 +88,22 @@
   width: max-content;
   max-width: 232px;
   padding: 4px 12px 4px 4px;
-  border: 2px solid #c9d3d2;
-  border-radius: 12px;
-  background: #fffaf0;
-  color: #173b45;
+  border: var(--outline);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--nuit);
   font: inherit;
   text-align: left;
   cursor: help;
-  box-shadow: 0 3px 0 #173b4533;
+  box-shadow: inset 0 -3px 0 var(--surface-deep);
 }
 .skill-slot[data-ready="true"] .skill-slot-card {
-  border-color: #f4b740;
-  box-shadow: 0 3px 0 #b87b14;
+  border-color: var(--edge);
+  background: var(--yellow-soft);
+  box-shadow: inset 0 -3px 0 var(--yellow-lip);
 }
 .skill-slot-card:focus-visible {
-  outline: 3px solid #287aa7;
+  outline: 3px solid var(--violet);
   outline-offset: 2px;
 }
 .skill-slot .skill-art {
@@ -125,31 +126,31 @@
   white-space: nowrap;
 }
 .skill-slot-copy small {
-  color: #52676d;
+  color: var(--nuit-soft);
   font-size: 12px;
   font-weight: 700;
 }
 .skill-slot[data-ready="true"] .skill-slot-copy small {
-  color: #166a42;
+  color: var(--mint-text);
 }
 .skill-slot-rest {
   display: none;
 }
 .skill-slot-tip {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-tooltip);
   left: 0;
   width: 248px;
   padding: 10px 12px;
-  border-radius: 12px;
-  background: #173b45;
-  color: #fffaf0;
+  border: var(--outline);
+  border-radius: var(--radius-control);
+  background: var(--nuit);
+  color: var(--surface);
   font-size: 13px;
   line-height: 1.4;
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  box-shadow: 0 8px 22px #0f2c3a4d;
 }
 .skill-slot-tip p {
   margin: 4px 0;

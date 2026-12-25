@@ -1,13 +1,81 @@
+/* Grand Jeu roll control: primary yellow piece with tumbling dice and inline
+   power meter at the foot of the board.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+.contextual-action:has(.roll-button) {
+  width: auto;
+  bottom: 8px;
+}
+
 .roll-control {
   position: relative;
   display: inline-flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
 }
-.roll-control .roll-button {
+
+.roll-again {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: calc(100% - 20px);
+  width: max-content;
+  max-width: 236px;
+  margin: 0;
+  padding: 6px 16px 9px;
+  background: var(--mint);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.12;
+  text-align: center;
+  text-wrap: balance;
+  translate: 0 -50%;
+  rotate: -3deg;
+  pointer-events: none;
+}
+
+@media (max-width: 1400px) {
+  .roll-again {
+    max-width: 172px;
+    padding: 4px 12px 7px;
+    font-size: 18px;
+  }
+}
+@media (max-width: 1180px) {
+  .roll-again {
+    position: relative;
+    top: 0;
+    right: 0;
+    max-width: 100%;
+    margin: 0 auto -6px;
+    translate: none;
+  }
+}
+
+.decision-actions .roll-button {
+  --depth: 8px;
+  --hover: var(--yellow-high);
+  gap: 10px;
+  width: auto;
+  min-height: clamp(58px, 8.2 * var(--uvh), 88px);
+  padding: 0 28px var(--depth) 16px;
+  border-width: var(--line-w-l);
+  border-radius: 26px;
+  font-size: clamp(28px, 4.2 * var(--uvh), 42px);
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
+  animation: roll-in 420ms var(--ease-spring) both;
 }
+.decision-actions .roll-button:active {
+  transform: translateY(5px);
+}
+.decision-actions .roll-button[aria-disabled="true"] {
+  --rattle: none;
+  animation: none;
+}
+
 .roll-control[data-charging="true"] .roll-button {
   animation: roll-charge-shake 90ms linear infinite;
 }
@@ -23,51 +91,148 @@
     translate: var(--roll-shake, 1px) 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .roll-control[data-charging="true"] .roll-button {
-    animation: none;
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.7);
   }
 }
-.throw-strength {
-  position: absolute;
-  top: calc(100% + 13px);
+@keyframes roll-rattle {
+  0%,
+  78%,
+  100% {
+    rotate: 0deg;
+  }
+  84% {
+    rotate: -11deg;
+  }
+  90% {
+    rotate: 9deg;
+  }
+  95% {
+    rotate: -4deg;
+  }
+}
+
+.roll-dice {
+  width: clamp(56px, 8 * var(--uvh), 84px);
+  height: auto;
+  margin-block: -10px;
+  overflow: visible;
   pointer-events: none;
-  box-sizing: border-box;
+}
+.roll-die {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: rotate(-14deg);
+  transition: transform var(--slow) var(--ease-spring);
+  animation: var(--rattle, roll-rattle) 2.6s ease-in-out 900ms infinite;
+}
+.roll-die + .roll-die {
+  transform: rotate(17deg);
+  animation-delay: 1s;
+}
+.roll-die rect {
+  fill: var(--surface);
+}
+.roll-die .roll-die-side {
+  fill: var(--surface-deep);
+}
+@media (forced-colors: active) {
+  .roll-die rect {
+    stroke: CanvasText;
+    stroke-width: 2;
+  }
+}
+.roll-die path {
+  fill: none;
+  stroke: var(--nuit);
+  stroke-width: 7.5;
+  stroke-linecap: round;
+}
+.roll-button:is(:hover, :focus-visible) .roll-die {
+  transform: rotate(-38deg) translateY(-5px);
+}
+.roll-button:is(:hover, :focus-visible) .roll-die + .roll-die {
+  transform: rotate(52deg) translateY(-7px);
+}
+.roll-button[aria-disabled="true"] .roll-die rect {
+  fill: var(--surface-soft);
+}
+.roll-button[aria-disabled="true"] .roll-die .roll-die-side {
+  fill: var(--off-lip);
+}
+
+.throw-strength {
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-width: 100%;
-  padding: 5px 11px;
-  color: white;
-  background: #153755ea;
-  border-radius: 20px;
-  box-shadow: 0 2px 5px #0b315436;
+  padding: 3px 12px 4px;
+  border: var(--outline-s);
+  border-radius: 999px;
+  background: var(--nuit);
+  color: var(--surface);
   white-space: nowrap;
-  font: 700 12px / 1.25 system-ui;
-  text-transform: none;
-  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
 }
 .throw-strength span {
-  border-radius: 5px;
+  width: 84px;
+  height: 8px;
   overflow: hidden;
-  background: #0a233c;
-  width: 92px;
-  height: 9px;
+  border-radius: 5px;
+  background: var(--violet-deep);
 }
 .throw-strength i {
   display: block;
   height: 100%;
-  background:
-    linear-gradient(90deg, #63efbb, #ffe46d, #ff8c4d) left / 92px 100%;
   border-radius: 5px;
+  background:
+    linear-gradient(90deg, var(--mint), var(--yellow), var(--pink)) left / 84px
+    100%;
 }
 .throw-strength b {
-  min-width: 36px;
+  min-width: 34px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .throw-strength small {
   font: inherit;
-  color: #ffe38a;
+  color: var(--yellow);
+}
+
+:root[data-reduced-motion="true"] .decision-actions .roll-button {
+  --rattle: none;
+  animation: none;
+}
+:root[data-reduced-motion="true"]
+  .roll-control[data-charging="true"]
+  .roll-button {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-control[data-charging="true"] .roll-button {
+    animation: none;
+  }
+}
+
+@media (max-width: 1050px) {
+  .decision-actions .roll-button {
+    --depth: 6px;
+    min-height: 52px;
+    padding: 0 20px var(--depth) 12px;
+    border-radius: 20px;
+    font-size: 24px;
+  }
+  .roll-dice {
+    width: 48px;
+  }
+}
+@media (max-width: 560px) {
+  .throw-strength {
+    display: none;
+  }
 }

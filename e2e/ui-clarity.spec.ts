@@ -407,10 +407,10 @@ for (const scenario of [
     }
     await page.keyboard.press("Escape");
     await clickBoardSpace(page, 8);
-    const rule = page.locator(".city-card .tile-rule");
+    const rule = page.locator(".city-card .space-card");
     await expect(rule).toContainText(scenario.fee);
     if (scenario.escapeCard) {
-      await expect(rule).toContainText("use your escape card");
+      await expect(rule).toContainText(/escape card/i);
       await expect(rule).toContainText("3 failed rolls");
     } else {
       await expect(rule).not.toContainText("carte d’évasion");
@@ -522,7 +522,7 @@ for (const size of [
       page.locator(".city-card-dialog[open] .city-card-note"),
     ).toContainText("ni festival");
     await expect(
-      page.locator(".city-card-dialog[open] .city-card-boost"),
+      page.locator(".city-card-dialog[open] .rent-effects .toy-tag"),
     ).toHaveCount(0);
     expect(errors).toEqual([]);
   });

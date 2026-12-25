@@ -3,8 +3,8 @@ import {
   type AudioCredit,
   LICENSE_LINKS,
   MUSIC,
+  recordingsOf,
   SOUND_IDS,
-  SOUNDS,
 } from "../audio/catalogue.js";
 import { useLocale } from "../i18n.js";
 import {
@@ -195,7 +195,7 @@ export default function AudioSettings() {
           </a>
           ).
         </p>
-        <CreditList credits={SOUND_IDS.map((item) => SOUNDS[item])} />
+        <CreditList credits={SOUND_IDS.flatMap(recordingsOf)} />
       </details>
 
       <div className="settings-floor">

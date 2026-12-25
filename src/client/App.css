@@ -2,212 +2,42 @@
 
 /* Match layout, HUD, scoreboard, and tools live in MatchView.css,
    PlayerHud.css, Scoreboard.css, and ToolDrawer.css. */
-.game-shell .decision-panel {
-  border-radius: 14px;
-  background: #fffaf0;
-  padding: 17px 20px 16px;
-  box-shadow:
-    0 4px 0 #59949780,
-    0 8px 25px #173b451c;
-  max-height: inherit;
-  overflow-y: auto;
-}
-.game-shell .decision-kicker {
-  margin: 0 0 8px;
-  min-height: 21px;
-  font-size: 14px;
-  gap: 7px;
-}
-.game-shell .player-dot {
-  width: 13px;
-  height: 13px;
-}
-.game-shell .decision-timer {
-  background: #edeede;
-  padding: 3px 5px;
-  font-size: 14px;
-}
-.game-shell .decision-panel h2 {
-  font-size: 22px;
-  line-height: 1.12;
-}
-.game-shell .decision-panel > p {
-  font-size: 14px;
-  line-height: 1.5;
-  margin-top: 7px;
-  max-width: 60ch;
-}
-.game-shell .decision-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 13px;
-}
-.game-shell .decision-actions .button {
-  min-height: 42px;
-  padding: 10px 9px calc(10px + var(--depth));
-  font-size: 14px;
-}
-.game-shell .decision-property {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  background: none;
-  border-radius: 0;
-  padding: 0;
-  margin-top: 6px;
-}
-.game-shell .decision-property strong {
-  font-family: var(--font-ui);
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: -0.03em;
-}
-.game-shell .decision-property > span {
-  font-size: 14px;
-  color: #4b6865;
-}
-.game-shell .decision-panel[data-kind="buy"][data-busy="false"] h2,
-.game-shell .decision-panel[data-kind="build"][data-busy="false"] h2,
-.game-shell .decision-panel[data-kind="buyout"][data-busy="false"] h2 {
-  display: none;
-}
-.game-shell .decision-panel[data-kind="buy"][data-busy="false"] > p,
-.game-shell .decision-panel[data-kind="build"][data-busy="false"] > p {
-  display: none;
-}
-.game-shell .last-dice {
-  margin-top: 12px;
-  padding-top: 9px;
-  gap: 6px;
-}
-.game-shell .last-dice > span:first-child {
-  font-size: 10px;
-}
-.game-shell .last-dice b {
-  width: 22px;
-  height: 22px;
-  font-size: 13px;
-}
-.game-shell .dice-total {
-  font-size: 11px;
-}
-/* Your roll: a push button lying on the lawn, in front of the dice. The
-   scene reports that spot in pixels; the screen center is the fallback. */
-.contextual-action:has(
-  .decision-compact[data-kind="roll"][data-own="true"][data-busy="false"]
-) {
-  zoom: 1;
-  /* Keep the required roll action clear of HUDs when the board is panned. */
-  top: clamp(
-    calc(170px * var(--ui-zoom)),
-    var(--roll-y, 50%),
-    calc(100% - 160px * var(--ui-zoom))
-  );
-  bottom: auto;
-  left: clamp(
-    min(calc(320px * var(--ui-zoom)), 50vw),
-    var(--roll-x, 50%),
-    max(calc(100% - 320px * var(--ui-zoom)), 50vw)
-  );
-  translate: -50% -50%;
-  width: auto;
-  max-height: none;
-}
-.game-shell
-  .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"] {
-  width: auto;
-  margin: 0;
-  padding: 0 0 8px;
-  background: none;
-  box-shadow: none;
-  overflow: visible;
-  zoom: var(--ui-zoom);
-  animation: roll-pop 360ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
-}
-/* The button says it all; the heading stays for screen readers. */
-.game-shell
-  .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"]
-  h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
-.game-shell
-  .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"]
-  > p,
-.game-shell
-  .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"]
-  .last-dice {
-  display: none;
-}
-.game-shell .decision-panel[data-kind="roll"] .decision-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 0;
-}
-.game-shell .decision-panel[data-kind="roll"] .roll-control:has(+ *) {
-  margin-bottom: 34px;
-}
+/* Skill trigger and target picker stay available in the bottom roll strip. */
 .game-shell .decision-panel .skill-button {
-  --push: 5px;
+  --depth: 4px;
+  --hover: var(--yellow-high);
   position: relative;
   width: auto;
-  max-width: min(340px, 88vw);
-  min-height: 0;
-  padding: 9px 18px 8px;
+  max-width: min(320px, 86vw);
+  min-height: 44px;
+  padding: 6px 14px calc(6px + var(--depth));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: 12px;
-  border: 1px solid #d99b26;
-  background: linear-gradient(#ffe38f, #f4b740 75%);
-  color: #3a2304;
-  font-size: 13px;
+  gap: 7px;
+  border-radius: var(--radius-control);
+  border: var(--outline);
+  background: var(--yellow);
+  box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--yellow-lip);
+  color: var(--nuit);
+  font-size: 14px;
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.2;
   text-align: center;
   white-space: normal;
-  box-shadow:
-    0 var(--push) 0 #b87b14,
-    0 calc(var(--push) + 4px) 12px rgba(20, 26, 38, 0.25);
-  animation: skill-pop 300ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
   transition:
-    transform 100ms ease,
-    box-shadow 100ms ease,
-    filter 120ms ease;
-}
-@keyframes skill-pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+    transform var(--fast) var(--ease-out),
+    filter var(--fast) var(--ease-out);
 }
 .game-shell
   .decision-panel
   .skill-button:hover:not(:is(:disabled, [aria-disabled="true"])) {
-  filter: brightness(1.04);
+  background: var(--hover);
 }
 .game-shell
   .decision-panel
   .skill-button:active:not(:is(:disabled, [aria-disabled="true"])) {
-  transform: translateY(3px);
-  box-shadow:
-    0 2px 0 #b87b14,
-    0 4px 8px rgba(20, 26, 38, 0.22);
+  transform: translateY(2px);
 }
 .game-shell
   .decision-panel
@@ -334,389 +164,11 @@
   white-space: nowrap;
   font-size: 12px;
 }
-/* A physical blue key: a glossy cap on a dark base that sinks when pressed. */
-.game-shell .decision-panel .roll-button {
-  --push: 7px;
-  position: relative;
-  width: auto;
-  min-height: 0;
-  padding: 12px 40px 11px;
-  gap: 10px;
-  border-radius: 14px;
-  background: linear-gradient(#5bbcf8, #2d8fe2 70%);
-  color: #fff;
-  font-family: var(--font-ui);
-  font-size: 22px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-shadow: 0 2px 0 var(--nuit);
-  box-shadow:
-    inset 0 2px 0 #ffffff70,
-    inset 0 -3px 0 #1f78c780,
-    0 var(--push) 0 #1a5c9c,
-    0 calc(var(--push) + 7px) 16px #0f2d4a52;
-  transition:
-    translate 70ms ease-out,
-    box-shadow 70ms ease-out,
-    filter 120ms;
-}
-.game-shell
-  .decision-panel
-  .roll-button:hover:not(:is(:disabled, [aria-disabled="true"])) {
-  background: linear-gradient(#5bbcf8, #2d8fe2 70%);
-  transform: none;
-  filter: brightness(1.07);
-  box-shadow:
-    inset 0 2px 0 #ffffff70,
-    inset 0 -3px 0 #1f78c780,
-    0 var(--push) 0 #1a5c9c,
-    0 calc(var(--push) + 7px) 16px #0f2d4a52;
-}
-.game-shell
-  .decision-panel
-  .roll-button:active:not(:is(:disabled, [aria-disabled="true"])) {
-  transform: none;
-  translate: 0 calc(var(--push) - 1px);
-  box-shadow:
-    inset 0 2px 0 #ffffff50,
-    inset 0 -2px 0 #1f78c780,
-    0 1px 0 #1a5c9c,
-    0 3px 6px #0f2d4a40;
-}
-.game-shell .decision-panel .roll-button:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.7;
-  translate: 0 calc(var(--push) - 1px);
-  box-shadow: 0 1px 0 #1a5c9c;
-}
-.game-shell .decision-panel .roll-button svg {
-  filter: drop-shadow(0 2px 0 var(--nuit));
-}
-/* A ring that keeps swelling off the key so the eye lands on it. */
-.game-shell
-  .decision-panel
-  .roll-button:not(:is(:disabled, [aria-disabled="true"]))::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  animation: roll-ring 1.8s ease-out infinite;
-}
-@keyframes roll-pop {
-  from {
-    opacity: 0;
-    scale: 0.85;
-  }
-}
-@keyframes roll-ring {
-  from {
-    box-shadow: 0 0 0 0 #fffaf0cc;
-  }
-  to {
-    box-shadow: 0 0 0 18px #fffaf000;
-  }
-}
-.game-shell .decision-panel[data-own="false"] {
-  max-width: 360px;
-  margin: 0 auto;
-  padding: 12px 17px;
-}
-.game-shell .decision-panel[data-own="false"] h2 {
-  font-size: 18px;
-}
-.game-shell .decision-panel[data-own="false"] .last-dice {
-  display: none;
-}
-.game-shell .decision-panel[data-busy="true"] {
-  max-width: 420px;
-  margin: 0 auto;
-}
-/* Board choices stay non-modal and low: the board is the control, this strip
-   confirms it without covering the spaces nearest the bottom of the diamond. */
-.contextual-action:has(.decision-pick) {
-  width: min(780px, calc(100vw - 540px));
-}
-.game-shell .decision-pick {
-  margin: 0 auto;
-  padding: 10px 12px 12px 15px;
-}
-.pick-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-}
-.game-shell .decision-pick h2 {
-  font-size: 21px;
-  margin-right: auto;
-}
-.game-shell .decision-pick .decision-timer {
-  margin-left: 0;
-}
-.pick-list {
-  max-width: 190px;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 1px solid #c4c9b8;
-  border-radius: 7px;
-  background: #f6f3e7;
-  color: #173b45;
-  font-size: 14px;
-}
-.pick-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: 10px;
-  margin-top: 8px;
-}
-.pick-summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px 10px 6px 7px;
-  border-radius: 10px;
-  background: #f1eedf;
-}
-.pick-summary[data-empty="true"] {
-  grid-template-columns: minmax(0, 1fr);
-  padding-left: 11px;
-  background: #f8f4e8;
-  outline: 1.5px dashed #bfc3ae;
-  outline-offset: -1.5px;
-}
-.pick-chip {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
-  color: #fffaf0;
-  font-size: 19px;
-  font-weight: 900;
-  box-shadow: inset 0 -3px 0 #173b4524;
-}
-.pick-name {
-  display: grid;
-  min-width: 0;
-  line-height: 1.18;
-}
-.pick-name strong {
-  overflow: hidden;
-  font-family: var(--font-ui);
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pick-name small {
-  overflow: hidden;
-  color: #47666c;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pick-balance {
-  display: grid;
-  justify-items: end;
-  color: #47666c;
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.pick-balance b {
-  color: #173b45;
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-}
-.pick-balance small {
-  color: #26764c;
-  font-size: 12px;
-  font-weight: 700;
-}
-.pick-empty {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #33545a;
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.35;
-}
-.pick-empty svg {
-  flex: none;
-  color: var(--coral);
-}
-.pick-actions {
-  display: flex;
-  gap: 8px;
-}
-.game-shell .decision-pick .pick-actions .button {
-  min-height: 52px;
-  padding: 10px 14px calc(10px + var(--depth));
-  white-space: nowrap;
-}
-.game-shell .decision-pick .pick-actions .decision-confirm {
-  min-width: 210px;
-  justify-content: space-between;
-}
-.game-shell .rng-wait {
-  background: #ecefdd;
-  font-size: 11px;
-  padding: 10px;
-  margin-top: 12px;
-}
-.game-shell .destination-choice {
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-.game-shell .destination-choice label {
-  grid-column: 1 / -1;
-  font-size: 11px;
-}
-.game-shell .destination-choice select {
-  min-height: 42px;
-}
 .icon-button {
   width: 30px;
   height: 30px;
   font-size: 20px;
   flex-shrink: 0;
-}
-
-.game-shell .decision-actions[data-construction="true"] {
-  grid-template-columns: repeat(var(--choice-count), minmax(0, 1fr));
-  gap: 7px;
-}
-.game-shell .decision-actions .construction-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 6px 9px;
-  min-height: 98px;
-  background: #f4f0df;
-  box-shadow: 0 3px 0 #b2c4a4;
-}
-.game-shell .construction-name {
-  font-size: 14px;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-.game-shell .construction-cost {
-  font-size: 19px;
-  line-height: 1.2;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-}
-.game-shell .construction-rent {
-  font-size: 14px;
-  line-height: 1.4;
-  color: #47666c;
-  font-weight: 500;
-  max-width: 100%;
-  text-align: center;
-}
-.building-miniature {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 3px;
-  width: 60px;
-  height: 24px;
-  margin-bottom: 2px;
-}
-.building-miniature i {
-  display: block;
-  position: relative;
-  width: 13px;
-  height: 13px;
-  border-radius: 1px;
-  background: #fffdf5;
-  box-shadow: 2px 2px 0 #94a87d;
-}
-.building-miniature i::before {
-  content: "";
-  position: absolute;
-  top: -8px;
-  left: -2px;
-  width: 0;
-  height: 0;
-  border-left: 8px solid transparent;
-  border-right: 8px solid transparent;
-  border-bottom: 9px solid #c87826;
-}
-.building-miniature i::after {
-  content: "";
-  position: absolute;
-  width: 3px;
-  height: 5px;
-  top: 4px;
-  left: 3px;
-  background: #37869a;
-  box-shadow: 5px 0 0 #37869a;
-}
-.building-miniature[data-level="0"] i {
-  width: 40px;
-  height: 9px;
-  background: #a5c957;
-  transform: skewX(-18deg);
-  box-shadow: 2px 3px 0 #809c41;
-}
-.building-miniature[data-level="0"] i::before,
-.building-miniature[data-level="0"] i::after {
-  display: none;
-}
-.building-miniature[data-level="4"] i {
-  width: 27px;
-  height: 22px;
-  box-shadow: 3px 2px 0 #94a87d;
-}
-.building-miniature[data-level="4"] i::before {
-  width: 31px;
-  height: 5px;
-  border: 0;
-  top: -4px;
-  left: -2px;
-  background: #c74024;
-  transform: skewX(-13deg);
-}
-.building-miniature[data-level="4"] i::after {
-  top: 4px;
-  left: 5px;
-  height: 3px;
-  box-shadow:
-    7px 0 0 #37869a,
-    14px 0 0 #37869a,
-    0 6px 0 #37869a,
-    7px 6px 0 #37869a,
-    14px 6px 0 #37869a;
-}
-.building-miniature[data-level="5"] i {
-  width: 17px;
-  height: 23px;
-  background: #edd3ac;
-  box-shadow: 3px 2px 0 #b09c74;
-}
-.building-miniature[data-level="5"] i::before {
-  top: -10px;
-  left: 0;
-  border-left-width: 8px;
-  border-right-width: 9px;
-  border-bottom: 11px solid #c74024;
-}
-.building-miniature[data-level="5"] i::after {
-  width: 6px;
-  height: 9px;
-  left: 5px;
-  top: 6px;
-  box-shadow: none;
 }
 
 .topbar {
@@ -851,82 +303,6 @@
   color: var(--nuit);
   zoom: var(--ui-zoom);
 }
-.decision-panel {
-  padding: 22px;
-  background: var(--paper);
-  border-radius: 16px;
-  box-shadow: 0 5px 0 #78b5a6;
-}
-.decision-kicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 750;
-  margin-bottom: 17px;
-}
-/* Players are told apart by color alone: a plain dot, never a symbol. */
-.player-dot {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: currentColor;
-}
-.decision-timer {
-  margin-left: auto;
-  font-size: 11px;
-  padding: 4px 6px;
-  background: #efeddd;
-  border-radius: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.decision-panel h2 {
-  font-family: var(--font-ui);
-  font-size: 27px;
-  line-height: 1.07;
-  letter-spacing: -0.03em;
-  font-weight: 900;
-  text-wrap: balance;
-}
-.decision-panel > p {
-  font-size: 13px;
-  color: #49646a;
-  line-height: 1.6;
-  margin-top: 12px;
-}
-.decision-property {
-  display: grid;
-  gap: 4px;
-  background: #ecebd9;
-  color: #244950;
-  border-radius: 8px;
-  padding: 12px;
-  margin-top: 15px;
-}
-.decision-property strong {
-  font-size: 14px;
-}
-.decision-property > span {
-  font-size: 12px;
-  line-height: 1.5;
-}
-.decision-actions {
-  display: grid;
-  gap: 10px;
-  margin-top: 21px;
-}
-.decision-actions .button {
-  width: 100%;
-}
-.roll-button {
-  min-height: 58px;
-  font-size: 15px;
-  justify-content: flex-start;
-}
-.roll-button svg:last-child {
-  margin-left: auto;
-}
 .destination-choice {
   display: grid;
   gap: 10px;
@@ -935,69 +311,9 @@
   margin-bottom: 0;
 }
 .destination-choice select {
-  background: #f0efe0;
-  border-color: #bdc6b8;
+  background: var(--surface);
+  border-color: var(--edge);
   padding: 10px;
-}
-.last-dice {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 23px;
-  padding-top: 16px;
-  border-top: 1px solid #dfdfc8;
-}
-.last-dice > span:first-child {
-  font-size: 10px;
-  color: #5e716b;
-  margin-right: auto;
-}
-.last-dice b {
-  background: #eeeedf;
-  color: var(--ink);
-  width: 27px;
-  height: 27px;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  border-radius: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.dice-total {
-  font-size: 12px;
-  font-weight: 700;
-  margin-left: 3px;
-}
-.rng-wait {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #e9eddd;
-  padding: 13px;
-  font-size: 12px;
-  border-radius: 8px;
-  margin-top: 18px;
-}
-.small-label {
-  font-size: 10px;
-  font-weight: 650;
-  color: #4e6b66;
-}
-.festival-badge {
-  margin-top: 13px;
-  background: #f3db91;
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 750;
-  padding: 5px 7px;
-  border-radius: 5px;
-  color: #60511f;
-}
-.tile-rule {
-  font-size: 12px;
-  color: #426660;
-  line-height: 1.6;
-  margin-top: 14px;
 }
 .network-error {
   position: fixed;
@@ -1024,70 +340,6 @@
 .network-error .text-button {
   white-space: nowrap;
 }
-@media (min-width: 1700px) {
-  .contextual-action {
-    width: 660px;
-    bottom: 28px;
-  }
-}
-
-@media (max-height: 780px) and (min-width: 1051px) {
-  .contextual-action {
-    bottom: 20px;
-    width: min(590px, calc(100vw - 510px));
-  }
-  .game-shell .decision-panel {
-    padding: 13px 17px 14px;
-  }
-  .game-shell .decision-property strong {
-    font-size: 21px;
-  }
-  .game-shell .decision-actions {
-    gap: 6px;
-    margin-top: 10px;
-  }
-  .game-shell .decision-actions .button {
-    min-height: 38px;
-    font-size: 14px;
-    padding: 9px 7px calc(9px + var(--depth));
-  }
-  .game-shell .decision-actions .construction-choice {
-    padding: 8px 4px;
-    min-height: 92px;
-    gap: 2px;
-  }
-  .game-shell .construction-cost {
-    font-size: 18px;
-  }
-  .game-shell .decision-kicker {
-    margin-bottom: 6px;
-  }
-  .game-shell .last-dice {
-    margin-top: 8px;
-    padding-top: 7px;
-  }
-}
-
-@media (max-width: 1050px) {
-  .contextual-action {
-    width: min(580px, calc(100vw - 410px));
-  }
-}
-
-@media (max-width: 850px) {
-  .contextual-action {
-    width: min(480px, calc(100vw - 34px));
-    bottom: 118px;
-    max-height: calc(100svh - 300px);
-  }
-  .game-shell .decision-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .game-shell .decision-actions[data-construction="true"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 860px), (max-height: 540px) and (orientation: landscape) {
   .topbar {
     gap: 8px;
@@ -1125,13 +377,7 @@
   .room-lobby,
   .tool-drawer,
   .connection-dot,
-  .scene-loading,
-  .game-shell .decision-panel .skill-button,
-  .game-shell
-    .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
-  .game-shell
-    .decision-panel
-    .roll-button:not(:is(:disabled, [aria-disabled="true"]))::after {
+  .scene-loading {
     animation: none;
   }
   .button:hover:not(:is(:disabled, [aria-disabled="true"])),
@@ -1144,29 +390,13 @@
 }
 
 /* An essential deadline retains real time when decorative motion is reduced. */
-.game-shell[data-reduced-motion="true"] .player-card,
-.game-shell[data-reduced-motion="true"] .roll-button {
+.game-shell[data-reduced-motion="true"] .player-card {
   transition: none;
 }
 .game-shell[data-reduced-motion="true"] .player-card.active,
 .game-shell[data-reduced-motion="true"] .player-card .player-avatar,
-.game-shell[data-reduced-motion="true"] .board-alert-flash,
-.game-shell[data-reduced-motion="true"] .decision-panel .skill-button,
-.game-shell[data-reduced-motion="true"]
-  .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
-.game-shell[data-reduced-motion="true"]
-  .decision-panel
-  .roll-button:not(:is(:disabled, [aria-disabled="true"]))::after {
+.game-shell[data-reduced-motion="true"] .board-alert-flash {
   animation: none;
-}
-
-.pick-host-ledger {
-  margin: 0 0 0 auto;
-  min-width: 160px;
-  font-size: 14px;
-}
-.pick-host-ledger > div {
-  gap: 12px;
 }
 
 /* Room rules trigger and look dialog rules. */
@@ -1377,15 +607,6 @@
 }
 .start-order-sequence {
   flex-wrap: wrap;
-}
-.game-shell:is([data-route]) .contextual-action:not(:has(.roll-control)) {
-  bottom: 24%;
-  width: min(50vw, 580px);
-  zoom: 1;
-}
-.game-shell:is([data-route]) .world-notice {
-  top: 24%;
-  max-width: 48vw;
 }
 .game-shell > .world-notice {
   z-index: 12;
@@ -1723,11 +944,6 @@ dialog .world-notice {
   outline: 1px solid white;
   border-radius: 50%;
 }
-.roll-control[data-charged="true"] .roll-button {
-  box-shadow:
-    0 0 22px #ffbf30,
-    0 6px #a65e17;
-}
 .game-shell:is([data-route]) .room-chat[data-game="true"] {
   width: 16vw;
   right: 12px;
@@ -1735,14 +951,6 @@ dialog .world-notice {
 }
 .game-shell:not(:is([data-route])) > .world-notice {
   top: max(100px, calc(105px * var(--ui-zoom, 1)));
-}
-.roll-control {
-  transform: var(--roll-scale);
-}
-@media (prefers-reduced-motion: reduce) {
-  .roll-control {
-    transform: none;
-  }
 }
 
 @media (min-width: 1051px) {
@@ -2205,16 +1413,11 @@ dialog h3 {
   font-weight: 700;
 }
 
-/* Cards, panels, and dialogs pick up the thick outline and soft shadow. */
-.game-shell
-.decision-panel:not([data-kind="roll"][data-own="true"][data-busy="false"]),
+/* Dialogs pick up the thick outline and soft shadow. */
 dialog {
   border: var(--outline);
   border-radius: var(--radius-panel);
   color: var(--nuit);
-}
-.game-shell .decision-panel .roll-button {
-  --icon-tone: var(--nuit);
 }
 .lobby-debug-bar {
   color: var(--nuit);

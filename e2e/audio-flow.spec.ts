@@ -3,8 +3,8 @@ import {
   audioUrl,
   MUSIC,
   type MusicId,
+  recordingsOf,
   SOUND_IDS,
-  SOUNDS,
 } from "../src/client/audio/catalogue.js";
 import { DESKTOP_SIZES } from "./desktop-sizes.js";
 
@@ -247,7 +247,7 @@ test("sets both volumes, shows credits in all languages, and fits desktop sizes"
   await panel.getByText("Crédits audio", { exact: true }).click();
   const allCredits = [
     ...Object.values(MUSIC),
-    ...SOUND_IDS.map((sound) => SOUNDS[sound]),
+    ...SOUND_IDS.flatMap(recordingsOf),
   ];
   const expectCredits = async (modifiedText: string) => {
     await expect(panel).toContainText("Kevin MacLeod (incompetech.com)");

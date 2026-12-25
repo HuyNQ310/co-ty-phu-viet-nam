@@ -93,7 +93,6 @@
   .match-alerts
 ),
 .decision-popup,
-.chance-dialog,
 .help-dialog,
 .city-card-dialog {
   zoom: var(--ui-zoom);
@@ -181,7 +180,11 @@
   .game-shell .player-card,
   .game-shell .contextual-action,
   .game-shell .tool-drawer,
-  .game-shell .match-alerts {
+  .game-shell .match-alerts,
+  .decision-popup,
+  .city-card-dialog {
+    --uvw: 1vw;
+    --uvh: 1svh;
     zoom: 1;
   }
 }

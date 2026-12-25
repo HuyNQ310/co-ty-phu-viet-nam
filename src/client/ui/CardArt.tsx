@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { ChanceCard } from "../../shared/engine/index.js";
 
+export type CardArtId = ChanceCard | "Taxes";
+
 const PIPS: Record<number, readonly (readonly [number, number])[]> = {
   1: [[1, 1]],
   2: [
@@ -100,7 +102,7 @@ function Gavel() {
 function Waves() {
   return <path d="M19 85q10 10 20 0t20 0 20 0 20 0" {...ARROW} />;
 }
-const ART: Record<ChanceCard, (roll?: number) => [string, ReactNode]> = {
+const ART: Record<CardArtId, (roll?: number) => [string, ReactNode]> = {
   "City Auction": () => [
     "#fac469",
     <>
@@ -842,6 +844,17 @@ const ART: Record<ChanceCard, (roll?: number) => [string, ReactNode]> = {
       <Die value={6} />
     </>,
   ],
+  Taxes: () => [
+    "#d64e5a",
+    <>
+      <path d="M60 22 92 40v8H28v-8Z" fill="#fffdf6" />
+      <rect x="26" y="48" width="68" height="8" rx="3" fill="#ffd35c" />
+      <rect x="34" y="56" width="10" height="28" rx="3" fill="#fffdf6" />
+      <rect x="55" y="56" width="10" height="28" rx="3" fill="#fffdf6" />
+      <rect x="76" y="56" width="10" height="28" rx="3" fill="#fffdf6" />
+      <rect x="24" y="84" width="72" height="12" rx="4" fill="#ffd35c" />
+    </>,
+  ],
 };
 
 /** Original flat card drawings: one subject, one background, no fine detail. */
@@ -850,7 +863,7 @@ export default function CardArt({
   roll,
   className,
 }: {
-  card: ChanceCard;
+  card: CardArtId;
   roll?: number;
   className?: string;
 }) {

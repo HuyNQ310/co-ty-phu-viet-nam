@@ -1,411 +1,230 @@
-/* Inspecting a space opens a large title deed over the board, in the same
-   ribbon-and-ivory language as the buy popup. */
+/* Inspecting a space: the space as a card to hold, over the sheet that lists
+   what it earns. Adapted from Polytour (Apache-2.0); see NOTICE. */
 .city-card-dialog {
   position: fixed;
-  z-index: 12;
   inset: 0;
-  width: min(880px, calc(100vw - 48px));
+  width: min(900px, 100 * var(--uvw) - 40px);
   max-width: none;
   max-height: none;
-  padding: 0;
   margin: auto;
+  padding: 0;
   border: 0;
-  border-radius: 16px;
+  background: none;
+  color: var(--nuit);
   overflow: visible;
-  color: #173b45;
-  background: #fffaf0;
-  box-shadow:
-    0 8px 0 #3f7f8c,
-    0 23px 70px #173b454d;
 }
 .city-card-dialog::backdrop {
-  background: #173b4561;
+  background: none;
 }
-body:has(.city-card-dialog[open]) .world-notice {
-  opacity: 0;
-}
-.city-card-ribbon {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  translate: -50% 0;
-  top: -22px;
-  min-width: 300px;
-  max-width: calc(100% - 90px);
-  padding: 11px 35px;
-  color: #fffaf0;
-  background: #2f7f8e;
-  border-radius: 5px;
-  box-shadow: 0 5px 0 #1d5a68;
-}
-.city-card-ribbon::before,
-.city-card-ribbon::after {
+.city-card-dialog::before {
   content: "";
-  position: absolute;
+  position: fixed;
   z-index: -1;
-  top: 13px;
-  width: 24px;
-  height: 38px;
-  background: #246c7b;
+  inset: 0;
+  background: var(--scrim);
 }
-.city-card-ribbon::before {
-  right: calc(100% - 3px);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 25% 50%);
+.city-card {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  align-items: center;
 }
-.city-card-ribbon::after {
-  left: calc(100% - 3px);
-  clip-path: polygon(0 0, 100% 0, 75% 50%, 100% 100%, 0 100%);
+
+:root:not([data-reduced-motion="true"]) {
+  .city-card-dialog::before {
+    animation: scrim-in var(--medium) var(--ease-out);
+  }
+  .city-card-dialog[data-leaving] {
+    display: block;
+    z-index: var(--z-toast);
+    height: fit-content;
+    &::before {
+      animation: leave-fade 160ms linear both;
+    }
+    .city-card {
+      animation: leave-drop 160ms cubic-bezier(0.5, 0, 0.9, 0.5) both;
+    }
+  }
 }
-.city-card-ribbon h2 {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: 25px;
-  line-height: 1.1;
-  font-weight: 900;
+
+.city-portrait {
+  position: relative;
+  z-index: 1;
+  padding: 10px 10px 18px;
+  border: var(--outline-l);
+  border-radius: 30px;
+  background: var(--accent);
+  box-shadow: inset 0 -8px 0 color-mix(in srgb, var(--accent) 72%, var(--nuit));
   text-align: center;
 }
-/* Keep the deed comfortable to read for properties and special spaces. */
-.city-card {
-  display: flex;
-  flex-direction: column;
-  min-height: min(500px, calc(100svh - 64px));
-  max-height: calc(100svh - 64px);
-  overflow-y: auto;
-  padding: 34px 30px 24px;
-  border-radius: inherit;
+.portrait-frame {
+  --card-radius: 20px;
+  border: var(--outline);
+  border-radius: var(--card-radius);
+  background: var(--surface);
 }
-.city-card-topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.portrait-window {
+  align-items: flex-end;
+  height: 238px;
+  padding-bottom: 16px;
 }
-.city-card-space {
-  display: flex;
-  align-items: center;
+.portrait-window > .city-art {
+  flex-shrink: 0;
+  width: 274px;
+}
+.portrait-window > .city-art[data-level="4"] {
+  width: 236px;
+}
+.portrait-name {
+  position: relative;
+  max-width: calc(100% + 12px);
+  margin: -22px auto -20px;
+  padding: 7px 22px 13px;
+}
+.portrait-name h2 {
+  font-size: 30px;
+  line-height: 1.05;
+}
+.portrait-body {
+  display: grid;
   gap: 10px;
+  padding: 32px 14px 16px;
 }
-.city-card-place {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: #3f5f63;
-}
-.city-card-kind-name {
-  margin-left: 4px;
-  font-size: 13px;
-  font-weight: 650;
-  color: #5d777a;
-}
-.city-card-kind {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  font-size: 14px;
-  color: #183e45;
-}
-.city-card .city-card-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #eeecd9;
-}
-.city-card-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-  gap: 26px;
-  margin-top: 14px;
-  align-items: start;
-}
-.city-card .city-art {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: -6px 0 -4px;
-}
-.city-card-owner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 11px 13px;
-  border-radius: 11px;
-  background: #eef0dd;
-}
-.city-card-owner[data-owned="true"] {
-  background: #e9f1e6;
-}
-.city-card-pawn {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 17px;
-  color: #fffaf0;
-  background: #9bb09a;
-}
-.city-card-owner strong {
-  display: block;
-  font-size: 17px;
-  font-weight: 850;
-  line-height: 1.2;
-}
-.city-card-owner small {
-  display: block;
-  font-size: 13px;
-  color: #47666c;
-  margin-top: 2px;
-}
-.city-card-boost {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 12px 0 0;
-  padding: 7px 11px;
-  border-radius: 7px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #5d4b12;
-  background: #f6d97c;
-  box-shadow: 0 2px 0 #d3ae45;
-}
-.city-card-boost[data-source="country"] {
-  color: #1f4b3a;
-  background: #bfe3c4;
-  box-shadow: 0 2px 0 #87bf90;
-}
-.city-card-ledger {
+.portrait-landmark {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  font-size: 14px;
+}
+.city-portrait[data-plain] {
+  padding-bottom: 38px;
+}
+.city-portrait[data-plain] .portrait-frame {
+  background: var(--sky-soft);
+}
+.city-portrait[data-plain] .portrait-window {
+  height: 224px;
+  padding-bottom: 30px;
+  border-bottom-width: 0;
+  border-radius: var(--bay-radius);
+}
+.city-portrait[data-plain] .portrait-name {
+  margin-bottom: -34px;
+}
+.portrait-window > .space-art {
+  flex-shrink: 0;
+  width: 210px;
+}
+.portrait-figure {
   margin: 0;
 }
-.city-card-ledger dt {
-  font-size: 12px;
-  font-weight: 650;
-  color: #4a6f68;
-}
-.city-card-ledger dd {
-  margin: 3px 0 0;
-  font-size: 20px;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-}
-.city-card-ledger .ledger-main dd {
-  font-size: 32px;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  color: #173b45;
-}
-.city-card-table {
-  width: 100%;
-  margin-top: 16px;
-  border-collapse: collapse;
-  border-top: 7px solid #78bda7;
-  font-variant-numeric: tabular-nums;
-}
-.city-card-table caption {
-  caption-side: top;
-  padding-bottom: 7px;
-  text-align: left;
-  font-size: 12px;
+.portrait-figure dt {
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #4a6f68;
 }
-.city-card-table th,
-.city-card-table td {
-  padding: 7px 9px;
-  text-align: right;
-  font-size: 15px;
+.portrait-figure dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 46px;
+  line-height: 1.1;
   white-space: nowrap;
-  border-bottom: 1px solid #e2e3cf;
 }
-.city-card-table thead th {
-  padding-top: 8px;
-  font-size: 12px;
-  font-weight: 750;
-  color: #4a6f68;
-  background: #f4f2e2;
+.portrait-figure[data-tone="gain"] dd {
+  color: var(--mint-text);
 }
-.city-card-table th[scope="row"],
-.city-card-table thead th:first-child {
+.portrait-figure[data-tone="loss"] dd {
+  color: var(--red-text);
+}
+.portrait-owner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 3px dashed var(--line);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.portrait-owner > span {
+  min-width: 0;
+}
+.portrait-owner .player-avatar {
+  width: 54px;
+  height: 54px;
+}
+.portrait-owner .player-avatar + span {
   text-align: left;
 }
-.city-card-table th[scope="row"] {
-  font-weight: 750;
-}
-.city-card-table td {
-  font-weight: 800;
-}
-.city-card-table td[data-muted="true"] {
-  font-weight: 650;
-  color: #7c8f8c;
-  text-decoration: line-through;
-  text-decoration-color: #7c8f8c8c;
-}
-.city-card-table .city-card-boosted {
-  color: #7a5a00;
-}
-.city-card-table thead .city-card-boosted {
-  background: #f6e3a3;
-}
-.city-card-table tr[data-current="true"] th,
-.city-card-table tr[data-current="true"] td {
-  background: #dff0e3;
-}
-.city-card-table tr[data-current="true"] th[scope="row"] {
-  box-shadow: inset 4px 0 0 #2f7f8e;
-}
-.city-card-now {
-  margin-left: 8px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  vertical-align: 1px;
-  color: #fffaf0;
-  background: #2f7f8e;
-}
-.city-card-note {
-  margin: 10px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #557370;
-}
-.city-card-rule {
-  display: grid;
-  justify-items: center;
-  gap: 14px;
-  max-width: 520px;
-  margin: auto;
-  text-align: center;
-}
-.city-card-rule-icon {
-  width: 74px;
-  height: 74px;
-  display: grid;
-  place-items: center;
-  border-radius: 18px;
-  font-size: 40px;
-  color: #183e45;
-}
-.city-card-rule .tile-rule {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.5;
-  color: #2f5359;
-}
-.city-card-rule .city-card-boost {
-  margin: 0;
+.portrait-owner strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 760px) {
-  .city-card-dialog {
-    width: calc(100vw - 24px);
-  }
-  .city-card {
-    min-height: 0;
-    padding: 32px 16px 18px;
-  }
-  .city-card-columns {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-  .city-card .city-art {
-    max-width: 240px;
-    margin: auto;
-  }
-  .city-card-ribbon {
-    min-width: 0;
-    padding: 10px 24px;
-  }
-  .city-card-ribbon h2 {
-    font-size: 20px;
-  }
+.city-sheet {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  min-height: 210px;
+  margin-left: -26px;
+  padding: 26px 26px 26px 54px;
+  border-radius: 28px;
 }
-@media (hover: none) and (pointer: coarse) and (orientation: landscape),
-  (max-height: 540px) and (orientation: landscape) {
-  .city-card-dialog {
-    width: min(560px, calc(100vw - 24px));
-    max-height: calc(100dvh - 20px);
-    overflow-y: auto;
-  }
-  .city-card {
-    min-height: 0;
-    padding: 24px 16px 14px;
-  }
-}
-.city-card-dialog[open] {
-  animation: city-modal-pop 240ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
-}
-@keyframes city-modal-pop {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .city-card-dialog[open] {
-    animation: none;
-  }
+.city-sheet .city-card-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
 }
 
+.city-card-notices {
+  display: grid;
+  gap: 6px;
+}
+.city-card-alert,
+.city-card-power-cut {
+  margin: 0;
+  padding: 8px 12px;
+  border: var(--outline-s);
+  border-radius: 12px;
+  background: var(--yellow-soft);
+  color: var(--nuit);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
 .city-card-power-cut {
   display: grid;
-  gap: 4px;
-  margin: 0 0 10px;
-  padding: 9px 11px;
-  border-radius: 9px;
-  border: 2px solid #ffd043;
-  background: #172736;
-  color: #f3f7fa;
-  box-shadow: 0 3px 0 #0d1822;
+  gap: 3px;
+  background: var(--surface-soft);
 }
 .city-card-power-cut-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #ffd043;
   font-size: 14px;
-  font-weight: 850;
 }
 .city-card-power-cut-note {
-  color: #dbe6ef;
-  font-size: 12px;
-  line-height: 1.4;
+  color: var(--nuit-soft);
+  font-size: 13px;
 }
 .city-card-prisoners {
-  width: 100%;
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #f1efe0;
-  text-align: left;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-soft);
 }
 .city-card-prisoners-title {
-  font-size: 13px;
-  font-weight: 800;
-  color: #2f5359;
+  font-size: 14px;
 }
 .city-card-prisoners-list {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -416,21 +235,180 @@ body:has(.city-card-dialog[open]) .world-notice {
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
-  color: #173b45;
 }
 .city-card-prisoner-dot {
-  width: 11px;
-  height: 11px;
-  flex: none;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
+  border: var(--outline-s);
 }
 .city-card-prisoner-turns {
   margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
+  color: var(--nuit-soft);
+}
+
+.city-card-table {
+  --cell: 10px;
+  --toy: 58px;
+  width: 100%;
+  border-spacing: 0 3px;
+}
+.city-card-table caption {
+  padding-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.15;
+  text-align: left;
+}
+.city-card-table :is(th, td) {
+  padding: 3px var(--cell) 5px;
+  text-align: right;
+  white-space: nowrap;
+}
+.city-card-table tr > :first-child {
+  padding-left: calc(8px - var(--line-w));
+  border-left: var(--line-w) solid transparent;
+  text-align: left;
+}
+.city-card-table tr > :last-child {
+  padding-right: calc(var(--cell) - var(--line-w));
+  border-right: var(--line-w) solid transparent;
+}
+.city-card-table thead th {
+  color: var(--nuit-soft);
+  font-size: 15px;
+  font-weight: 700;
+}
+.city-card-table tbody th {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+}
+.city-card-table tbody .city-art {
+  width: var(--toy);
+  margin-block: -8px -4px;
+}
+.city-card-table tbody .city-art[data-level="4"] {
+  width: calc(var(--toy) * 0.8);
+  margin: 0 calc(var(--toy) * 0.1) -5px;
+}
+.city-card-table td {
+  font-size: 17px;
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  background: #fffaf0;
-  color: #1d4e5a;
+}
+.city-card-table .city-card-rent {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+}
+.city-card-table td[data-muted="true"] {
+  color: var(--nuit-soft);
+  font-weight: 700;
+  text-decoration: line-through;
+}
+.city-card-table tr[data-current="true"] > * {
+  border: solid var(--nuit);
+  border-width: var(--line-w) 0;
+  background: var(--yellow);
+}
+.city-card-table tr[data-current="true"] > :first-child {
+  border-left-width: var(--line-w);
+  border-radius: 16px 0 0 16px;
+}
+.city-card-table tr[data-current="true"] > :last-child {
+  border-right-width: var(--line-w);
+  border-radius: 0 16px 16px 0;
+}
+.city-card-table tr[data-current="true"] td[data-muted="true"] {
+  color: var(--nuit);
+}
+.city-card-beaches {
+  display: flex;
+  min-width: 130px;
+}
+.city-card-beaches .city-art + .city-art {
+  margin-left: -34px;
+}
+
+.city-card-foot {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 3px dashed var(--line);
+}
+.city-card-buyout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-right: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.city-card-buyout b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 23px;
+}
+.city-card-note {
+  color: var(--nuit-soft);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+@media (max-height: 640px) {
+  .city-card-dialog {
+    max-height: 100svh;
+    padding: 50px 16px 16px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 760px) {
+  .city-card-dialog {
+    max-height: 100svh;
+    padding: 50px 6px 16px;
+    overflow-y: auto;
+  }
+  .city-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .city-portrait {
+    width: 300px;
+  }
+  .city-sheet {
+    width: 100%;
+    margin: -24px 0 0;
+    padding: 44px 14px 22px;
+  }
+  .city-card-base {
+    display: none;
+  }
+  .city-card-table {
+    --cell: 5px;
+    --toy: 44px;
+  }
+  .city-card-table tbody th {
+    white-space: normal;
+    font-size: 16px;
+  }
+  .city-card-beaches {
+    min-width: 72px;
+  }
+  .city-card-beaches .city-art + .city-art {
+    margin-left: -28px;
+  }
+  .city-card-buyout {
+    padding-right: 5px;
+  }
+  .city-sheet .city-card-close {
+    position: fixed;
+    top: 8px;
+    right: 10px;
+  }
 }

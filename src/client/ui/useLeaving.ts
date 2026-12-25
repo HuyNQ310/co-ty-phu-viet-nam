@@ -6,7 +6,11 @@ export const LEAVE_MS = 160;
 
 /**
  * True once AnimatePresence has let this piece go. It then stays mounted for
- * the `leave-` animations of its stylesheet and not a frame longer.
+ * the `leave-` animations of its stylesheet and not a frame longer: without
+ * one, as with reduced motion, it is gone at once. A leaving piece is only a
+ * picture: focus, pointer and identifiers already belong to what comes next.
+ * The same decision can come back before its piece is gone, so all of it is
+ * undone when the piece is taken back.
  */
 export function useLeaving(piece: RefObject<HTMLElement | null>): boolean {
   const [present, remove] = usePresence();
@@ -44,4 +48,27 @@ export function useLeaving(piece: RefObject<HTMLElement | null>): boolean {
     };
   }, [present, remove, piece]);
   return !present;
+}
+
+/**
+ * A native modal that leaves like any other piece. The dialog closes the
+ * moment it is let go, so the page under it answers at once; what remains on
+ * screen is its last picture.
+ */
+export function useModal(
+  dialog: RefObject<HTMLDialogElement | null>,
+  open = true,
+): boolean {
+  const leaving = useLeaving(dialog);
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!open || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [open, dialog]);
+  useLayoutEffect(() => {
+    if (open && !leaving && dialog.current && !dialog.current.open)
+      dialog.current.showModal();
+  }, [open, leaving, dialog]);
+  return leaving;
 }
