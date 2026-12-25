@@ -80,7 +80,7 @@
 }
 :is(.button, .text-button, .icon-button, .toy-button):is(
   :disabled,
-  [aria-disabled="true"]
+  [aria-disabled="true"]:where(:not([data-brief]))
 ) {
   --fill: var(--off);
   --hover: var(--off);

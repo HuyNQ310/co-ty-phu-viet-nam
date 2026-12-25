@@ -460,6 +460,153 @@ test("a drawn escape card explains its use and becomes available on the Island",
   expect(JSON.parse(room.intents[0]).action).toEqual({ type: "UseEscapeCard" });
 });
 
+test("focus moves to the following decision after closing a card or tray and restores to inspection triggers", async ({
+  page,
+}) => {
+  const room = await decisionRoom(page, 2_000_000, (state) => ({
+    ...state,
+    championshipHost: { tile: 1, multiplier: 2 },
+  }));
+  await page.keyboard.press("Escape");
+
+  const chip = page.locator(".championship-chip");
+  await chip.focus();
+  await chip.press("Enter");
+  await expect(page.locator("dialog.city-card-dialog[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.city-card-dialog[open]")).toHaveCount(0);
+  await expect(chip).toBeFocused();
+
+  const pauseBtn = page.getByRole("button", {
+    name: "Menu pause",
+    exact: true,
+  });
+  await pauseBtn.focus();
+  room.send([
+    { type: "DecisionClosed" },
+    { type: "PropertyBought", seat: 0, tile: 1, level: 0, amount: 60_000 },
+    { type: "CardDrawn", seat: 0, card: "Contractor", kept: false },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "card-target",
+        seat: 0,
+        card: "Contractor",
+        targets: [1],
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  await expect(page.locator(".chance-dialog[open]")).toBeVisible();
+  await page.getByRole("button", { name: "Continuer", exact: true }).click();
+  await expect(page.locator(".chance-dialog")).toHaveCount(0);
+  await expect(page.locator(".decision-pick")).toBeVisible();
+  await expect(page.locator(".decision-pick #decision-heading")).toBeFocused();
+
+  await pauseBtn.focus();
+  room.send([
+    { type: "DecisionClosed" },
+    { type: "CardDrawn", seat: 0, card: "Stranded", kept: false },
+    { type: "SentToIsland", seat: 0, reason: "card" },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "island",
+        seat: 0,
+        fee: 200_000,
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  await expect(page.locator(".chance-dialog[open]")).toBeVisible();
+  await page.getByRole("button", { name: "Continuer", exact: true }).click();
+  await expect(page.locator(".chance-dialog")).toHaveCount(0);
+  const islandDialog = page.locator(
+    '.decision-popup[data-kind="island"][open]',
+  );
+  await expect(islandDialog).toBeVisible();
+  await expect(islandDialog.locator("#decision-heading")).toBeFocused();
+
+  room.send([
+    { type: "DecisionClosed" },
+    {
+      type: "MoneyTransferred",
+      from: 0,
+      to: null,
+      amount: 200_000,
+      reason: "Island release",
+    },
+    { type: "LeftIsland", seat: 0, method: "paid" },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "roll",
+        seat: 0,
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  const rollBtn = page.getByRole("button", {
+    name: "Lancer les dés",
+    exact: true,
+  });
+  await expect(rollBtn).toBeVisible();
+
+  await pauseBtn.focus();
+  room.send([
+    { type: "DecisionClosed" },
+    { type: "TurnPhaseChanged", phase: "resolve" },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "buy",
+        seat: 0,
+        tile: 3,
+        maxLevel: 2,
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  await expect(
+    page.locator('.decision-popup[data-kind="buy"][open]'),
+  ).toBeVisible();
+  room.send([
+    { type: "DecisionClosed" },
+    { type: "TurnPhaseChanged", phase: "roll" },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "travel",
+        seat: 0,
+        fee: 50_000,
+        targets: [3, 4],
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  await expect(page.locator(".decision-pick")).toBeVisible();
+  await expect(page.locator(".decision-pick #decision-heading")).toBeFocused();
+
+  await pauseBtn.focus();
+  room.send([
+    { type: "DecisionClosed" },
+    { type: "CardDrawn", seat: 0, card: "Roll Again", kept: false },
+    { type: "TurnPhaseChanged", phase: "roll" },
+    {
+      type: "DecisionOpened",
+      pending: {
+        kind: "roll",
+        seat: 0,
+        deadline: Date.now() + 60_000,
+      },
+    },
+  ]);
+  await expect(page.locator(".chance-dialog[open]")).toBeVisible();
+  await page.getByRole("button", { name: "Continuer", exact: true }).click();
+  await expect(page.locator(".chance-dialog")).toHaveCount(0);
+  await expect(rollBtn).toBeFocused();
+});
+
 for (const size of [
   { width: 1280, height: 720 },
   { width: 1440, height: 900 },

@@ -152,17 +152,21 @@ export default function CardMoment({
   useEffect(() => {
     if (moment || busy || obscured || !needsFocus.current) return;
     needsFocus.current = false;
+    if (document.querySelector("dialog[open]")) return;
+    const activeDecision = document.querySelector<HTMLElement>(
+      ".decision-strip:not([data-leaving]) h2, .decision-compact .roll-button, .decision-compact .decision-resume",
+    );
+    if (activeDecision) {
+      activeDecision.focus();
+      return;
+    }
     const previous = restoreFocus.current;
     if (
       previous?.isConnected &&
       previous !== document.body &&
-      !previous.matches(":disabled")
+      !previous.matches(":disabled, [aria-disabled='true']")
     )
       previous.focus();
-    else
-      document
-        .querySelector<HTMLElement>(".decision-compact .roll-button")
-        ?.focus();
   }, [moment, busy, obscured]);
 
   return (

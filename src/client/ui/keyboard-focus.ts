@@ -26,9 +26,6 @@ export function followKeyboard(page: EventTarget): () => void {
 }
 if (typeof window !== "undefined") followKeyboard(window);
 
-/** Whether somebody walks through the page with the keyboard right now. */
-export const walksByKeyboard = () => byKeyboard;
-
 /**
  * Hands the focus to `target` when nothing holds it any more, for somebody who
  * plays by keyboard. A menu, a field or a button that has it keeps it, and a

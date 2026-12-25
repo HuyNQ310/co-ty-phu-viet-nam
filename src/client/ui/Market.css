@@ -123,12 +123,21 @@
   background: var(--yellow-soft);
   box-shadow: inset 0 -3px 0 var(--yellow-lip);
 }
-.market-dialog button:disabled {
+.market-dialog
+  button:is(:disabled, [aria-disabled="true"]:where(:not([data-brief]))) {
   opacity: 0.5;
   cursor: default;
 }
-.market-dialog button:enabled:hover,
-.bank-trigger:hover {
+.market-dialog
+  .auction-actions
+  button:is(:disabled, [aria-disabled="true"]:where(:not([data-brief]))) {
+  background: var(--off);
+  color: var(--off-text);
+  box-shadow: inset 0 -2px 0 var(--off-lip);
+  opacity: 1;
+}
+.market-dialog button:not(:disabled, [aria-disabled="true"]):hover,
+.bank-trigger:not(:disabled, [aria-disabled="true"]):hover {
   filter: brightness(0.97);
 }
 .auction-actions {

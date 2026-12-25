@@ -1204,6 +1204,7 @@ export default function MatchView({
                 obscured={pauseOpen || pausedAt !== null}
                 selected={decisionSelected}
                 onSelect={salePending ? inspectTile : onSelect}
+                onClearSale={() => setSaleSelection(null)}
                 picked={picked}
                 onPick={choosePick}
                 place={answerRef}
@@ -1213,16 +1214,19 @@ export default function MatchView({
         )}
       </AnimatePresence>
 
-      {inspectorOpen && (
-        <Suspense fallback={null}>
-          <CityCard
-            state={game}
-            seat={controlSeat}
-            selected={selected}
-            onClose={closeTools}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {inspectorOpen && (
+            <CityCard
+              key="city-card"
+              state={game}
+              seat={controlSeat}
+              selected={selected}
+              onClose={closeTools}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
       <AnimatePresence>
         {tool && (
           <motion.section

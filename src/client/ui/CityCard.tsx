@@ -1,5 +1,11 @@
 import { motion } from "motion/react";
-import { type CSSProperties, useEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   type BuildLevel,
@@ -52,6 +58,30 @@ import "./CityCard.css";
 const LEVELS: readonly BuildLevel[] = [0, 1, 2, 3, 4, 5];
 const RESORT_COUNTS = [1, 2, 3, 4] as const;
 
+function restoreCityCardFocus(
+  restored: RefObject<boolean>,
+  previousFocus: RefObject<HTMLElement | null>,
+) {
+  if (restored.current) return;
+  restored.current = true;
+  if (document.querySelector("dialog[open]")) return;
+  const activeDecision = document.querySelector<HTMLElement>(
+    ".decision-strip:not([data-leaving]) h2",
+  );
+  if (activeDecision) {
+    activeDecision.focus();
+    return;
+  }
+  const previous = previousFocus.current;
+  if (
+    previous &&
+    previous !== document.body &&
+    previous.isConnected &&
+    !previous.matches(":disabled, [aria-disabled='true']")
+  )
+    previous.focus();
+}
+
 /**
  * Inspecting a space answers what it costs to land there. The space itself is a
  * card to hold, with its owner and the figure that matters now; the sheet
@@ -74,7 +104,24 @@ export default function CityCard({
   useLocale();
   const { reducedMotion } = useDirector();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  useModal(dialogRef);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  }, []);
+  const leaving = useModal(dialogRef);
+
+  useLayoutEffect(() => {
+    if (leaving) restoreCityCardFocus(restored, previousFocus);
+  }, [leaving]);
+
+  useLayoutEffect(
+    () => () => restoreCityCardFocus(restored, previousFocus),
+    [],
+  );
 
   useEffect(() => {
     soundUi("card-open");

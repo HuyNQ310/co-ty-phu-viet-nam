@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+import { type CSSProperties, useRef } from "react";
 import {
   type Action,
   boardRule,
@@ -43,7 +43,6 @@ export default function SaleStrip({
   blocked,
   unavailableReason,
   reducedMotion,
-  question,
   onConfirm,
   onBankruptcyStep,
   onBackToSales,
@@ -61,7 +60,6 @@ export default function SaleStrip({
   blocked: boolean;
   unavailableReason: string;
   reducedMotion: boolean;
-  question?: ReactNode;
   onConfirm: () => void;
   onBankruptcyStep: () => void;
   onBackToSales: () => void;
@@ -114,7 +112,6 @@ export default function SaleStrip({
             {named(headingText)}
           </h2>
         </div>
-        {question}
       </div>
       <DecisionTimer seconds={countdown} />
       <div className="tray-piece strip-piece">

@@ -42,15 +42,15 @@
   isolation: isolate;
   font-size: var(--stage);
 }
-/* Deep pink band keeps white & bright-yellow typography above 4.5:1 contrast. */
+/* Deep pink band and dark rays keep white & bright-yellow typography >= 4.5:1. */
 .show[data-tone="good"] {
   --band: var(--pink-deep);
-  --ray: color-mix(in srgb, var(--pink) 82%, var(--pink-deep));
+  --ray: color-mix(in srgb, var(--pink-deep) 80%, var(--nuit));
   --band-lip: color-mix(in srgb, var(--pink-deep) 74%, var(--nuit));
 }
 .show[data-tone="bad"] {
   --band: var(--red-text);
-  --ray: var(--red);
+  --ray: color-mix(in srgb, var(--red-text) 72%, var(--red-text-lip));
   --band-lip: var(--red-text-lip);
   --tilt: 3deg;
 }

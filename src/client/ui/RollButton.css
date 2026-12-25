@@ -71,7 +71,7 @@
 .decision-actions .roll-button:active {
   transform: translateY(5px);
 }
-.decision-actions .roll-button[aria-disabled="true"] {
+.decision-actions .roll-button[aria-disabled="true"]:where(:not([data-brief])) {
   --rattle: none;
   animation: none;
 }
@@ -156,10 +156,12 @@
 .roll-button:is(:hover, :focus-visible) .roll-die + .roll-die {
   transform: rotate(52deg) translateY(-7px);
 }
-.roll-button[aria-disabled="true"] .roll-die rect {
+.roll-button[aria-disabled="true"]:where(:not([data-brief])) .roll-die rect {
   fill: var(--surface-soft);
 }
-.roll-button[aria-disabled="true"] .roll-die .roll-die-side {
+.roll-button[aria-disabled="true"]:where(:not([data-brief]))
+  .roll-die
+  .roll-die-side {
   fill: var(--off-lip);
 }
 

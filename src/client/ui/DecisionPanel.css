@@ -116,8 +116,16 @@
   font-weight: 800;
   cursor: pointer;
 }
-.chosen-roll-chip:hover:not(:disabled) {
+.chosen-roll-chip:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--yellow-soft);
+}
+.chosen-roll-chip:is(
+  :disabled,
+  [aria-disabled="true"]:where(:not([data-brief]))
+) {
+  background: var(--off);
+  color: var(--off-text);
+  cursor: default;
 }
 
 .skill-cooldown-wrap {

@@ -3,6 +3,7 @@ import { diceThrow } from "../dice-throw.js";
 import { translate as t } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import RollDice from "./RollDice.js";
+import { useLasting } from "./useLasting.js";
 import "./RollButton.css";
 
 export function throwStrength(ms: number) {
@@ -85,7 +86,9 @@ export default function RollButton({
     "Hold to add power",
     "Giữ để tăng lực",
   );
+  const lasting = useLasting(waiting);
   const busy = Boolean(disabled || waiting);
+  const showUnavailable = Boolean(disabled || lasting);
 
   return (
     <div
@@ -112,6 +115,7 @@ export default function RollButton({
         disabled={disabled}
         waiting={waiting}
         disabledReason={reason}
+        waitingReason={reason}
         aria-label={label}
         aria-description={hint}
         onPointerDown={(e) => {
@@ -127,7 +131,6 @@ export default function RollButton({
           if (e.currentTarget.hasPointerCapture?.(e.pointerId))
             e.currentTarget.releasePointerCapture?.(e.pointerId);
           pointerDown.current = false;
-          skipNextClick.current = true;
           const bounds = e.currentTarget.getBoundingClientRect();
           if (
             e.clientX < bounds.left ||
@@ -136,7 +139,10 @@ export default function RollButton({
             e.clientY > bounds.bottom
           )
             cancel();
-          else releaseThrow();
+          else {
+            skipNextClick.current = true;
+            releaseThrow();
+          }
         }}
         onPointerCancel={cancel}
         onBlur={cancel}
@@ -155,7 +161,7 @@ export default function RollButton({
         <RollDice />
         <span className="roll-label">{t("Lancer", "Roll", "Gieo")}</span>
       </ActionButton>
-      {!busy && (
+      {!showUnavailable && (
         <div className="throw-strength" aria-hidden="true">
           {power === null ? (
             hint

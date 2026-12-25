@@ -73,8 +73,7 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
   stage adapted around existing chibi-vietnam notice illustration)
 - src/client/ui/Show.tsx and src/client/ui/Show.css (full-stage comic ray
   presentation for notices and Chance/Tax moments)
-- src/client/ui/CardMoment.tsx and src/client/ui/CardMoment.css (Chance and
-  Tax drawn-card reading moments)
+- src/client/ui/CardMoment.tsx (Chance and Tax drawn-card reading moments)
 - src/client/ui/HeldCardHand.tsx and src/client/ui/HeldCardHand.css (kept-card
   mini chips and hover preview tooltips using CardArt vector art)
 - src/client/ui/RentEffects.tsx, src/client/ui/RentEffects.css, and

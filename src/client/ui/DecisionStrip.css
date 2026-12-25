@@ -19,9 +19,6 @@
   right: 98px;
   left: 132px;
 }
-.decision-strip .strip-head:has(> [role="alert"]) {
-  left: 12px;
-}
 .strip-ribbon {
   padding: 5px 16px 9px;
   font-size: 20px;

@@ -1,11 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getBoard, ruleEconomy } from "../../shared/board/index.js";
 import {
@@ -67,13 +61,12 @@ export type DecisionPanelProps = {
   randomness: RandomnessStatus | null;
   selected: number | null;
   onSelect: (tile: number) => void;
+  onClearSale?: () => void;
   obscured?: boolean;
   picked: number | null;
   onPick: (tile: number) => void;
   /** Holds the focus of a keyboard player between two answers. */
   place?: RefObject<HTMLElement | null>;
-  /** What the room asks you while you decide: stands beside the title. */
-  question?: ReactNode;
 };
 
 function TaiXiuDie({ value }: { value: number }) {
@@ -259,8 +252,12 @@ function AuctionModal({
       ref={dialog}
       data-decision={decisionKey}
       aria-labelledby="auction-title"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.stopPropagation();
+      }}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         onDismiss();
       }}
     >
@@ -387,8 +384,12 @@ function TaiXiuModal({
       data-busy={blocked}
       aria-labelledby="decision-heading"
       aria-describedby="decision-description"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.stopPropagation();
+      }}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         onDismiss();
       }}
     >
@@ -442,7 +443,8 @@ function TaiXiuModal({
                       className={
                         option === activeBet ? "button primary" : "button quiet"
                       }
-                      disabled={blocked}
+                      waiting={blocked}
+                      waitingReason={unavailableReason}
                       onClick={() => setBet(option)}
                     >
                       {money(option)}
@@ -459,8 +461,8 @@ function TaiXiuModal({
                 data-side="tai"
                 data-selected={side === "tai"}
                 aria-pressed={side === "tai"}
-                disabled={blocked}
-                disabledReason={unavailableReason}
+                waiting={blocked}
+                waitingReason={unavailableReason}
                 onClick={() => setSide("tai")}
               >
                 <span>{t("Grand", "Over", "TÀI")}</span>
@@ -472,8 +474,8 @@ function TaiXiuModal({
                 data-side="xiu"
                 data-selected={side === "xiu"}
                 aria-pressed={side === "xiu"}
-                disabled={blocked}
-                disabledReason={unavailableReason}
+                waiting={blocked}
+                waitingReason={unavailableReason}
                 onClick={() => setSide("xiu")}
               >
                 <span>{t("Petit", "Under", "XỈU")}</span>
@@ -484,7 +486,8 @@ function TaiXiuModal({
               <ActionButton
                 type="button"
                 className="button quiet"
-                disabled={blocked}
+                waiting={blocked}
+                waitingReason={unavailableReason}
                 onClick={() => act({ type: "Decline" })}
               >
                 {t("Quitter", "Stop", "Dừng chơi")}
@@ -492,16 +495,14 @@ function TaiXiuModal({
               <ActionButton
                 type="button"
                 className="button primary"
-                disabled={blocked || !side}
-                disabledReason={
-                  !side
-                    ? t(
-                        "Choisissez Grand ou Petit",
-                        "Pick Over or Under",
-                        "Chọn Tài hoặc Xỉu trước",
-                      )
-                    : unavailableReason
-                }
+                disabled={!side}
+                disabledReason={t(
+                  "Choisissez Grand ou Petit",
+                  "Pick Over or Under",
+                  "Chọn Tài hoặc Xỉu trước",
+                )}
+                waiting={blocked}
+                waitingReason={unavailableReason}
                 onClick={() => {
                   if (!side) return;
                   act({
@@ -547,11 +548,11 @@ export default function DecisionPanel({
   randomness,
   selected,
   onSelect,
+  onClearSale,
   obscured = false,
   picked,
   onPick,
   place,
-  question,
 }: DecisionPanelProps) {
   const { t } = useLocale();
   const { busy, reducedMotion, viewState } = useDirector();
@@ -560,6 +561,7 @@ export default function DecisionPanel({
   const [selection, setSelection] = useState<{
     decision: string;
     action: string;
+    tile?: number | null;
   } | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const resumeRef = useRef<HTMLButtonElement>(null);
@@ -646,7 +648,7 @@ export default function DecisionPanel({
         : (actions.find((action) => action.type !== "Decline") ?? decline);
   const selectedAction =
     pending?.kind === "sell"
-      ? selectedInState?.type === "Decline"
+      ? selectedInState?.type === "Decline" && selection?.tile === selected
         ? selectedInState
         : selectedFromBoard
       : (selectedInState ?? suggested);
@@ -757,6 +759,20 @@ export default function DecisionPanel({
     if (dismissed === decisionKey && !modalWanted && !obscuredRef.current)
       resumeRef.current?.focus();
   }, [dismissed, decisionKey, modalWanted]);
+
+  const modalOpen = trayOpen || auctionOpen || taiOpen;
+  const hadModal = useRef(false);
+  useEffect(() => {
+    if (modalOpen) {
+      hadModal.current = true;
+      return;
+    }
+    if (!hadModal.current || busy || rngBusy || obscured) return;
+    hadModal.current = false;
+    if (dismissed === decisionKey) return;
+    if (document.querySelector("dialog[open]")) return;
+    document.querySelector<HTMLElement>(ANSWER)?.focus();
+  }, [modalOpen, busy, rngBusy, obscured, dismissed, decisionKey]);
 
   useEffect(() => {
     const waiting =
@@ -940,7 +956,7 @@ export default function DecisionPanel({
                     key={actionKey(action)}
                     label={actionLabel(action, state)}
                     again={state.doublesInTurn > 0}
-                    disabled={blocked}
+                    waiting={blocked}
                     reason={unavailableReason}
                     roll={(power) => act(action, power)}
                   />
@@ -986,8 +1002,8 @@ export default function DecisionPanel({
                         key={total}
                         type="button"
                         className="chosen-roll-chip"
-                        disabled={blocked}
-                        disabledReason={unavailableReason}
+                        waiting={blocked}
+                        waitingReason={unavailableReason}
                         onClick={() =>
                           act({ type: "Roll", chosenTotal: total })
                         }
@@ -1007,7 +1023,7 @@ export default function DecisionPanel({
             onClick={() => setDismissed(null)}
           >
             <span className="decision-resume-art">
-              {modalTile === null ? (
+              {modalTile === null || pending?.kind === "tai-xiu" ? (
                 <SpaceArt
                   kind={pending?.kind === "tai-xiu" ? "tai-xiu" : "island"}
                 />
@@ -1117,7 +1133,6 @@ export default function DecisionPanel({
             reducedMotion={reducedMotion}
             decisionKey={decisionKey}
             obscured={obscuredRef}
-            question={question}
             onChoose={(action) => {
               setSelection({
                 decision: decisionKey,
@@ -1145,14 +1160,15 @@ export default function DecisionPanel({
             blocked={blocked}
             unavailableReason={unavailableReason}
             reducedMotion={reducedMotion}
-            question={question}
             onConfirm={() => confirm(selectedAction)}
             onBankruptcyStep={() => {
-              if (decline)
-                setSelection({
-                  decision: decisionKey,
-                  action: actionKey(decline),
-                });
+              if (!decline) return;
+              onClearSale?.();
+              setSelection({
+                decision: decisionKey,
+                action: actionKey(decline),
+                tile: onClearSale ? null : selected,
+              });
             }}
             onBackToSales={() => setSelection(null)}
             act={act}
@@ -1173,44 +1189,43 @@ export default function DecisionPanel({
             blocked={blocked}
             unavailableReason={unavailableReason}
             reducedMotion={reducedMotion}
-            question={question}
             onPick={onPick}
             act={act}
           />
         )}
+        {auctionPending && auctionOpen && active && (
+          <AuctionModal
+            key={decisionKey}
+            state={state}
+            pending={auctionPending}
+            activeName={active.name}
+            activeCash={active.cash}
+            countdown={countdown}
+            actions={actions}
+            blocked={blocked}
+            unavailableReason={unavailableReason}
+            decisionKey={decisionKey}
+            onDismiss={() => setDismissed(decisionKey)}
+            act={act}
+          />
+        )}
+        {taiPending && taiOpen && (
+          <TaiXiuModal
+            key={decisionKey}
+            state={state}
+            title={named(title)}
+            description={description}
+            pending={taiPending}
+            countdown={countdown}
+            blocked={blocked}
+            unavailableReason={unavailableReason}
+            reducedMotion={reducedMotion}
+            decisionKey={decisionKey}
+            onDismiss={() => setDismissed(decisionKey)}
+            act={act}
+          />
+        )}
       </AnimatePresence>
-      {auctionPending && auctionOpen && active && (
-        <AuctionModal
-          key={decisionKey}
-          state={state}
-          pending={auctionPending}
-          activeName={active.name}
-          activeCash={active.cash}
-          countdown={countdown}
-          actions={actions}
-          blocked={blocked}
-          unavailableReason={unavailableReason}
-          decisionKey={decisionKey}
-          onDismiss={() => setDismissed(decisionKey)}
-          act={act}
-        />
-      )}
-      {taiPending && taiOpen && (
-        <TaiXiuModal
-          key={decisionKey}
-          state={state}
-          title={named(title)}
-          description={description}
-          pending={taiPending}
-          countdown={countdown}
-          blocked={blocked}
-          unavailableReason={unavailableReason}
-          reducedMotion={reducedMotion}
-          decisionKey={decisionKey}
-          onDismiss={() => setDismissed(decisionKey)}
-          act={act}
-        />
-      )}
       {trayOpen || auctionOpen || taiOpen || selling || pickPending
         ? null
         : rngBusy && (rngLong || !rolling)

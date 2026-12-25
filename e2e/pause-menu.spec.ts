@@ -2745,7 +2745,7 @@ test("selected tile clears when starting a second match in the same room", async
   await page.locator(".flat-board button").nth(5).click();
   const cityDialog = page.locator("dialog.city-card-dialog[open]");
   await expect(cityDialog).toBeVisible();
-  await expect(cityDialog).toContainText("6 / 32");
+  await expect(cityDialog.locator("#city-card-title")).toHaveText("Naples");
   await page.keyboard.press("Escape");
   await expect(cityDialog).toHaveCount(0);
 
@@ -2767,7 +2767,7 @@ test("selected tile clears when starting a second match in the same room", async
     },
   };
   match.sendWelcome(secondSnapshot);
-  const pickList = page.locator(".decision-pick .pick-list");
+  const pickList = page.locator(".decision-pick .strip-list select");
   await expect(pickList).toBeVisible();
   await expect(pickList).toHaveValue("");
   await pickList.selectOption("1");

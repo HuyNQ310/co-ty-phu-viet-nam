@@ -22,6 +22,7 @@ import {
   rentCardPayment,
   type Seat,
 } from "../../shared/engine/index.js";
+import { useDirector } from "../director/director.js";
 import { isVietnamBoard, useLocale } from "../i18n.js";
 import ActionButton from "./ActionButton.js";
 import { levelName, money, PLAYER_COLORS, tileName } from "./board-display.js";
@@ -113,7 +114,6 @@ export default function DecisionTray({
   reducedMotion,
   decisionKey,
   obscured,
-  question,
   onChoose,
   onConfirm,
   onDecline,
@@ -132,13 +132,13 @@ export default function DecisionTray({
   reducedMotion: boolean;
   decisionKey: string;
   obscured: RefObject<boolean>;
-  question?: ReactNode;
   onChoose: (action: Action) => void;
   onConfirm: () => void;
   onDecline: (action: Action) => void;
   onDismiss: () => void;
 }) {
   const { t } = useLocale();
+  const { busy } = useDirector();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousFocus = useRef<Element | null>(null);
@@ -151,14 +151,24 @@ export default function DecisionTray({
       heading.current?.focus();
       return;
     }
+    if (obscured.current || busy) return;
+    if (document.querySelector("dialog[open]")) return;
+    const activeDecision = document.querySelector<HTMLElement>(
+      ".decision-strip:not([data-leaving]) h2, .decision-compact .roll-button, .decision-compact .decision-resume",
+    );
+    if (activeDecision) {
+      activeDecision.focus();
+      return;
+    }
     const previous = previousFocus.current;
     if (
-      !obscured.current &&
       previous instanceof HTMLElement &&
-      previous.isConnected
+      previous !== document.body &&
+      previous.isConnected &&
+      !previous.matches(":disabled, [aria-disabled='true']")
     )
       previous.focus();
-  }, [leaving, obscured]);
+  }, [leaving, obscured, busy]);
 
   const waited = useLasting(blocked);
   const player = state.players.find((each) => each.seat === seat);
@@ -421,7 +431,6 @@ export default function DecisionTray({
                 <span>{title}</span>
               )}
             </div>
-            {question}
           </div>
           <div className="decision-corner">
             <DecisionTimer seconds={countdown} />
