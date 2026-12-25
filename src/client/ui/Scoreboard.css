@@ -2,6 +2,8 @@
    Adapted from Polytour (Apache-2.0); see NOTICE. */
 .scoreboard {
   --clock: 138px;
+  --tool-size: 44px;
+  --tool-gap: 6px;
   position: absolute;
   z-index: var(--z-tools);
   top: 8px;
@@ -16,15 +18,20 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(5, 44px) var(--clock) repeat(4, 44px);
+  grid-template-columns:
+    repeat(5, var(--tool-size))
+    var(--clock)
+    repeat(4, var(--tool-size));
   align-items: center;
-  gap: 6px;
+  gap: var(--tool-gap);
   height: 60px;
   padding: 0 12px 6px;
   border: var(--outline);
   border-radius: 22px;
   background: var(--violet);
   box-shadow: inset 0 -6px 0 var(--violet-deep);
+  /* 5 tools sit left of the clock and 4 right; shift half a slot so the clock stays centred in the gap. */
+  translate: calc(-0.5 * (var(--tool-size) + var(--tool-gap))) 0;
 }
 .game-tools > :nth-child(6) {
   grid-column: 7;
@@ -137,13 +144,13 @@
 .match-notes {
   position: absolute;
   top: calc(100% - 5px);
-  left: 16px;
+  left: calc(16px - 0.5 * (var(--tool-size) + var(--tool-gap)));
   display: grid;
   justify-items: start;
   gap: 3px;
 }
 .match-notes[data-end="right"] {
-  right: 16px;
+  right: calc(16px + 0.5 * (var(--tool-size) + var(--tool-gap)));
   left: auto;
   justify-items: end;
 }
@@ -179,6 +186,7 @@
     display: flex;
     width: max-content;
     margin-inline: auto;
+    translate: none;
   }
 }
 
@@ -186,10 +194,10 @@
 @media (max-width: 1180px) and (min-width: 1051px) {
   .scoreboard {
     --clock: 104px;
+    --tool-size: 36px;
+    --tool-gap: 4px;
   }
   .game-tools {
-    grid-template-columns: repeat(5, 36px) var(--clock) repeat(4, 36px);
-    gap: 4px;
     height: 52px;
     padding: 0 8px 5px;
   }
@@ -216,6 +224,7 @@
     height: 44px;
     padding: 0 6px 4px;
     border-radius: 16px;
+    translate: none;
   }
   .game-tools > :nth-child(6) {
     grid-column: auto;
@@ -227,7 +236,7 @@
   }
   .match-topbar {
     top: -40px;
-    width: 92px;
+    width: 84px;
   }
   .match-clock {
     height: 34px;
@@ -235,7 +244,7 @@
     border-width: var(--line-w-s);
     border-radius: 12px;
     box-shadow: inset 0 -3px 0 var(--surface-deep);
-    font-size: 19px;
+    font-size: 18px;
   }
   .match-clock[role="img"] {
     font-size: 28px;

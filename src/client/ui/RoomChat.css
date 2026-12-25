@@ -217,8 +217,14 @@
 .game-shell:has(.player-roster[data-crowded="true"])
   .room-chat[data-game="true"] {
   right: 14px;
-  bottom: 204px;
+  bottom: 214px;
   width: clamp(190px, 18vw, 260px);
+}
+@media (min-width: 1400px) and (min-height: 860px) {
+  .game-shell:has(.player-roster[data-crowded="true"])
+    .room-chat[data-game="true"] {
+    bottom: 236px;
+  }
 }
 @media (max-height: 780px) and (min-width: 1051px) {
   .room-chat[data-game="true"] {
@@ -227,7 +233,7 @@
   }
   .game-shell:has(.player-roster[data-crowded="true"])
     .room-chat[data-game="true"] {
-    bottom: 202px;
+    bottom: 214px;
   }
 }
 .room-chat[data-game="true"] form,

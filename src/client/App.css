@@ -1854,8 +1854,6 @@ dialog .world-notice {
 .weather-label {
   position: absolute;
   z-index: 2;
-  left: 14px;
-  top: 122px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1867,22 +1865,23 @@ dialog .world-notice {
   color: var(--surface);
   pointer-events: none;
 }
-.game-shell:has(.player-roster[data-crowded="true"]) .weather-label {
-  top: 214px;
-}
-@media (max-width: 1180px) {
+@media (min-width: 1051px) {
   .weather-label {
-    top: 104px;
+    left: 14px;
+    top: 152px;
+  }
+  .game-shell:has(.player-roster[data-crowded="true"]) .weather-label {
+    top: 242px;
+  }
+}
+@media (max-width: 1180px) and (min-width: 1051px) {
+  .weather-label {
+    top: 128px;
     font-size: 12px;
     padding: 4px 10px;
   }
   .game-shell:has(.player-roster[data-crowded="true"]) .weather-label {
-    top: 204px;
-  }
-}
-@media (max-width: 1050px) {
-  .weather-label {
-    display: none;
+    top: 222px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -2021,7 +2020,7 @@ dialog .world-notice {
   .game-shell:not(:is([data-route])) > .world-notice {
     left: 14px;
     transform: none;
-    top: max(162px, calc(162px * var(--ui-zoom, 1)));
+    top: max(192px, calc(192px * var(--ui-zoom, 1)));
     width: min(21vw, 340px);
     max-height: 28vh;
     overflow: auto;
@@ -2029,7 +2028,7 @@ dialog .world-notice {
   }
   .game-shell:has(.player-roster[data-crowded="true"]):not(:is([data-route]))
     > .world-notice {
-    top: 254px;
+    top: 282px;
   }
 }
 
@@ -2187,6 +2186,28 @@ dialog .world-notice {
 .skill-moment-result {
   font-size: 14px;
   font-weight: 650;
+}
+@media (min-width: 1051px) {
+  .skill-moment-banner {
+    top: 78px;
+    left: calc(50% + 96px);
+    right: auto;
+    margin-inline: 0;
+    max-width: min(290px, calc(50vw - 380px));
+    padding: 7px 13px;
+    gap: 9px;
+    font-size: 13.5px;
+  }
+  .skill-moment-result {
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 1180px) and (min-width: 1051px) {
+  .skill-moment-banner {
+    top: 70px;
+    left: calc(50% + 76px);
+    max-width: min(240px, calc(50vw - 340px));
+  }
 }
 .skill-moment-icon {
   font-size: 26px;

@@ -48,17 +48,17 @@
   outline: none;
 }
 
-/* What people have to know or decide, over the board and under the clock. */
+/* What people have to know or decide, over the upper-right sky so the top corner tile stays readable. */
 .match-alerts {
   position: absolute;
   z-index: var(--z-toast);
-  top: 122px;
-  left: 50%;
-  translate: -50% 0;
+  top: 78px;
+  left: calc(50% + 96px);
+  translate: 0 0;
   display: grid;
-  justify-items: center;
-  gap: 10px;
-  width: min(620px, 100 * var(--uvw) - 32px);
+  justify-items: start;
+  gap: 8px;
+  width: min(290px, calc(50 * var(--uvw) - 380px));
   pointer-events: none;
 }
 .match-alerts > * {
@@ -106,6 +106,10 @@
   .contextual-action {
     width: min(560px, 100 * var(--uvw) - 520px);
   }
+  .match-alerts {
+    left: calc(50% + 76px);
+    width: min(240px, calc(50 * var(--uvw) - 340px));
+  }
 }
 
 @media (max-width: 1050px) {
@@ -150,6 +154,9 @@
   }
   .match-alerts {
     top: calc(var(--head) + var(--roster-height) + 6px);
+    left: 50%;
+    translate: -50% 0;
+    justify-items: center;
     width: min(94vw, 480px);
   }
   .game-shell .scoreboard,

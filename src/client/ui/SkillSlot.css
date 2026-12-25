@@ -1,61 +1,63 @@
-/* A player's own skill card, docked to the inner edge of their HUD. */
-.skill-slot {
-  position: absolute;
-  z-index: 4;
-  left: 0;
-}
-.player-card:is(
-    [data-corner$="right"],
-    [data-seat="2"],
-    [data-seat="3"],
-    [data-seat="5"],
-    [data-seat="7"]
-  )
+/* A player's own skill card, docked to the inner edge of their HUD on desktop. */
+@media (min-width: 1051px) {
   .skill-slot {
-  left: auto;
-  right: 0;
-}
-.player-card:is(
-    [data-corner^="bottom"],
-    [data-seat="0"],
-    [data-seat="3"],
-    [data-seat="4"],
-    [data-seat="7"]
-  )
-  .skill-slot {
-  bottom: calc(100% + 8px);
-  top: auto;
-}
-.player-card:is(
-    [data-corner^="top"],
-    [data-seat="1"],
-    [data-seat="2"],
-    [data-seat="5"],
-    [data-seat="6"]
-  )
-  .skill-slot {
-  top: calc(100% + 8px);
-  bottom: auto;
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-rank="0"][data-corner^="bottom"]
-  .skill-slot {
-  bottom: calc(100% + 112px);
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-rank="1"][data-corner^="bottom"]
-  .skill-slot {
-  bottom: calc(100% + 14px);
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-rank="0"][data-corner^="top"]
-  .skill-slot {
-  top: calc(100% + 112px);
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-rank="1"][data-corner^="top"]
-  .skill-slot {
-  top: calc(100% + 14px);
+    position: absolute;
+    z-index: 4;
+    left: 0;
+  }
+  .player-card:is(
+      [data-corner$="right"],
+      [data-seat="2"],
+      [data-seat="3"],
+      [data-seat="5"],
+      [data-seat="7"]
+    )
+    .skill-slot {
+    left: auto;
+    right: 0;
+  }
+  .player-card:is(
+      [data-corner^="bottom"],
+      [data-seat="0"],
+      [data-seat="3"],
+      [data-seat="4"],
+      [data-seat="7"]
+    )
+    .skill-slot {
+    bottom: calc(100% + 8px);
+    top: auto;
+  }
+  .player-card:is(
+      [data-corner^="top"],
+      [data-seat="1"],
+      [data-seat="2"],
+      [data-seat="5"],
+      [data-seat="6"]
+    )
+    .skill-slot {
+    top: calc(100% + 8px);
+    bottom: auto;
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner^="bottom"]
+    .skill-slot {
+    bottom: calc(100% + 112px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="1"][data-corner^="bottom"]
+    .skill-slot {
+    bottom: calc(100% + 14px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner^="top"]
+    .skill-slot {
+    top: calc(100% + 112px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="1"][data-corner^="top"]
+    .skill-slot {
+    top: calc(100% + 14px);
+  }
 }
 .skill-slot-card {
   position: relative;
@@ -135,70 +137,73 @@
   visibility: visible;
   opacity: 1;
 }
-.player-card:is(
-    [data-corner$="right"],
-    [data-seat="2"],
-    [data-seat="3"],
-    [data-seat="5"],
-    [data-seat="7"]
-  )
-  .skill-slot-tip {
-  left: auto;
-  right: 0;
-}
-.player-card:is(
-    [data-corner^="bottom"],
-    [data-seat="0"],
-    [data-seat="3"],
-    [data-seat="4"],
-    [data-seat="7"]
-  )
-  .skill-slot-tip {
-  bottom: calc(100% + 8px);
-  top: auto;
-}
-.player-card:is(
-    [data-corner^="top"],
-    [data-seat="1"],
-    [data-seat="2"],
-    [data-seat="5"],
-    [data-seat="6"]
-  )
-  .skill-slot-tip {
-  top: calc(100% + 8px);
-  bottom: auto;
-}
-/* The chat box sits on this corner's HUD, so the card stands beside it. */
-.player-card[data-corner="bottom-right"] .skill-slot {
-  right: calc(100% + 8px);
-  left: auto;
-  bottom: 0;
-  top: auto;
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-corner="bottom-right"]
-  .skill-slot {
-  right: 0;
-  bottom: calc(100% + 66px);
-}
-.player-roster[data-crowded="true"]
-  .player-card[data-rank="0"][data-corner="bottom-right"]
-  .skill-slot {
-  bottom: calc(100% + 164px);
-}
-/* Speech leaves room for the card it would otherwise cover. */
-.player-card:has(.skill-slot)[data-corner^="bottom"] .player-speech {
-  bottom: calc(100% + 68px);
-}
-.player-card:has(.skill-slot)[data-corner^="top"] .player-speech {
-  top: calc(100% + 68px);
+@media (min-width: 1051px) {
+  .player-card:is(
+      [data-corner$="right"],
+      [data-seat="2"],
+      [data-seat="3"],
+      [data-seat="5"],
+      [data-seat="7"]
+    )
+    .skill-slot-tip {
+    left: auto;
+    right: 0;
+  }
+  .player-card:is(
+      [data-corner^="bottom"],
+      [data-seat="0"],
+      [data-seat="3"],
+      [data-seat="4"],
+      [data-seat="7"]
+    )
+    .skill-slot-tip {
+    bottom: calc(100% + 8px);
+    top: auto;
+  }
+  .player-card:is(
+      [data-corner^="top"],
+      [data-seat="1"],
+      [data-seat="2"],
+      [data-seat="5"],
+      [data-seat="6"]
+    )
+    .skill-slot-tip {
+    top: calc(100% + 8px);
+    bottom: auto;
+  }
+  /* The chat box sits on this corner's HUD, so the card stands beside it. */
+  .player-card[data-corner="bottom-right"] .skill-slot {
+    right: calc(100% + 8px);
+    left: auto;
+    bottom: 0;
+    top: auto;
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-corner="bottom-right"]
+    .skill-slot {
+    right: 0;
+    bottom: calc(100% + 82px);
+  }
+  .player-roster[data-crowded="true"]
+    .player-card[data-rank="0"][data-corner="bottom-right"]
+    .skill-slot {
+    bottom: calc(100% + 180px);
+  }
+  /* Speech leaves room for the card it would otherwise cover. */
+  .player-card:has(.skill-slot)[data-corner^="bottom"] .player-speech {
+    bottom: calc(100% + 68px);
+  }
+  .player-card:has(.skill-slot)[data-corner^="top"] .player-speech {
+    top: calc(100% + 68px);
+  }
 }
 @media (max-width: 1050px) {
   .game-shell .player-roster .player-card[data-seat] .skill-slot {
+    position: absolute;
     top: auto;
     right: auto;
-    bottom: -2px;
-    left: -2px;
+    bottom: 0;
+    left: 0;
     z-index: 5;
   }
   .game-shell .skill-slot-card {
