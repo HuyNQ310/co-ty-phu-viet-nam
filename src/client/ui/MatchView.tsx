@@ -1,6 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { CSSProperties } from "react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ECONOMY, getBoard, getTile } from "../../shared/board/index.js";
 import type { PublicState, Seat, WinKind } from "../../shared/engine/index.js";
 import { getProperty, legalActions } from "../../shared/engine/index.js";
@@ -371,6 +379,7 @@ export default function MatchView({
   const overlayTrigger = useRef<HTMLButtonElement | null>(null);
   const toolRef = useRef<HTMLElement | null>(null);
   const answerRef = useRef<HTMLDivElement | null>(null);
+  const rosterRef = useRef<HTMLElement | null>(null);
   const decidingSeat = game.pending?.seat ?? game.activeSeat;
   const authoritative = serverState ?? game;
   const ended = game.status === "finished" && game.result !== null && !busy;
@@ -482,6 +491,99 @@ export default function MatchView({
   const sharedScreen = mySeats.length > 1;
   const seats = game.players.map((player) => player.seat);
   const crowded = seats.length > ECONOMY.maximumPlayers;
+  useLayoutEffect(() => {
+    const roster = rosterRef.current;
+    const shell = roster?.closest<HTMLElement>(".game-shell");
+    if (!roster || !shell) return;
+    const compactMedia = window.matchMedia("(max-width: 1050px)");
+    let lastClearance: number | null = null;
+    const setClearance = (next: number | null) => {
+      if (next === lastClearance) return;
+      lastClearance = next;
+      if (next === null) {
+        shell.style.removeProperty("--chat-bottom");
+      } else {
+        shell.style.setProperty("--chat-bottom", `${next}px`);
+      }
+    };
+    const updateChatBottom = () => {
+      if (compactMedia.matches) {
+        setClearance(null);
+        return;
+      }
+      let minTop = Number.POSITIVE_INFINITY;
+      for (const card of roster.querySelectorAll<HTMLElement>(
+        '.player-card[data-corner="bottom-right"]',
+      )) {
+        for (const el of [
+          card,
+          card.querySelector<HTMLElement>(".player-card-body"),
+          card.querySelector<HTMLElement>(".player-name"),
+          card.querySelector<HTMLElement>(".player-medallion"),
+        ]) {
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && rect.top < minTop) {
+            minTop = rect.top;
+          }
+        }
+      }
+      if (Number.isFinite(minTop)) {
+        setClearance(Math.max(0, Math.ceil(window.innerHeight - minTop) + 10));
+      } else {
+        setClearance(null);
+      }
+    };
+    const resizeObserver = new ResizeObserver(updateChatBottom);
+    const observeTargets = () => {
+      resizeObserver.disconnect();
+      resizeObserver.observe(roster);
+      for (const card of roster.querySelectorAll<HTMLElement>(
+        '.player-card[data-corner="bottom-right"]',
+      )) {
+        resizeObserver.observe(card);
+        const body = card.querySelector<HTMLElement>(".player-card-body");
+        if (body) resizeObserver.observe(body);
+      }
+    };
+    observeTargets();
+    const mutationObserver = new MutationObserver((records) => {
+      if (
+        records.some(
+          (record) =>
+            record.target === roster || roster.contains(record.target),
+        )
+      ) {
+        observeTargets();
+      }
+      updateChatBottom();
+    });
+    mutationObserver.observe(roster, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "class",
+        "data-crowded",
+        "data-corner",
+        "data-rank",
+        "data-absent",
+      ],
+    });
+    mutationObserver.observe(shell, {
+      childList: true,
+    });
+    updateChatBottom();
+    window.addEventListener("resize", updateChatBottom);
+    compactMedia.addEventListener("change", updateChatBottom);
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      window.removeEventListener("resize", updateChatBottom);
+      compactMedia.removeEventListener("change", updateChatBottom);
+      shell.style.removeProperty("--chat-bottom");
+    };
+  }, []);
   const leader = own !== null && own === room.lobby?.hostSeat;
   const leaderName = room.lobby?.seats.find(
     (entry) => entry.seat === room.lobby?.hostSeat,
@@ -953,6 +1055,7 @@ export default function MatchView({
       </div>
 
       <section
+        ref={rosterRef}
         className="player-roster"
         data-crowded={crowded}
         aria-label={t("Joueurs de la partie", "Players", "Người chơi")}

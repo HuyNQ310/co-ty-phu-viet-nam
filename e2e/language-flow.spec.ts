@@ -229,6 +229,7 @@ test("home sliders, language persistence and readable HTTP failure", async ({
 test("English local match switches language without rejoining or changing game state", async ({
   page,
 }) => {
+  test.setTimeout(150_000);
   const events: string[] = [];
   let sockets = 0;
   page.on("websocket", (socket) => {
@@ -248,9 +249,23 @@ test("English local match switches language without rejoining or changing game s
   await page.getByRole("button", { name: "Start game" }).click();
   await expect(page.locator(".player-card")).toHaveCount(4);
   // Bots before this seat play their turns at a readable pace first.
-  await expect(
-    page.getByRole("button", { name: "Roll the dice", exact: true }),
-  ).toBeEnabled({ timeout: 60_000 });
+  await expect
+    .poll(
+      async () => {
+        const startContinue = page.locator(
+          ".start-order-dialog .start-order-continue",
+        );
+        if (await startContinue.isVisible().catch(() => false)) {
+          await startContinue.click({ timeout: 5_000 }).catch(() => {});
+        }
+        return page
+          .getByRole("button", { name: "Roll the dice", exact: true })
+          .isEnabled()
+          .catch(() => false);
+      },
+      { timeout: 90_000 },
+    )
+    .toBe(true);
   for (const [tile, name] of [
     [13, "Hamburg"],
     [17, "Geneva"],

@@ -137,10 +137,12 @@
   display: none;
 }
 .skill-slot-tip {
-  position: absolute;
+  position: fixed;
+  inset: auto;
   z-index: var(--z-tooltip);
-  left: 0;
   width: 248px;
+  max-width: calc(100vw - 24px);
+  margin: 0;
   padding: 10px 12px;
   border: var(--outline);
   border-radius: var(--radius-control);
@@ -148,51 +150,12 @@
   color: var(--surface);
   font-size: 13px;
   line-height: 1.4;
-  visibility: hidden;
-  opacity: 0;
   pointer-events: none;
 }
 .skill-slot-tip p {
   margin: 4px 0;
 }
-.skill-slot-card:is(:hover, :focus-visible, :focus) + .skill-slot-tip {
-  visibility: visible;
-  opacity: 1;
-}
 @media (min-width: 1051px) {
-  .player-card:is(
-      [data-corner$="right"],
-      [data-seat="2"],
-      [data-seat="3"],
-      [data-seat="5"],
-      [data-seat="7"]
-    )
-    .skill-slot-tip {
-    left: auto;
-    right: 0;
-  }
-  .player-card:is(
-      [data-corner^="bottom"],
-      [data-seat="0"],
-      [data-seat="3"],
-      [data-seat="4"],
-      [data-seat="7"]
-    )
-    .skill-slot-tip {
-    bottom: calc(100% + 8px);
-    top: auto;
-  }
-  .player-card:is(
-      [data-corner^="top"],
-      [data-seat="1"],
-      [data-seat="2"],
-      [data-seat="5"],
-      [data-seat="6"]
-    )
-    .skill-slot-tip {
-    top: calc(100% + 8px);
-    bottom: auto;
-  }
   /* The chat box sits on this corner's HUD, so the card stands beside it. */
   .player-card[data-corner="bottom-right"] .skill-slot {
     right: calc(100% + 8px);
@@ -259,11 +222,17 @@
     font-size: 11px;
     font-weight: 900;
   }
-  .game-shell .player-roster .player-card[data-seat] .skill-slot-tip {
+  .game-shell
+    .player-roster
+    .player-card[data-seat]
+    .skill-slot-tip:popover-open {
     position: fixed;
     inset: auto 12px calc(var(--foot, 104px) + 8px);
-    width: auto;
-    max-width: 420px;
-    margin-inline: auto;
+    width: fit-content;
+    height: auto;
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--foot, 104px) - 24px);
+    overflow: auto;
+    margin: 0 auto;
   }
 }

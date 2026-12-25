@@ -11,33 +11,37 @@
 .player-card {
   --tone: var(--player-color);
   --hud-dark: var(--player-shade, var(--nuit));
-  --medallion: 92px;
-  --edge: 14px;
-  --hang: 112px;
-  position: absolute;
   display: flex;
   align-items: center;
-  height: var(--medallion);
-  max-width: 358px;
-  padding-right: 8px;
   pointer-events: auto;
   transition: translate var(--medium) var(--ease-out);
 }
-.player-card[data-own] {
-  --medallion: 104px;
-}
-.player-card[data-corner^="top"] {
-  top: calc(var(--edge) + var(--stack) * var(--hang));
-}
-.player-card[data-corner^="bottom"] {
-  bottom: calc(var(--edge) + var(--stack) * var(--hang));
-}
-.player-card[data-corner$="left"] {
-  left: var(--edge);
-}
-.player-card[data-corner$="right"] {
-  right: calc(var(--edge) - 8px);
-  flex-direction: row-reverse;
+@media (min-width: 1051px) {
+  .player-card {
+    --medallion: 92px;
+    --edge: 14px;
+    --hang: 112px;
+    position: absolute;
+    height: var(--medallion);
+    max-width: 358px;
+    padding-right: 8px;
+  }
+  .player-card[data-own] {
+    --medallion: 104px;
+  }
+  .player-card[data-corner^="top"] {
+    top: calc(var(--edge) + var(--stack) * var(--hang));
+  }
+  .player-card[data-corner^="bottom"] {
+    bottom: calc(var(--edge) + var(--stack) * var(--hang));
+  }
+  .player-card[data-corner$="left"] {
+    left: var(--edge);
+  }
+  .player-card[data-corner$="right"] {
+    right: calc(var(--edge) - 8px);
+    flex-direction: row-reverse;
+  }
 }
 
 .player-medallion {
@@ -149,9 +153,11 @@
   line-height: 1;
   pointer-events: none;
 }
-.player-card[data-corner$="right"] .player-order {
-  left: auto;
-  right: 0;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-order {
+    left: auto;
+    right: 0;
+  }
 }
 .player-card.active .player-order {
   background: var(--yellow);
@@ -196,25 +202,27 @@
   background: inherit;
   transform: rotate(45deg);
 }
-.player-card[data-corner^="top"] .player-turn {
-  top: calc(100% + 3px);
-  bottom: auto;
-}
-.player-card[data-corner$="right"] .player-turn {
-  left: auto;
-  right: 1px;
-  min-width: calc(var(--medallion) / 2 + 20px);
-  transform: rotate(-3deg);
-  animation-name: turn-in-right;
-}
-.player-card[data-corner$="right"] .player-turn::before {
-  left: auto;
-  right: calc(var(--medallion) / 2 - 8px);
-}
-.player-card[data-corner^="top"] .player-turn::before {
-  top: -9px;
-  bottom: auto;
-  border-width: var(--line-w) 0 0 var(--line-w);
+@media (min-width: 1051px) {
+  .player-card[data-corner^="top"] .player-turn {
+    top: calc(100% + 3px);
+    bottom: auto;
+  }
+  .player-card[data-corner$="right"] .player-turn {
+    left: auto;
+    right: 1px;
+    min-width: calc(var(--medallion) / 2 + 20px);
+    transform: rotate(-3deg);
+    animation-name: turn-in-right;
+  }
+  .player-card[data-corner$="right"] .player-turn::before {
+    left: auto;
+    right: calc(var(--medallion) / 2 - 8px);
+  }
+  .player-card[data-corner^="top"] .player-turn::before {
+    top: -9px;
+    bottom: auto;
+    border-width: var(--line-w) 0 0 var(--line-w);
+  }
 }
 @keyframes turn-tag {
   from {
@@ -242,9 +250,11 @@
   align-items: flex-start;
   margin-left: -20px;
 }
-.player-card[data-corner$="right"] .player-card-body {
-  align-items: flex-end;
-  margin: 0 -20px 0 0;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-card-body {
+    align-items: flex-end;
+    margin: 0 -20px 0 0;
+  }
 }
 .player-head {
   position: relative;
@@ -252,8 +262,10 @@
   display: flex;
   max-width: 100%;
 }
-.player-card[data-corner$="right"] .player-head {
-  flex-direction: row-reverse;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-head {
+    flex-direction: row-reverse;
+  }
 }
 .player-name {
   max-width: clamp(150px, 50 * var(--uvw) - 410px, 260px);
@@ -272,12 +284,14 @@
   white-space: nowrap;
   transform: rotate(-1.6deg);
 }
-.player-card[data-corner^="bottom"] .player-name {
-  max-width: clamp(172px, 50 * var(--uvw) - 540px, 260px);
-}
-.player-card[data-corner$="right"] .player-name {
-  margin: 0 22px -5px 4px;
-  transform: rotate(1.6deg);
+@media (min-width: 1051px) {
+  .player-card[data-corner^="bottom"] .player-name {
+    max-width: clamp(172px, 50 * var(--uvw) - 540px, 260px);
+  }
+  .player-card[data-corner$="right"] .player-name {
+    margin: 0 22px -5px 4px;
+    transform: rotate(1.6deg);
+  }
 }
 .player-cash {
   display: flex;
@@ -297,11 +311,13 @@
   line-height: 1;
   white-space: nowrap;
 }
-.player-card[data-corner$="right"] .player-cash {
-  flex-direction: row;
-  justify-content: flex-end;
-  padding: 0 30px 4px 16px;
-  border-radius: 20px 0 0 20px;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-cash {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 0 30px 4px 16px;
+    border-radius: 20px 0 0 20px;
+  }
 }
 .player-card.active .player-cash {
   background: var(--yellow-soft);
@@ -329,16 +345,18 @@
 .money-tag[data-gain="true"] {
   --tag: var(--mint-text);
 }
-.player-card[data-corner$="right"] .money-tag {
-  right: 118px;
-  left: auto;
-  rotate: 2.5deg;
-}
-.player-card[data-corner^="top"] .money-tag {
-  top: calc(100% + 6px);
-}
-.player-card[data-corner^="bottom"] .money-tag {
-  bottom: calc(100% + 2px);
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .money-tag {
+    right: 118px;
+    left: auto;
+    rotate: 2.5deg;
+  }
+  .player-card[data-corner^="top"] .money-tag {
+    top: calc(100% + 6px);
+  }
+  .player-card[data-corner^="bottom"] .money-tag {
+    bottom: calc(100% + 2px);
+  }
 }
 :root:not([data-reduced-motion="true"]) .money-tag[data-leaving] {
   animation: leave-fade 150ms linear both;
@@ -355,9 +373,11 @@
   max-width: calc(100% - 24px);
   margin: -9px 0 0 24px;
 }
-.player-card[data-corner$="right"] .player-tags {
-  flex-direction: row-reverse;
-  margin: -9px 24px 0 0;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-tags {
+    flex-direction: row-reverse;
+    margin: -9px 24px 0 0;
+  }
 }
 .player-tags > :is(span:not(.held-hand), button) {
   display: inline-flex;
@@ -454,6 +474,11 @@
   color: var(--yellow);
   border: 1px solid var(--yellow-lip);
 }
+.player-status-pill[data-tone="more"] {
+  background: var(--surface-soft);
+  color: var(--nuit);
+  border: 1px solid var(--edge);
+}
 @keyframes cash-status-pop {
   from {
     opacity: 0;
@@ -467,12 +492,14 @@
 .player-card .player-statuses {
   padding: 3px 0 0 28px;
 }
-.player-card[data-corner$="right"] .player-statuses {
-  padding: 3px 28px 0 0;
-  justify-content: flex-end;
-}
-.player-card[data-corner$="right"] .player-statuses-trigger {
-  justify-content: flex-end;
+@media (min-width: 1051px) {
+  .player-card[data-corner$="right"] .player-statuses {
+    padding: 3px 28px 0 0;
+    justify-content: flex-end;
+  }
+  .player-card[data-corner$="right"] .player-statuses-trigger {
+    justify-content: flex-end;
+  }
 }
 
 /* Somebody away sleeps in a paler medallion until they are back. */
@@ -504,7 +531,7 @@
   color: var(--surface);
 }
 
-@media (max-width: 1640px) {
+@media (max-width: 1640px) and (min-width: 1051px) {
   body:has(:is(.decision-popup[open], .decision-strip))
     .player-card[data-corner^="bottom"]
     .player-tags
@@ -516,7 +543,7 @@
     display: none;
   }
 }
-@media (max-width: 1520px) {
+@media (max-width: 1520px) and (min-width: 1051px) {
   .player-card[data-corner] .player-cash {
     min-width: 184px;
     padding-inline: 30px 12px;
@@ -526,7 +553,7 @@
     padding-inline: 12px 30px;
   }
 }
-@media (max-width: 1360px) {
+@media (max-width: 1360px) and (min-width: 1051px) {
   .player-card {
     max-width: 326px;
   }
@@ -669,25 +696,27 @@
   }
 }
 
-.player-roster
-  .player-card[data-corner]:has(.held-mini:is(:hover, :focus-visible))
-  .player-turn,
-body:has(.show-dialog[open])
+@media (min-width: 1051px) {
   .player-roster
-  .player-card[data-corner]
-  .player-turn {
-  visibility: hidden;
-}
+    .player-card[data-corner]:has(.held-mini:is(:hover, :focus-visible))
+    .player-turn,
+  body:has(.show-dialog[open])
+    .player-roster
+    .player-card[data-corner]
+    .player-turn {
+    visibility: hidden;
+  }
 
-/* The network reading keeps the last line of the screen for itself. */
-.game-shell:has(.match-network) .player-card[data-corner^="bottom"] {
-  --edge: 28px;
-}
-.game-shell:has(.match-network) .player-card[data-corner="bottom-left"] {
-  left: 14px;
-}
-.game-shell:has(.match-network) .player-card[data-corner="bottom-right"] {
-  right: 6px;
+  /* The network reading keeps the last line of the screen for itself. */
+  .game-shell:has(.match-network) .player-card[data-corner^="bottom"] {
+    --edge: 28px;
+  }
+  .game-shell:has(.match-network) .player-card[data-corner="bottom-left"] {
+    left: 14px;
+  }
+  .game-shell:has(.match-network) .player-card[data-corner="bottom-right"] {
+    right: 6px;
+  }
 }
 .match-network {
   position: absolute;
@@ -737,6 +766,7 @@ body:has(.show-dialog[open])
     min-width: 0;
     max-width: none;
     height: var(--seat-height, 40px);
+    min-height: 0;
     padding-right: 0;
     flex-direction: row;
     --medallion: 36px;
@@ -759,7 +789,7 @@ body:has(.show-dialog[open])
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(52px, 1fr) minmax(0, auto);
     align-items: center;
     justify-items: start;
     margin: 0 0 0 -8px;
@@ -842,6 +872,8 @@ body:has(.show-dialog[open])
     grid-row: 1;
     justify-self: end;
     align-self: center;
+    max-width: 100%;
+    min-width: 0;
     padding: 0;
     margin: 0 2px 0 3px;
   }
@@ -850,6 +882,9 @@ body:has(.show-dialog[open])
     flex-wrap: nowrap;
     align-items: center;
     gap: 2px;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
     cursor: help;
   }
   .game-shell .player-roster .player-statuses-trigger:focus-visible {
@@ -872,36 +907,31 @@ body:has(.show-dialog[open])
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .game-shell .player-roster .player-statuses-tip {
+  .game-shell .player-roster .player-statuses-tip:popover-open {
     position: fixed;
     inset: auto 12px calc(var(--foot, 104px) + 8px);
     z-index: var(--z-tooltip);
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    width: auto;
-    max-width: 420px;
-    margin-inline: auto;
+    width: fit-content;
+    height: auto;
+    max-width: min(420px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--foot, 104px) - 24px);
+    overflow: auto;
+    margin: 0 auto;
     padding: 8px 10px;
     border: var(--outline-s);
     border-radius: 12px;
     background: var(--surface);
+    color: var(--nuit);
     box-shadow: 0 6px 18px var(--scrim);
-    visibility: hidden;
-    opacity: 0;
     pointer-events: none;
   }
   .game-shell .player-roster .player-statuses-tip .player-status-pill {
     padding: 2px 7px;
     font-size: 11px;
     line-height: 1.25;
-  }
-  .game-shell
-    .player-roster
-    .player-statuses-trigger:is(:hover, :focus-visible, :focus)
-    + .player-statuses-tip {
-    visibility: visible;
-    opacity: 1;
   }
   .game-shell .player-roster .player-lots,
   .game-shell .player-roster .player-turn {
@@ -964,5 +994,11 @@ body:has(.show-dialog[open])
   .game-shell .player-roster .player-card[data-corner] .player-cash {
     height: 20px;
     font-size: calc(11px * min(1, 9 / max(9, var(--glyphs, 9))));
+  }
+  .game-shell
+    .player-roster
+    .player-statuses-trigger:has(.player-status-more)
+    .player-status-short {
+    display: none;
   }
 }

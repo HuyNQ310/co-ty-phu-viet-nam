@@ -152,15 +152,17 @@ function TaiWheel({ last, spin }: { last?: RollInfo; spin: boolean }) {
   return (
     <div className="taixiu-wheel-stage" data-spin={spin && !reducedMotion}>
       {!triple && <span className="taixiu-pointer" aria-hidden="true" />}
-      <motion.div
-        className="taixiu-wheel-ring"
-        initial={spin && !reducedMotion ? { rotate: angle - 720 } : false}
-        animate={{ rotate: angle }}
-        transition={{
-          duration: spin && !reducedMotion ? 0.72 : 0,
-          ease: "easeOut",
-        }}
-      />
+      <div className="taixiu-wheel-ring">
+        <motion.div
+          className="taixiu-wheel-face"
+          initial={spin && !reducedMotion ? { rotate: angle - 720 } : false}
+          animate={{ rotate: angle }}
+          transition={{
+            duration: spin && !reducedMotion ? 0.72 : 0,
+            ease: "easeOut",
+          }}
+        />
+      </div>
       <div className="taixiu-wheel-core">
         <div className="taixiu-dice-row">
           <TaiXiuDie value={dice?.[0] ?? 4} />

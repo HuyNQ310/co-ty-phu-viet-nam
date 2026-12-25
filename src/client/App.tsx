@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { getBoard } from "../shared/board/index.js";
-import type { GameConfig, Seat } from "../shared/engine/index.js";
+import type { GameConfig, PublicState, Seat } from "../shared/engine/index.js";
 import { resortFestivals } from "../shared/engine/index.js";
 import type { RoomConfig, RoomCredentials } from "../shared/protocol/index.js";
 import {
@@ -117,26 +117,109 @@ function MatchViewSlot(props: MatchViewProps) {
   );
 }
 
+function HelpDialogErrorFallback({
+  onRetry,
+  onClose,
+}: {
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  useLocale();
+  const ref = useModalDialog(true, onClose, { restoreFocus: true });
+  return (
+    <dialog
+      ref={ref}
+      className="pause-dialog pause-dialog--loading"
+      aria-labelledby="help-load-error-heading"
+      onCancel={handleDialogCancel(onClose)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.stopPropagation();
+      }}
+    >
+      <header className="toy-plate pause-loading-head">
+        <h2 id="help-load-error-heading" className="stroked">
+          {t("Comment jouer", "How to play", "Cách chơi")}
+        </h2>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("Fermer les règles", "Close rules", "Đóng luật chơi")}
+          onClick={onClose}
+        >
+          <Icon name="close" size={23} />
+        </button>
+      </header>
+      <div className="scene-loading" role="alert">
+        <p>
+          {t(
+            "Impossible de charger les règles. Vérifiez votre connexion puis réessayez.",
+            "Could not load the rules. Check your connection and try again.",
+            "Không thể tải hướng dẫn chơi. Hãy kiểm tra kết nối rồi thử lại.",
+          )}
+        </p>
+        <div className="match-load-error-actions">
+          <button type="button" className="button primary" onClick={onRetry}>
+            {t("Réessayer", "Retry", "Thử lại")}
+          </button>
+          <button type="button" className="button secondary" onClick={onClose}>
+            {t("Fermer", "Close", "Đóng")}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function reloadForChunkRetry(): boolean {
+  if (typeof window !== "undefined") {
+    try {
+      window.location.reload();
+      return true;
+    } catch {
+      // Fall back when navigation is unavailable.
+    }
+  }
+  return false;
+}
+
 function HelpDialogSlot(props: HelpDialogProps) {
   const [Dialog, setDialog] = useState<ComponentType<HelpDialogProps> | null>(
     () => loadedHelpDialog(),
   );
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (Dialog) return;
+    if (!props.open) setFailed(false);
+  }, [props.open]);
+
+  useEffect(() => {
+    if (Dialog || failed || !props.open) return;
     let active = true;
     loadHelpDialog().then(
       (mod) => {
         if (active) setDialog(() => mod.default);
       },
-      () => {},
+      () => {
+        if (active) setFailed(true);
+      },
     );
     return () => {
       active = false;
     };
-  }, [Dialog]);
+  }, [Dialog, failed, props.open]);
 
-  return Dialog ? <Dialog {...props} /> : null;
+  if (Dialog) return <Dialog {...props} />;
+  if (failed && props.open) {
+    return (
+      <HelpDialogErrorFallback
+        onRetry={() => {
+          if (!reloadForChunkRetry()) setFailed(false);
+        }}
+        onClose={props.onClose}
+      />
+    );
+  }
+  return null;
 }
 
 const SpectatorBar = lazy(() =>
@@ -228,13 +311,7 @@ function App() {
   }, [credentials]);
   function retryMatchLoad() {
     setMatchRetryKey((key) => key + 1);
-    if (typeof window !== "undefined") {
-      try {
-        window.location.reload();
-      } catch {
-        // Fall back to re-mounting the lazy boundary when navigation is unavailable.
-      }
-    }
+    reloadForChunkRetry();
   }
   const [name, setName] = useState(() => {
     try {
@@ -565,6 +642,23 @@ function App() {
   }
   const game = viewState ?? serverState;
   const currentGameId = game?.gameId ?? null;
+  const gameStatus = game?.status ?? null;
+  const previousMatchRef = useRef<{
+    gameId: string | null;
+    status: PublicState["status"] | null;
+  }>({ gameId: null, status: null });
+  useEffect(() => {
+    const previous = previousMatchRef.current;
+    previousMatchRef.current = { gameId: currentGameId, status: gameStatus };
+    if (
+      currentGameId === null ||
+      currentGameId !== previous.gameId ||
+      (gameStatus === "finished" && previous.status !== "finished") ||
+      (gameStatus === "active" && previous.status === "finished")
+    ) {
+      setSelection(null);
+    }
+  }, [currentGameId, gameStatus]);
   const selected =
     selection && selection.gameId === currentGameId ? selection.tile : null;
   const selectTile = (tile: number) =>
