@@ -345,40 +345,6 @@
   font-size: 16px;
 }
 
-.settings-credits {
-  margin-top: 18px;
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-.settings-credits summary {
-  width: fit-content;
-  color: var(--nuit);
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.settings-credits h3 {
-  margin: 14px 0 4px;
-  color: var(--nuit);
-  font-size: 15px;
-}
-
-.settings-credits p {
-  margin: 0 0 6px;
-  color: var(--nuit-soft);
-}
-
-.settings-credits ul {
-  margin: 0;
-  padding-left: 18px;
-}
-
-.settings-credits a {
-  color: var(--violet-deep);
-}
-
 .settings-description,
 .settings-shortcuts p {
   margin: 14px 0 0;

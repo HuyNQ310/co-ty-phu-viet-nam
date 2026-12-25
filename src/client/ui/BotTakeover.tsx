@@ -1,9 +1,5 @@
 import { useId } from "react";
-import type {
-  PlayerState,
-  PublicState,
-  Seat,
-} from "../../shared/engine/index.js";
+import type { PlayerState, PublicState } from "../../shared/engine/index.js";
 import type { LobbyState } from "../../shared/protocol/index.js";
 import { useLocale } from "../i18n.js";
 import { money } from "./board-display.js";
@@ -11,12 +7,6 @@ import { botDifficultyName } from "./bot-display.js";
 import Icon from "./Icon.js";
 import PlayerAvatar from "./PlayerAvatar.js";
 import "./BotTakeover.css";
-
-/** True when a seated human player is currently disconnected from the room. */
-export function isOffline(lobby: LobbyState | null, seat: Seat): boolean {
-  const entry = lobby?.seats.find((candidate) => candidate.seat === seat);
-  return entry?.control === "human" && !entry.online;
-}
 
 /** Active bots whose seat can be handed to a friend joining the room. */
 export function replaceableBots(state: PublicState): PlayerState[] {

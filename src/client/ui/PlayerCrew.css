@@ -71,9 +71,3 @@
     transform: translateY(calc(var(--sink) + 6%));
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-reduced-motion="system"] .player-crew > span {
-    animation: none;
-  }
-}

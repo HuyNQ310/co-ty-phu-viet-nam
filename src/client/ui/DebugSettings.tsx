@@ -85,7 +85,7 @@ export default function DebugSettings({
             </div>
             <div>
               <dt>{t("Service de jeu", "Game service", "Dịch vụ trò chơi")}</dt>
-              <dd>polytour</dd>
+              <dd>{roomDebug?.diagnostics?.worker.worker ?? "Cờ Tỷ Phú"}</dd>
             </div>
             <div>
               <dt>{t("Hôte", "Host", "Máy chủ")}</dt>

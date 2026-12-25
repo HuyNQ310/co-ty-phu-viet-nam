@@ -34,7 +34,7 @@ import type { MatchClockState } from "./match-clock.js";
 import NetworkStatus from "./NetworkStatus.js";
 import { PartyShow } from "./PartyShow.js";
 import type { SettingsTab } from "./PauseMenu.js";
-import PauseMenuLoading from "./PauseMenuLoading.js";
+import { PauseMenuSlot } from "./PauseMenuLoading.js";
 import PlayerHud from "./PlayerHud.js";
 import RandomnessPanel from "./RandomnessPanel.js";
 import {
@@ -61,7 +61,6 @@ import "./ToolDrawer.css";
 export { MATCH_PICTURES } from "./match-pictures.js";
 
 const BoardScene = lazy(() => import("../scene/BoardScene.js"));
-const PauseMenu = lazy(loadPauseMenu);
 const CardMoment = lazy(() => import("./CardMoment.js"));
 const CityCard = lazy(() => import("./CityCard.js"));
 const DecisionPanel = lazy(() => import("./DecisionPanel.js"));
@@ -585,7 +584,9 @@ export default function MatchView({
   function closeTools() {
     setTool(null);
     setInspectorOpen(false);
-    overlayTrigger.current?.focus();
+    const trigger = overlayTrigger.current;
+    overlayTrigger.current = null;
+    trigger?.focus();
   }
   function inspectTile(tile: number) {
     if (salePending) {
@@ -648,18 +649,26 @@ export default function MatchView({
     return () => cancelAnimationFrame(frame);
   }, [tool]);
   useEffect(() => {
+    if (tool === null && !inspectorOpen) return;
     const closeOverlays = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setTool(null);
-        setInspectorOpen(false);
-        overlayTrigger.current?.focus();
+      if (event.key !== "Escape") return;
+      if (document.querySelector("dialog[open]")) return;
+      try {
+        if (document.querySelector("[popover]:popover-open")) return;
+      } catch {
+        // Ignore unsupported :popover-open selector in older engines.
       }
+      const trigger = overlayTrigger.current;
+      overlayTrigger.current = null;
+      setTool(null);
+      setInspectorOpen(false);
+      trigger?.focus();
     };
     window.addEventListener("keydown", closeOverlays);
     return () => {
       window.removeEventListener("keydown", closeOverlays);
     };
-  }, []);
+  }, [tool, inspectorOpen]);
   const botRoster = useMemo(
     () =>
       authoritative.status === "active" ? replaceableBots(authoritative) : [],
@@ -780,7 +789,7 @@ export default function MatchView({
           )}
         </div>
       )}
-      <Weather state={game} />
+      <Weather state={game} showLabel={!podium} />
       <WorldNotice state={game} />
       <Suspense fallback={null}>
         <CardMoment obscured={pauseOpen} ownSeat={sharedScreen ? null : own} />
@@ -1289,61 +1298,50 @@ export default function MatchView({
         />
       )}
       {pauseOpen && (
-        <Suspense
-          fallback={
-            <PauseMenuLoading
-              settings={pauseSettingsTab !== undefined}
-              inGame
-              onClose={() => setPauseOpen(false)}
-            />
+        <PauseMenuSlot
+          initialSettingsTab={pauseSettingsTab}
+          rules={{ config, disabled: true, onChange: () => {} }}
+          willPause={menuPauses}
+          returnFocus={overlayTrigger}
+          game={authoritative}
+          mySeats={mySeats}
+          blocked={pauseBlocked}
+          solo={solo}
+          error={room.error}
+          onRequestPause={() => {
+            if (pauseSeat !== null)
+              room.act({ type: "RequestPause" }, pauseSeat);
+          }}
+          onVote={(seat, accept) =>
+            room.act({ type: "VotePause", accept }, seat)
           }
-        >
-          <PauseMenu
-            initialSettingsTab={pauseSettingsTab}
-            rules={{ config, disabled: true, onChange: () => {} }}
-            willPause={menuPauses}
-            returnFocus={overlayTrigger}
-            game={authoritative}
-            mySeats={mySeats}
-            blocked={pauseBlocked}
-            solo={solo}
-            error={room.error}
-            onRequestPause={() => {
-              if (pauseSeat !== null)
-                room.act({ type: "RequestPause" }, pauseSeat);
-            }}
-            onVote={(seat, accept) =>
-              room.act({ type: "VotePause", accept }, seat)
-            }
-            onResume={() => {
-              if (pauseSeat !== null)
-                room.act({ type: "ResumeGame" }, pauseSeat);
-              setPauseOpen(false);
-            }}
-            onClose={() => {
-              setPauseOpen(false);
-            }}
-            onLeave={() => {
-              setPauseOpen(false);
-              onLeave();
-            }}
-            onViewReset={onViewReset}
-            zoomAvailable={boardZoomAvailable}
-            streamer={streamer}
-            onStreamerChange={onStreamerChange}
-            debugAvailable={debug}
-            connection={room.connection}
-            ping={cloudflarePing}
-            roomDebug={room.roomDebug}
-            ownSeat={own}
-            onDebugActiveChange={room.setDebugActive}
-            bank={{
-              received: authoritative.bankReceived,
-              paidOut: authoritative.bankPaidOut,
-              balance: authoritative.bankReceived - authoritative.bankPaidOut,
-            }}
-          />
-        </Suspense>
+          onResume={() => {
+            if (pauseSeat !== null) room.act({ type: "ResumeGame" }, pauseSeat);
+            setPauseOpen(false);
+          }}
+          onClose={() => {
+            setPauseOpen(false);
+          }}
+          onLeave={() => {
+            setPauseOpen(false);
+            onLeave();
+          }}
+          onViewReset={onViewReset}
+          zoomAvailable={boardZoomAvailable}
+          streamer={streamer}
+          onStreamerChange={onStreamerChange}
+          debugAvailable={debug}
+          connection={room.connection}
+          ping={cloudflarePing}
+          roomDebug={room.roomDebug}
+          ownSeat={own}
+          onDebugActiveChange={room.setDebugActive}
+          bank={{
+            received: authoritative.bankReceived,
+            paidOut: authoritative.bankPaidOut,
+            balance: authoritative.bankReceived - authoritative.bankPaidOut,
+          }}
+        />
       )}
       {debug && getBoard(game.config).length === 32 && (
         <div id="frame-monitor" className="frame-monitor">

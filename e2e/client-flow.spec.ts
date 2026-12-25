@@ -330,12 +330,12 @@ test.describe("low graphics", () => {
     const lowBox = await lowGraphics.locator("..").boundingBox();
     expect(highBox).not.toBeNull();
     expect(lowBox).not.toBeNull();
-    expect(highBox?.y).toBe(lowBox?.y);
-    expect((highBox?.x ?? 0) + (highBox?.width ?? 0)).toBeLessThan(
-      lowBox?.x ?? 0,
+    expect(lowBox?.y).toBe(highBox?.y);
+    expect((lowBox?.x ?? 0) + (lowBox?.width ?? 0)).toBeLessThan(
+      highBox?.x ?? 0,
     );
     await lowGraphics.focus();
-    await lowGraphics.press("ArrowLeft");
+    await lowGraphics.press("ArrowRight");
     await expect(highGraphics).toBeChecked();
     await expect(lowGraphics).not.toBeChecked();
     await expectGraphics(false);
@@ -359,7 +359,7 @@ test.describe("low graphics", () => {
       .poll(async () => (await rendering(true)).idleFrames)
       .toBeGreaterThan(0);
     await openVideoSettings();
-    await highGraphics.press("ArrowRight");
+    await highGraphics.press("ArrowLeft");
     await expect(lowGraphics).toBeChecked();
     await expect(highGraphics).not.toBeChecked();
     await expect(toolbarGraphics).toHaveCount(0);

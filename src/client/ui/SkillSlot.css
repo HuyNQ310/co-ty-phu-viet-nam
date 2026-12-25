@@ -41,7 +41,14 @@
   .player-roster[data-crowded="true"]
     .player-card[data-rank="0"][data-corner^="bottom"]
     .skill-slot {
-    bottom: calc(100% + 112px);
+    bottom: calc(var(--hang) + 100% + 26px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="bottom-left"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="bottom-left"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 84px);
   }
   .player-roster[data-crowded="true"]
     .player-card[data-rank="1"][data-corner^="bottom"]
@@ -51,7 +58,21 @@
   .player-roster[data-crowded="true"]
     .player-card[data-rank="0"][data-corner^="top"]
     .skill-slot {
-    top: calc(100% + 112px);
+    top: calc(var(--hang) + 100% + 26px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="top-left"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="top-left"]
+    .skill-slot {
+    top: calc(var(--hang) + 100% + 84px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="top-right"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="top-right"]
+    .skill-slot {
+    top: calc(var(--hang) + 100% + 84px);
   }
   .player-roster[data-crowded="true"]
     .player-card[data-rank="1"][data-corner^="top"]
@@ -182,12 +203,19 @@
     .player-card[data-corner="bottom-right"]
     .skill-slot {
     right: 0;
-    bottom: calc(100% + 82px);
+    bottom: calc(100% + 124px);
   }
   .player-roster[data-crowded="true"]
     .player-card[data-rank="0"][data-corner="bottom-right"]
     .skill-slot {
-    bottom: calc(100% + 180px);
+    bottom: calc(var(--hang) + 100% + 124px);
+  }
+  .player-roster[data-crowded="true"]:has(
+      .player-card[data-rank="1"][data-corner="bottom-right"] .skill-slot
+    )
+    .player-card[data-rank="0"][data-corner="bottom-right"]
+    .skill-slot {
+    bottom: calc(var(--hang) + 100% + 182px);
   }
   /* Speech leaves room for the card it would otherwise cover. */
   .player-card:has(.skill-slot)[data-corner^="bottom"] .player-speech {

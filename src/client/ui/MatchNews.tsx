@@ -102,8 +102,8 @@ export default function MatchNews({
         setShown({ key: ++key, news });
         timer = setTimeout(clear, NEWS_MS);
       },
-      cancel: () => {},
-      snap: () => {},
+      cancel: clear,
+      snap: clear,
     });
     return () => {
       clear();

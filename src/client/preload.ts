@@ -1,8 +1,21 @@
 /* Lazy match chunk loader and idle prefetcher.
    Adapted from Polytour (Apache-2.0); see NOTICE. */
 
-let view: Promise<typeof import("./ui/MatchView.js")> | undefined;
-let pauseMenu: Promise<typeof import("./ui/PauseMenu.js")> | undefined;
+type MatchViewModule = typeof import("./ui/MatchView.js");
+type PauseMenuModule = typeof import("./ui/PauseMenu.js");
+type HelpDialogModule = typeof import("./ui/HelpDialog.js");
+
+let view: Promise<MatchViewModule> | undefined;
+let viewLoaded: MatchViewModule | undefined;
+let pauseMenu: Promise<PauseMenuModule> | undefined;
+let pauseMenuLoaded: PauseMenuModule | undefined;
+let helpDialog: Promise<HelpDialogModule> | undefined;
+let helpDialogLoaded: HelpDialogModule | undefined;
+
+/** Returns the already-loaded MatchView component, or null if still loading. */
+export function loadedMatchView() {
+  return viewLoaded?.default ?? null;
+}
 
 /**
  * The match's own interface, asked for once. A browser never asks again for a
@@ -10,14 +23,54 @@ let pauseMenu: Promise<typeof import("./ui/PauseMenu.js")> | undefined;
  * only a new page repairs that.
  */
 export function loadMatchView() {
-  view ??= import("./ui/MatchView.js");
+  view ??= import("./ui/MatchView.js")
+    .then((mod) => {
+      viewLoaded = mod;
+      return mod;
+    })
+    .catch((error) => {
+      view = undefined;
+      throw error;
+    });
   return view;
+}
+
+/** Returns the already-loaded PauseMenu component, or null if still loading. */
+export function loadedPauseMenu() {
+  return pauseMenuLoaded?.default ?? null;
 }
 
 /** Shared lazy loader for the pause and settings dialog chunk. */
 export function loadPauseMenu() {
-  pauseMenu ??= import("./ui/PauseMenu.js");
+  pauseMenu ??= import("./ui/PauseMenu.js")
+    .then((mod) => {
+      pauseMenuLoaded = mod;
+      return mod;
+    })
+    .catch((error) => {
+      pauseMenu = undefined;
+      throw error;
+    });
   return pauseMenu;
+}
+
+/** Returns the already-loaded HelpDialog component, or null if still loading. */
+export function loadedHelpDialog() {
+  return helpDialogLoaded?.default ?? null;
+}
+
+/** Lazy loader for the HelpDialog chunk. */
+export function loadHelpDialog() {
+  helpDialog ??= import("./ui/HelpDialog.js")
+    .then((mod) => {
+      helpDialogLoaded = mod;
+      return mod;
+    })
+    .catch((error) => {
+      helpDialog = undefined;
+      throw error;
+    });
+  return helpDialog;
 }
 
 const pictures: HTMLImageElement[] = [];
@@ -50,9 +103,10 @@ export function preloadMatch() {
     });
   void (async () => {
     await idle();
-    await loadPauseMenu();
-    await idle();
-    const { MATCH_PICTURES } = await loadMatchView();
+    const [, { MATCH_PICTURES }] = await Promise.all([
+      loadPauseMenu(),
+      loadMatchView(),
+    ]);
     for (const url of MATCH_PICTURES) {
       await idle();
       await fetchPicture(url);

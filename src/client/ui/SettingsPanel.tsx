@@ -2,7 +2,6 @@ import { motion } from "motion/react";
 import {
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -68,8 +67,6 @@ export type SettingsPanelProps = {
   bank: { received: number; paidOut: number; balance: number } | null;
   /** The room rules, when this screen belongs to a room. Null on the home screen. */
   rules?: RoomSettingsProps | null;
-  /** Lets the dialog shell size itself for the tab in view. */
-  onTabChange?: (tab: SettingsTab) => void;
 };
 
 /**
@@ -91,7 +88,6 @@ export default function SettingsPanel({
   onDebugActiveChange,
   bank,
   rules = null,
-  onTabChange,
 }: SettingsPanelProps) {
   const { locale, setLocale, t } = useLocale();
   const { reducedMotion } = useDirector();
@@ -106,9 +102,6 @@ export default function SettingsPanel({
   const [selectedTab, setTab] = useState<SettingsTab>(initialTab);
   // A tab this screen does not offer falls back to the first one it has.
   const tab = tabs.includes(selectedTab) ? selectedTab : (tabs[0] ?? "video");
-  useEffect(() => {
-    onTabChange?.(tab);
-  }, [tab, onTabChange]);
   const tabRefs = useRef<
     Partial<Record<SettingsTab, HTMLButtonElement | null>>
   >({});

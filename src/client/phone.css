@@ -96,7 +96,13 @@
     height: 14px;
   }
   .game-shell .skill-moment-banner {
-    top: calc(var(--head) + var(--roster-height) + 8px);
+    top: calc(
+      var(--head) +
+      var(--roster-height) +
+      var(--notes-space, 0px) +
+      var(--hunt-space, 0px) +
+      8px
+    );
     font-size: 12px;
     padding: 6px 12px;
   }
@@ -201,8 +207,8 @@
 }
 @media (max-width: 1050px) and (max-height: 700px) {
   .game-shell {
-    --seat-height: 37px;
-    --seat-gap: 5px;
+    --seat-height: 36px;
+    --seat-gap: 6px;
     --head: calc(92px + var(--safe-t));
     --foot: calc(94px + var(--safe-b));
   }
@@ -419,16 +425,26 @@
     white-space: normal;
   }
   .game-shell:has(.wanted-poster) {
-    --hunt-space: 36px;
+    --hunt-space: 38px;
   }
   .game-shell .wanted-poster:not([open]) {
-    top: calc(var(--head) + var(--roster-height) + 1px);
+    top: calc(
+      var(--head) +
+      var(--roster-height) +
+      var(--notes-space, 0px) +
+      4px
+    );
     left: 50%;
     transform: translateX(-50%);
     width: max-content;
   }
   .game-shell .board-stage {
-    top: calc(var(--head) + var(--roster-height) + var(--hunt-space));
+    top: calc(
+      var(--head) +
+      var(--roster-height) +
+      var(--notes-space, 0px) +
+      var(--hunt-space)
+    );
   }
 }
 @media (max-width: 1050px) and (orientation: landscape) {

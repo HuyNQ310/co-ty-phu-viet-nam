@@ -17,6 +17,7 @@ import {
 import { unlockSound } from "../sound.js";
 import Icon from "./Icon.js";
 import PlayerCrew from "./PlayerCrew.js";
+import "./AudioSettings.css";
 
 const STEP = 0.05;
 

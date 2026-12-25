@@ -65,6 +65,9 @@ export default function HelpDialog({
       aria-labelledby="help-heading"
       onCancel={onClose}
       onClose={onClose}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.stopPropagation();
+      }}
     >
       <header className="help-top toy-plate">
         <div>

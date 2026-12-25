@@ -3,7 +3,7 @@ export function placeSkill(layer: HTMLElement) {
   const shell = layer.closest(".game-shell");
   if (!shell) return;
   const controls = shell.querySelectorAll<HTMLElement>(
-    ".game-tools,.match-topbar,.world-notice,.turn-strip",
+    ".game-tools,.match-topbar,.world-notice",
   );
   const place = () => {
     const compact = window.matchMedia("(max-width: 1050px)").matches;

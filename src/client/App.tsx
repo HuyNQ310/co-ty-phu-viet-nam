@@ -1,4 +1,6 @@
 import {
+  type ComponentProps,
+  type ComponentType,
   lazy,
   Suspense,
   useEffect,
@@ -28,6 +30,14 @@ import {
 } from "./net/room.js";
 import { useCloudflarePing } from "./net/use-cloudflare-ping.js";
 import {
+  loadedHelpDialog,
+  loadedMatchView,
+  loadHelpDialog,
+  loadMatchView,
+  loadPauseMenu,
+  preloadMatch,
+} from "./preload.js";
+import {
   clearAllCustomGlbs,
   EMPTY_GLB_IDS,
   initialGlbIds,
@@ -36,15 +46,17 @@ import { updateSettings, useSettings } from "./settings/store.js";
 import { unlockSound } from "./sound.js";
 import ActionButton from "./ui/ActionButton.js";
 import { initialLooks } from "./ui/Characters.js";
+import type HelpDialog from "./ui/HelpDialog.js";
 import Home, { type HomeFormError } from "./ui/Home.js";
 import Icon from "./ui/Icon.js";
 import InvitationEntry from "./ui/InvitationEntry.js";
 import Lobby from "./ui/Lobby.js";
 import Logo from "./ui/Logo.js";
 import MatchLoadBoundary from "./ui/MatchLoadBoundary.js";
+import type MatchView from "./ui/MatchView.js";
 import NetworkStatus from "./ui/NetworkStatus.js";
 import type { SettingsTab } from "./ui/PauseMenu.js";
-import PauseMenuLoading from "./ui/PauseMenuLoading.js";
+import { PauseMenuSlot } from "./ui/PauseMenuLoading.js";
 import { ReactionFlight } from "./ui/Reactions.js";
 import ReconnectButton from "./ui/ReconnectButton.js";
 import { RoomChat } from "./ui/RoomChat.js";
@@ -68,11 +80,64 @@ const BoardScene = lazy(() => import("./scene/BoardScene.js"));
 const CheerBurst = lazy(() =>
   import("./ui/CheerBurst.js").then((m) => ({ default: m.CheerBurst })),
 );
-const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 
-import { loadMatchView, loadPauseMenu, preloadMatch } from "./preload.js";
+type MatchViewProps = ComponentProps<typeof MatchView>;
+type HelpDialogProps = ComponentProps<typeof HelpDialog>;
 
-const PauseMenu = lazy(loadPauseMenu);
+function MatchViewSlot(props: MatchViewProps) {
+  const { t } = useLocale();
+  const [View, setView] = useState<ComponentType<MatchViewProps> | null>(() =>
+    loadedMatchView(),
+  );
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    if (View || error) return;
+    let active = true;
+    loadMatchView().then(
+      (mod) => {
+        if (active) setView(() => mod.default);
+      },
+      (err) => {
+        if (active) setError(err);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [View, error]);
+
+  if (error) throw error;
+  if (View) return <View {...props} />;
+  return (
+    <div className="scene-loading">
+      <span className="spinner" />
+      {t("Votre plateau prend place…", "Loading board…", "Đang tải bàn cờ…")}
+    </div>
+  );
+}
+
+function HelpDialogSlot(props: HelpDialogProps) {
+  const [Dialog, setDialog] = useState<ComponentType<HelpDialogProps> | null>(
+    () => loadedHelpDialog(),
+  );
+
+  useEffect(() => {
+    if (Dialog) return;
+    let active = true;
+    loadHelpDialog().then(
+      (mod) => {
+        if (active) setDialog(() => mod.default);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [Dialog]);
+
+  return Dialog ? <Dialog {...props} /> : null;
+}
 
 const SpectatorBar = lazy(() =>
   import("./ui/SpectatorBar.js").then((m) => ({ default: m.SpectatorBar })),
@@ -121,7 +186,6 @@ function WelcomeCharacterErrorFallback({ onClose }: { onClose: () => void }) {
 function App() {
   const watch = new URLSearchParams(window.location.search).has("watch");
   useLocale();
-  const [LazyMatchView, setLazyMatchView] = useState(() => lazy(loadMatchView));
   const [matchRetryKey, setMatchRetryKey] = useState(0);
   const [invitationCode, setInvitationCode] = useState<string | null>(
     () =>
@@ -163,7 +227,6 @@ function App() {
       });
   }, [credentials]);
   function retryMatchLoad() {
-    setLazyMatchView(() => lazy(loadMatchView));
     setMatchRetryKey((key) => key + 1);
     if (typeof window !== "undefined") {
       try {
@@ -213,8 +276,11 @@ function App() {
   const [loading, setLoading] = useState(false);
   const entering = useRef(false);
   const [formError, setFormError] = useState<HomeFormError>(null);
-  // Null follows the active pawn; an explicit inspection stays pinned.
-  const [selected, setSelected] = useState<number | null>(null);
+  // Null follows the active pawn; an explicit inspection stays pinned to its match.
+  const [selection, setSelection] = useState<{
+    gameId: string | null;
+    tile: number;
+  } | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpLoaded, setHelpLoaded] = useState(false);
   const [welcomeCharacterOpen, setWelcomeCharacterOpen] = useState(false);
@@ -253,7 +319,7 @@ function App() {
     setWelcomeCharacterOpen(false);
     setConfig((current) => ({ ...current, randomnessMode: "secure" }));
     director.reset(null);
-    setSelected(null);
+    setSelection(null);
     window.history.replaceState(null, "", window.location.pathname);
     setFormError({ from: "play", message: reason });
   });
@@ -408,6 +474,7 @@ function App() {
     entering.current = true;
     setLoading(true);
     setFormError(null);
+    void loadMatchView().catch(() => {});
     try {
       const entered = await enterRoom(
         cleanName,
@@ -468,7 +535,7 @@ function App() {
     setWelcomeCharacterOpen(false);
     setConfig((current) => ({ ...current, randomnessMode: "secure" }));
     director.reset(null);
-    setSelected(null);
+    setSelection(null);
     window.history.replaceState(null, "", window.location.pathname);
     return true;
   }
@@ -497,6 +564,11 @@ function App() {
     }
   }
   const game = viewState ?? serverState;
+  const currentGameId = game?.gameId ?? null;
+  const selected =
+    selection && selection.gameId === currentGameId ? selection.tile : null;
+  const selectTile = (tile: number) =>
+    setSelection({ gameId: currentGameId, tile });
   const isGame = credentials && game;
   const activeScreen =
     watchCode !== null && !credentials
@@ -583,7 +655,7 @@ function App() {
           <BoardFallback
             state={null}
             config={previewConfig}
-            onSelect={setSelected}
+            onSelect={selectTile}
           />
         </Suspense>
       }
@@ -603,7 +675,7 @@ function App() {
           glbIds={credentials ? lobbyGlbIds : undefined}
           customGlbSeats={credentials ? lobbyCustomGlbSeats : undefined}
           selected={null}
-          onSelect={setSelected}
+          onSelect={selectTile}
           preview
           zoom={zoom}
           viewResetKey={viewResetKey}
@@ -764,42 +836,30 @@ function App() {
           onRetry={retryMatchLoad}
           onLeave={() => void leave()}
         >
-          <Suspense
-            fallback={
-              <div className="scene-loading">
-                <span className="spinner" />
-                {t(
-                  "Votre plateau prend place…",
-                  "Loading board…",
-                  "Đang tải bàn cờ…",
-                )}
-              </div>
-            }
-          >
-            <LazyMatchView
-              game={game}
-              credentials={credentials}
-              room={room}
-              config={config}
-              selected={selected ?? activePosition ?? null}
-              onSelect={setSelected}
-              viewResetKey={viewResetKey}
-              onViewReset={resetBoardView}
-              streamer={streamer}
-              onStreamerChange={changeStreamer}
-              copied={copied}
-              copyRoom={copyRoom}
-              copiedWatch={copiedWatch}
-              copyWatch={copyWatch}
-              onLeave={() => void leave()}
-              onHelp={() => {
-                setHelpLoaded(true);
-                setHelpOpen(true);
-              }}
-              debug={debug}
-              cloudflarePing={cloudflarePing}
-            />
-          </Suspense>
+          <MatchViewSlot
+            key={matchRetryKey}
+            game={game}
+            credentials={credentials}
+            room={room}
+            config={config}
+            selected={selected ?? activePosition ?? null}
+            onSelect={selectTile}
+            viewResetKey={viewResetKey}
+            onViewReset={resetBoardView}
+            streamer={streamer}
+            onStreamerChange={changeStreamer}
+            copied={copied}
+            copyRoom={copyRoom}
+            copiedWatch={copiedWatch}
+            copyWatch={copyWatch}
+            onLeave={() => void leave()}
+            onHelp={() => {
+              setHelpLoaded(true);
+              setHelpOpen(true);
+            }}
+            debug={debug}
+            cloudflarePing={cloudflarePing}
+          />
         </MatchLoadBoundary>
       )}
       {room.reactions.map((event) => (
@@ -898,14 +958,12 @@ function App() {
         </div>
       )}
       {helpLoaded && (
-        <Suspense fallback={null}>
-          <HelpDialog
-            open={helpOpen}
-            onClose={() => setHelpOpen(false)}
-            mode={config.randomnessMode}
-            config={game?.config ?? previewConfig}
-          />
-        </Suspense>
+        <HelpDialogSlot
+          open={helpOpen}
+          onClose={() => setHelpOpen(false)}
+          mode={config.randomnessMode}
+          config={game?.config ?? previewConfig}
+        />
       )}
       {!credentials && welcomeCharacterOpen && (
         <SceneBoundary
@@ -924,54 +982,45 @@ function App() {
         </SceneBoundary>
       )}
       {!isGame && homeSettingsTab !== null && (
-        <Suspense
-          fallback={
-            <PauseMenuLoading
-              settings
-              onClose={() => setHomeSettingsTab(null)}
-            />
+        <PauseMenuSlot
+          game={null}
+          initialSettingsTab={homeSettingsTab}
+          mySeats={[]}
+          blocked={false}
+          solo={false}
+          onRequestPause={() => {}}
+          onVote={() => {}}
+          onResume={() => {}}
+          error={null}
+          onClose={() => setHomeSettingsTab(null)}
+          onLeave={() => {}}
+          onViewReset={resetBoardView}
+          zoomAvailable={previewZoomAvailable}
+          streamer={streamer}
+          onStreamerChange={changeStreamer}
+          debugAvailable={debug}
+          connection={room.connection}
+          ping={cloudflarePing}
+          roomDebug={credentials ? room.roomDebug : null}
+          ownSeat={room.you?.seat ?? null}
+          onDebugActiveChange={room.setDebugActive}
+          bank={null}
+          rules={
+            room.lobby
+              ? {
+                  config,
+                  disabled: !leader || roomOffline,
+                  onChange: setConfig,
+                  save: leader
+                    ? {
+                        dirty: settingsDirty,
+                        onSave: () => room.settings(config),
+                      }
+                    : undefined,
+                }
+              : null
           }
-        >
-          <PauseMenu
-            game={null}
-            initialSettingsTab={homeSettingsTab}
-            mySeats={[]}
-            blocked={false}
-            solo={false}
-            onRequestPause={() => {}}
-            onVote={() => {}}
-            onResume={() => {}}
-            error={null}
-            onClose={() => setHomeSettingsTab(null)}
-            onLeave={() => {}}
-            onViewReset={resetBoardView}
-            zoomAvailable={previewZoomAvailable}
-            streamer={streamer}
-            onStreamerChange={changeStreamer}
-            debugAvailable={debug}
-            connection={room.connection}
-            ping={cloudflarePing}
-            roomDebug={credentials ? room.roomDebug : null}
-            ownSeat={room.you?.seat ?? null}
-            onDebugActiveChange={room.setDebugActive}
-            bank={null}
-            rules={
-              room.lobby
-                ? {
-                    config,
-                    disabled: !leader || roomOffline,
-                    onChange: setConfig,
-                    save: leader
-                      ? {
-                          dirty: settingsDirty,
-                          onSave: () => room.settings(config),
-                        }
-                      : undefined,
-                  }
-                : null
-            }
-          />
-        </Suspense>
+        />
       )}
       {!isGame && debug && (
         <div className="lobby-debug-bar">

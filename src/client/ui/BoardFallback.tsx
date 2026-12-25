@@ -13,6 +13,7 @@ import {
   isDisplayedPowerCut,
   money,
   PLAYER_COLORS,
+  PLAYER_TEXTS,
   TILE_ICONS,
   tileColor,
   tileName,
@@ -99,11 +100,19 @@ export default function BoardFallback({
             <strong>
               {isVietnamBoard()
                 ? side === 10
-                  ? "Dọc miền Việt Nam"
-                  : "Xuyên Việt"
+                  ? t("Dọc miền Việt Nam", "Along Vietnam", "Dọc miền Việt Nam")
+                  : t("Xuyên Việt", "Across Vietnam", "Xuyên Việt")
                 : side === 10
-                  ? "Hành trình sáu người"
-                  : "Vòng quanh thế giới"}
+                  ? t(
+                      "Escapade à six",
+                      "Six-seat journey",
+                      "Hành trình sáu người",
+                    )
+                  : t(
+                      "Tour du monde",
+                      "Around the world",
+                      "Vòng quanh thế giới",
+                    )}
             </strong>
             <small>
               {side * 4} {t("cases", "tiles", "ô")} ·{" "}
@@ -254,9 +263,7 @@ export default function BoardFallback({
               </div>
             )}
             <b
-              style={
-                owner != null ? { color: PLAYER_COLORS[owner] } : undefined
-              }
+              style={owner != null ? { color: PLAYER_TEXTS[owner] } : undefined}
             >
               {state && saleTargets?.includes(tile.index)
                 ? `+${money(propertyRefund(state, tile.index))}`

@@ -234,7 +234,13 @@ export function eventCopy(event: WorldEvent, state: PublicState) {
       ];
   }
 }
-export function Weather({ state }: { state: PublicState }) {
+export function Weather({
+  state,
+  showLabel = true,
+}: {
+  state: PublicState;
+  showLabel?: boolean;
+}) {
   const { lighting } = useSettings();
   const night = nightAt(lighting, state.round);
   const sky = skyFor(state);
@@ -285,62 +291,64 @@ export function Weather({ state }: { state: PublicState }) {
           </svg>
         )}
       </div>
-      <div className="weather-label" data-sky={sky}>
-        <svg width="23" height="22" viewBox="0 0 28 26" aria-hidden="true">
-          {snow ? (
-            <path
-              stroke="#d6f6ff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              d="M14 2v22M4 7l20 12M4 19 24 7M10 5l4 4 4-4m-8 16 4-4 4 4"
-            />
-          ) : sky === "clear" && night ? (
-            <path
-              fill="#ffeebe"
-              d="M20 21A11 11 0 0 1 10 2a10 10 0 0 0 10 19"
-            />
-          ) : (
-            <>
-              {(sky === "clear" || sky === "cloudy") && (
-                <g
-                  fill="#ffd053"
-                  stroke="#ffb128"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                >
-                  <circle cx="13" cy="12" r="6" />
-                  <path d="M13 1v2m0 18v2M2 12h2m18 0h2M5 4l2 2m12 12 2 2M5 20l2-2M19 6l2-2" />
-                </g>
-              )}
-              {sky !== "clear" && (
-                <path
-                  fill="#ecf9ff"
-                  stroke="#86b4d1"
-                  strokeWidth="1.3"
-                  d="M6 18a5 5 0 0 1 0-10 8 8 0 0 1 15 1 4.5 4.5 0 0 1 0 9Z"
-                />
-              )}
-              {sky === "rain" && (
-                <path
-                  d="M8 20l-2 4m9-4-2 4m9-4-2 4"
-                  stroke="#48caff"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              )}
-              {sky === "storm" && !snow && (
-                <path d="M14 12h5l-4 6h4l-9 8 3-6H9Z" fill="#ffbc28" />
-              )}
-            </>
-          )}
-        </svg>
-        {label} ·{" "}
-        {snow
-          ? sky === "storm"
-            ? t("Blizzard", "Blizzard", "Bão tuyết")
-            : t("Neige", "Snow", "Tuyết rơi")
-          : title}
-      </div>
+      {showLabel && (
+        <div className="weather-label" data-sky={sky}>
+          <svg width="23" height="22" viewBox="0 0 28 26" aria-hidden="true">
+            {snow ? (
+              <path
+                stroke="#d6f6ff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                d="M14 2v22M4 7l20 12M4 19 24 7M10 5l4 4 4-4m-8 16 4-4 4 4"
+              />
+            ) : sky === "clear" && night ? (
+              <path
+                fill="#ffeebe"
+                d="M20 21A11 11 0 0 1 10 2a10 10 0 0 0 10 19"
+              />
+            ) : (
+              <>
+                {(sky === "clear" || sky === "cloudy") && (
+                  <g
+                    fill="#ffd053"
+                    stroke="#ffb128"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <circle cx="13" cy="12" r="6" />
+                    <path d="M13 1v2m0 18v2M2 12h2m18 0h2M5 4l2 2m12 12 2 2M5 20l2-2M19 6l2-2" />
+                  </g>
+                )}
+                {sky !== "clear" && (
+                  <path
+                    fill="#ecf9ff"
+                    stroke="#86b4d1"
+                    strokeWidth="1.3"
+                    d="M6 18a5 5 0 0 1 0-10 8 8 0 0 1 15 1 4.5 4.5 0 0 1 0 9Z"
+                  />
+                )}
+                {sky === "rain" && (
+                  <path
+                    d="M8 20l-2 4m9-4-2 4m9-4-2 4"
+                    stroke="#48caff"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                )}
+                {sky === "storm" && !snow && (
+                  <path d="M14 12h5l-4 6h4l-9 8 3-6H9Z" fill="#ffbc28" />
+                )}
+              </>
+            )}
+          </svg>
+          {label} ·{" "}
+          {snow
+            ? sky === "storm"
+              ? t("Blizzard", "Blizzard", "Bão tuyết")
+              : t("Neige", "Snow", "Tuyết rơi")
+            : title}
+        </div>
+      )}
     </>
   );
 }

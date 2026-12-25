@@ -223,6 +223,8 @@ export default function PlayerHud({
   const held = player.heldCards.length;
   const { corner, rank } = seatCorner(player.seat, seats);
   const crowded = seats.length > ECONOMY.maximumPlayers;
+  const orderIndex = game.turnOrder.indexOf(player.seat);
+  const turnRank = !player.bankrupt && orderIndex >= 0 ? orderIndex + 1 : null;
   const botLabel = `Bot · ${botDifficultyName(player.botDifficulty ?? game.config.botDifficulty)}`;
   const you = own && !shared;
   const status = you
@@ -315,6 +317,24 @@ export default function PlayerHud({
           </div>
         ) : (
           avatar
+        )}
+        {turnRank !== null && (
+          <span
+            className="player-order"
+            role="img"
+            aria-label={t(
+              `Ordre de jeu : ${turnRank} sur ${game.turnOrder.length}`,
+              `Turn order: ${turnRank} of ${game.turnOrder.length}`,
+              `Thứ tự lượt: ${turnRank}/${game.turnOrder.length}`,
+            )}
+            title={t(
+              `Ordre de jeu : ${turnRank} sur ${game.turnOrder.length}`,
+              `Turn order: ${turnRank} of ${game.turnOrder.length}`,
+              `Thứ tự lượt: ${turnRank}/${game.turnOrder.length}`,
+            )}
+          >
+            {turnRank}
+          </span>
         )}
         {!crowded && turn}
       </div>

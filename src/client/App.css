@@ -589,12 +589,6 @@
   font-size: 20px;
   flex-shrink: 0;
 }
-.tool-drawer--rules {
-  width: min(900px, calc(100vw - 48px));
-}
-.match-rules > .field-note {
-  margin-bottom: 18px;
-}
 
 .game-shell .decision-actions[data-construction="true"] {
   grid-template-columns: repeat(var(--choice-count), minmax(0, 1fr));
@@ -1005,88 +999,6 @@
   line-height: 1.6;
   margin-top: 14px;
 }
-.help-dialog {
-  width: min(550px, calc(100vw - 36px));
-  max-height: calc(100svh - 48px);
-  padding: 28px;
-  overflow-y: auto;
-  background: var(--paper);
-  color: var(--ink);
-  border: 0;
-  border-radius: 16px;
-  box-shadow: 0 20px 60px #183e4540;
-}
-.help-dialog::backdrop {
-  background: #173b4566;
-}
-.help-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 15px;
-}
-.help-top h2 {
-  font-family: var(--font-ui);
-  font-size: 31px;
-  letter-spacing: -0.03em;
-}
-.help-dialog > p,
-.help-dice > p {
-  font-size: 14px;
-  line-height: 1.6;
-  margin-top: 12px;
-  color: #4d6968;
-}
-.help-dice {
-  padding-top: 16px;
-  border-top: 1px solid #bfd0cf;
-}
-.help-dice h3 {
-  margin: 0;
-  font-size: 16px;
-}
-.rules-list {
-  padding: 0;
-  list-style: none;
-  margin: 25px 0;
-  display: grid;
-  gap: 18px;
-  counter-reset: rules;
-}
-.rules-list > li {
-  position: relative;
-  padding-left: 31px;
-  counter-increment: rules;
-}
-.rules-list > li::before {
-  content: counter(rules);
-  position: absolute;
-  left: 0;
-  top: 0;
-  background: #d7eadc;
-  color: #2f6250;
-  font-size: 12px;
-  font-weight: 800;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  display: grid;
-  place-items: center;
-}
-.rules-list b {
-  display: block;
-  font-size: 14px;
-}
-.rules-list span {
-  display: block;
-  font-size: 12px;
-  line-height: 1.6;
-  margin-top: 5px;
-  color: #4d6968;
-}
-.help-dialog .button {
-  margin-top: 25px;
-}
 .network-error {
   position: fixed;
   bottom: 24px;
@@ -1111,17 +1023,6 @@
 }
 .network-error .text-button {
   white-space: nowrap;
-}
-.frame-monitor {
-  position: absolute;
-  left: 18px;
-  bottom: 48px;
-  padding: 6px 8px;
-  background: #173b45;
-  color: #fff;
-  border-radius: 4px;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
 }
 @media (min-width: 1700px) {
   .contextual-action {
@@ -1207,11 +1108,6 @@
     display: none;
   }
 }
-@media (max-width: 480px) {
-  .help-dialog {
-    padding: 25px;
-  }
-}
 
 :root[data-reduced-motion="true"] {
   *,
@@ -1222,12 +1118,8 @@
   }
   .spinner,
   .board-alert-flash,
-  .podium-step[data-place="1"] .podium-emote,
   .player-card .player-avatar,
   .player-card.active,
-  .player-card:has(.cash-delta[data-sign="minus"]),
-  .cash-delta,
-  .player-status-pill,
   .welcome-copy,
   .welcome-world,
   .room-lobby,
@@ -1259,13 +1151,6 @@
 .game-shell[data-reduced-motion="true"] .player-card.active,
 .game-shell[data-reduced-motion="true"] .player-card .player-avatar,
 .game-shell[data-reduced-motion="true"] .board-alert-flash,
-.game-shell[data-reduced-motion="true"]
-  .podium-step[data-place="1"]
-  .podium-emote,
-.game-shell[data-reduced-motion="true"]
-  .player-card:has(.cash-delta[data-sign="minus"]),
-.game-shell[data-reduced-motion="true"] .cash-delta,
-.game-shell[data-reduced-motion="true"] .player-status-pill,
 .game-shell[data-reduced-motion="true"] .decision-panel .skill-button,
 .game-shell[data-reduced-motion="true"]
   .decision-panel[data-kind="roll"][data-own="true"][data-busy="false"],
@@ -1273,15 +1158,6 @@
   .decision-panel
   .roll-button:not(:is(:disabled, [aria-disabled="true"]))::after {
   animation: none;
-}
-.flat-board button[data-pick="true"] {
-  outline: 3px solid #287aa7;
-  outline-offset: -3px;
-}
-:root[data-reduced-motion="true"] {
-  .player-timer-fill {
-    animation: timer-drain var(--timer-window) linear var(--timer-delay) both;
-  }
 }
 
 .pick-host-ledger {
@@ -1501,89 +1377,6 @@
 }
 .start-order-sequence {
   flex-wrap: wrap;
-}
-.flat-board[data-route],
-.game-shell .flat-board[data-route] {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--cells), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--cells), minmax(0, 1fr));
-  padding: 6px;
-  gap: 3px;
-  border-radius: 14px;
-  overflow: visible;
-  background: radial-gradient(ellipse, #c6f2e3, #75c9bc 57%, #256f7b 80%);
-  box-shadow:
-    0 6px #135465,
-    0 13px 24px #0d4b6255;
-}
-.flat-board[data-route="12"] {
-  background: radial-gradient(ellipse, #a6dfed, #699ed0 57%, #345581 80%);
-}
-.game-shell .flat-board[data-route] {
-  position: absolute;
-  width: min(62vw, 122svh);
-  height: 78svh;
-  top: 51%;
-}
-.flat-board[data-route] button,
-.game-shell .flat-board[data-route] button {
-  grid-column: var(--route-column);
-  grid-row: var(--route-row);
-  position: relative;
-  min-height: 0;
-  min-width: 0;
-  padding: 0 1px;
-  border-top-width: 4px;
-  font: 700 clamp(9px, 0.81vw, 16px) / 1.1 system-ui;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.flat-board[data-route] button:hover {
-  outline: 2px solid #ffb331;
-  z-index: 2;
-}
-.flat-board[data-route] .flat-house {
-  display: none;
-}
-.flat-board[data-route] button:has(.flat-house) {
-  background: color-mix(in srgb, var(--owner-color) 15%, white);
-  box-shadow: inset 0 -4px var(--owner-color);
-}
-.flat-board[data-route] button b {
-  font-size: 0.95em;
-}
-.route-center {
-  grid-area: 3 / 3 / 5 / -3;
-  align-self: center;
-  text-align: center;
-  display: grid;
-  gap: 3px;
-  color: #17475a;
-  pointer-events: none;
-}
-.route-center strong {
-  font-size: clamp(16px, 2vw, 34px);
-}
-.route-pawns {
-  position: absolute;
-  bottom: -5px;
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  z-index: 1;
-  pointer-events: none;
-}
-.route-pawns i {
-  border-radius: 50%;
-  width: 15px;
-  height: 15px;
-  border: 1px solid white;
-  color: white;
-  font: 800 10px / 13px system-ui;
-  box-shadow: 0 1px 3px #14385180;
 }
 .game-shell:is([data-route]) .contextual-action:not(:has(.roll-control)) {
   bottom: 24%;
@@ -1940,27 +1733,6 @@ dialog .world-notice {
   right: 12px;
   bottom: 14%;
 }
-.route-art {
-  position: absolute;
-  inset: 10%;
-  width: 80%;
-  height: 80%;
-  opacity: 0.29;
-  pointer-events: none;
-  border-radius: 12px;
-}
-.route-center {
-  position: relative;
-  z-index: 1;
-  align-self: start;
-}
-.route-center span {
-  font-size: 13px;
-  font-weight: 700;
-}
-.game-shell:has(> .world-notice) .route-center {
-  visibility: hidden;
-}
 .game-shell:not(:is([data-route])) > .world-notice {
   top: max(100px, calc(105px * var(--ui-zoom, 1)));
 }
@@ -1973,49 +1745,6 @@ dialog .world-notice {
   }
 }
 
-/* Keep stacks inside the track, clear of the next stop. */
-.flat-board[data-route] .route-pawns:not(:empty) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-  position: absolute;
-  top: 50%;
-  bottom: auto;
-  left: 50%;
-  right: auto;
-  translate: -50% -50%;
-  width: 54px;
-  background: #17445b80;
-  border-radius: 12px;
-  padding: 1px;
-}
-.flat-board[data-route]
-  button:is([data-edge="0"], [data-edge="1"][data-corner="true"])
-  .route-pawns:not(:empty) {
-  top: -20px;
-}
-.flat-board[data-route]
-  button:is([data-edge="2"], [data-edge="3"][data-corner="true"])
-  .route-pawns:not(:empty) {
-  top: calc(100% + 18px);
-}
-.flat-board[data-route]
-  button:is([data-edge="1"], [data-edge="2"][data-corner="true"])
-  .route-pawns:not(:empty) {
-  left: -32px;
-}
-.flat-board[data-route]
-  button:is([data-edge="3"], [data-edge="0"][data-corner="true"])
-  .route-pawns:not(:empty) {
-  left: calc(100% + 32px);
-}
-.flat-board[data-route] .route-pawns i {
-  width: 13px;
-  height: 13px;
-  font-size: 9px;
-  line-height: 11px;
-}
 @media (min-width: 1051px) {
   .game-shell:not(:is([data-route])) > .world-notice {
     left: 14px;
@@ -2034,43 +1763,6 @@ dialog .world-notice {
 
 .mobile-landscape {
   display: none;
-}
-.player-status-pill {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.2;
-  animation: cash-status-pop 240ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
-}
-.player-status-pill[data-tone="bad"] {
-  background: #fde4e1;
-  color: #a9281d;
-  border: 1px solid #f4b2aa;
-}
-.player-status-pill[data-tone="good"] {
-  background: #e1f7ea;
-  color: #166a42;
-  border: 1px solid #9ad9b6;
-}
-.player-status-pill[data-tone="cooldown"] {
-  background: #172736;
-  color: #ffd043;
-  border: 1px solid #ffd04388;
-}
-@keyframes cash-status-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 .board-alert-flash {
   position: fixed;
@@ -2269,19 +1961,6 @@ dialog .world-notice {
   line-height: 1;
   filter: drop-shadow(0 4px 8px rgba(15, 44, 58, 0.3));
 }
-.player-statuses {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0;
-}
-.player-card[data-corner$="r"] .player-statuses {
-  justify-content: flex-end;
-}
-.player-card:has(.player-money-move[data-direction="in"]) .player-avatar {
-  animation: avatar-cheer 650ms cubic-bezier(0.2, 1.4, 0.4, 1);
-}
-.player-card:has(.player-money-move[data-direction="out"]) .player-avatar,
 .player-card:has(.player-status-pill[data-tone="bad"]) .player-avatar {
   animation: avatar-jolt 420ms ease-in-out;
 }
