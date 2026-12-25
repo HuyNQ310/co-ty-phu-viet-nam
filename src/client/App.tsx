@@ -68,7 +68,9 @@ const CheerBurst = lazy(() =>
   import("./ui/CheerBurst.js").then((m) => ({ default: m.CheerBurst })),
 );
 const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
-const loadMatchView = () => import("./ui/MatchView.js");
+
+import { loadMatchView, preloadMatch } from "./preload.js";
+
 const SpectatorBar = lazy(() =>
   import("./ui/SpectatorBar.js").then((m) => ({ default: m.SpectatorBar })),
 );
@@ -147,7 +149,10 @@ function App() {
       : saved;
   });
   useEffect(() => {
-    if (!credentials) return;
+    if (!credentials) {
+      preloadMatch();
+      return;
+    }
     void loadMatchView().catch(() => {
       // MatchLoadBoundary handles chunk failures if the match opens while offline.
     });

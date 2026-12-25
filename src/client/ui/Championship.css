@@ -1,0 +1,67 @@
+/* The championship hangs from the bar, under the first tools: a city and what
+   the event does to its rent. Adapted from Polytour (Apache-2.0); see NOTICE. */
+.championship-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 260px;
+  padding: 4px 11px 6px 7px;
+  border: var(--outline-s);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.championship-stadium {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: -1px 0 -6px;
+}
+.championship-chip:hover:not(:disabled) {
+  background: var(--yellow-soft);
+}
+.championship-chip:disabled {
+  cursor: default;
+}
+.championship-city {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.championship-chip[data-empty] {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+}
+.championship-chip[data-empty] .icon {
+  color: var(--violet);
+}
+body:has(.sale-tile-quote, .decision-pick[data-kind="travel"])
+  .championship-chip {
+  visibility: hidden;
+}
+.championship-multiplier {
+  color: var(--violet-deep);
+}
+@media (max-width: 1050px) {
+  .championship-chip {
+    max-width: 155px;
+    padding: 2px 7px 3px 5px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .championship-stadium {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+  .championship-chip[data-empty] .championship-city,
+  .championship-word {
+    display: none;
+  }
+}

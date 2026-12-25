@@ -1,0 +1,71 @@
+/* One line of news over the board. It lets every click through.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+.match-news {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 8px 20px 12px 10px;
+  border: var(--outline);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--nuit);
+  box-shadow: inset 0 -5px 0 var(--surface-deep);
+  pointer-events: none;
+}
+.game-shell:has(.tool-drawer:not(.tool-drawer--journal)) .match-news {
+  clip-path: inset(50%);
+}
+.match-news p {
+  display: grid;
+  gap: 2px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.15;
+}
+.match-news small {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+}
+.match-news .player-avatar {
+  flex-shrink: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+}
+.match-news-cup {
+  flex-shrink: 0;
+  width: 58px;
+  margin-block: -3px -5px;
+}
+.match-news-cup img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.match-news strong {
+  color: var(--violet-deep);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 32px;
+  line-height: 1;
+}
+@media (max-width: 1050px) {
+  .match-news {
+    gap: 8px;
+    padding: 5px 12px 8px 8px;
+  }
+  .match-news p {
+    font-size: 14px;
+  }
+  .match-news small {
+    font-size: 12px;
+  }
+  .match-news-cup {
+    width: 36px;
+  }
+  .match-news strong {
+    font-size: 22px;
+  }
+}

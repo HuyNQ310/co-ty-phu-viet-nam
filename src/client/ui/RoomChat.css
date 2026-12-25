@@ -214,10 +214,20 @@
   gap: 4px;
   width: clamp(216px, 20vw, 288px);
 }
+.game-shell:has(.player-roster[data-crowded="true"])
+  .room-chat[data-game="true"] {
+  right: 14px;
+  bottom: 204px;
+  width: clamp(190px, 18vw, 260px);
+}
 @media (max-height: 780px) and (min-width: 1051px) {
   .room-chat[data-game="true"] {
     right: 12px;
     bottom: 132px;
+  }
+  .game-shell:has(.player-roster[data-crowded="true"])
+    .room-chat[data-game="true"] {
+    bottom: 202px;
   }
 }
 .room-chat[data-game="true"] form,
@@ -284,19 +294,23 @@
   border-width: 0 2px 2px 0;
   transform: translateY(-45%) rotate(45deg);
 }
-.player-card:is([data-seat="1"], [data-seat="2"]) .player-speech {
+.player-card:is([data-corner^="top"], [data-seat="1"], [data-seat="2"])
+  .player-speech {
   top: calc(100% + 12px);
   bottom: auto;
 }
-.player-card:is([data-seat="1"], [data-seat="2"]) .player-speech::after {
+.player-card:is([data-corner^="top"], [data-seat="1"], [data-seat="2"])
+  .player-speech::after {
   top: 0;
   transform: translateY(-55%) rotate(225deg);
 }
-.player-card:is([data-seat="2"], [data-seat="3"]) .player-speech {
+.player-card:is([data-corner$="right"], [data-seat="2"], [data-seat="3"])
+  .player-speech {
   left: auto;
   right: 0;
 }
-.player-card:is([data-seat="2"], [data-seat="3"]) .player-speech::after {
+.player-card:is([data-corner$="right"], [data-seat="2"], [data-seat="3"])
+  .player-speech::after {
   left: auto;
   right: 26px;
 }
@@ -315,11 +329,11 @@
     animation: none;
   }
 }
-.player-card[data-seat="3"] .player-speech {
+.player-card[data-corner="bottom-right"] .player-speech {
   bottom: calc(100% + 86px);
 }
 .game-shell:has(.room-chat:focus-within)
-  .player-card[data-seat="3"]
+  .player-card[data-corner="bottom-right"]
   .player-speech {
   bottom: calc(100% + 132px);
 }

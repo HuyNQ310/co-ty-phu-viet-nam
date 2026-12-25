@@ -6,11 +6,13 @@ import type {
 } from "../../shared/engine/index.js";
 import { getProperty } from "../../shared/engine/index.js";
 import { isVietnamBoard, translate as t } from "../i18n.js";
-import { levelName, money, PLAYER_COLORS, tileName } from "./board-display.js";
+import { levelName, money, PLAYER_TEXTS, tileName } from "./board-display.js";
 import { cardName } from "./card-names.js";
-import Icon from "./Icon.js";
+import Icon, { type IconName } from "./Icon.js";
 import { eventCopy } from "./Market.js";
 
+/** One line of the travel log, or null for events that tell nothing new.
+ *  Adapted from Polytour (Apache-2.0); see NOTICE. */
 export function eventText(
   event: GameEvent,
   state: PublicState,
@@ -19,7 +21,7 @@ export function eventText(
     <strong
       className="journal-player"
       data-seat={seat}
-      style={{ color: PLAYER_COLORS[seat] }}
+      style={{ color: PLAYER_TEXTS[seat] }}
     >
       {state.players.find((player) => player.seat === seat)?.name ??
         t("Un joueur", "A player", "Một người chơi")}
@@ -30,30 +32,14 @@ export function eventText(
     const seat = getProperty(state, tile)?.owner;
     return seat == null ? t("la banque", "the bank", "ngân hàng") : name(seat);
   };
-  const entry = (
-    icon: Parameters<typeof Icon>[0]["name"],
-    content: ReactNode,
-  ) => (
+  const entry = (icon: IconName, content: ReactNode) => (
     <>
-      <Icon name={icon} size={16} />
+      <span className="journal-icon" data-icon={icon}>
+        <Icon name={icon} size={20} />
+      </span>
       <span className="journal-event-text">{content}</span>
     </>
   );
-  const seatEntry = (
-    icon: Parameters<typeof Icon>[0]["name"],
-    seat: PlayerState["seat"],
-    fr: string,
-    en: string,
-    vi: string,
-    tail?: ReactNode,
-  ) =>
-    entry(
-      icon,
-      <>
-        {name(seat)} {t(fr, en, vi)}
-        {tail}
-      </>,
-    );
   switch (event.type) {
     case "TaiXiuRolled": {
       const [a, b, c] = event.dice;
@@ -72,29 +58,35 @@ export function eventText(
       );
     }
     case "DiceRolled":
-      return seatEntry(
+      return entry(
         "dice",
-        event.seat,
-        `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
-        `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
-        `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+        <>
+          {name(event.seat)}{" "}
+          {t(
+            `lance ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Double !" : ""}`,
+            `rolls ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+            `gieo ${event.dice[0]} + ${event.dice[1]} = ${event.dice[0] + event.dice[1]}${event.isDouble ? " · Doubles!" : ""}`,
+          )}
+        </>,
       );
     case "WantedChanged": {
-      const r = event.result,
-        w = event.wanted;
+      const r = event.result;
+      const w = event.wanted;
       return entry(
         "bank",
         r ? (
           <>
             {name(r.seat)} ·{" "}
             {r.method === "expired" || r.method === "bankrupt" ? (
-              "Hết truy nã"
+              t("Fin de avis", "No longer wanted", "Hết truy nã")
             ) : (
               <>
-                Bị bắt · phạt {money(r.fine)}{" "}
+                {t("Capturé · amende", "Caught · fine", "Bị bắt · phạt")}{" "}
+                {money(r.fine)}{" "}
                 {r.hunter !== null && (
                   <>
-                    · {name(r.hunter)} nhận {money(r.reward)}
+                    · {name(r.hunter)} {t("reçoit", "receives", "nhận")}{" "}
+                    {money(r.reward)}
                   </>
                 )}
               </>
@@ -102,7 +94,8 @@ export function eventText(
           </>
         ) : w ? (
           <>
-            🚨 {name(w.seat)} · Truy nã {"★".repeat(w.stars)} · Chốt{" "}
+            🚨 {name(w.seat)} · {t("Recherché", "Wanted", "Truy nã")}{" "}
+            {"★".repeat(w.stars)} · {t("Barrage", "Checkpoint", "Chốt")}{" "}
             {tileName(w.checkpoint, state.config)}
           </>
         ) : null,
@@ -114,60 +107,74 @@ export function eventText(
         : null;
     case "PropertyBought":
       if (event.auction)
-        return seatEntry(
+        return entry(
           "buy",
-          event.seat,
-          "remporte",
-          "won the auction for",
-          "thắng đấu giá",
           <>
-            {" "}
+            {name(event.seat)}{" "}
+            {t("remporte", "won the auction for", "thắng đấu giá")}{" "}
             {tileName(event.tile, state.config)} · {money(event.amount)}
           </>,
         );
-      return seatEntry(
+      return entry(
         "buy",
-        event.seat,
-        `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-        `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-        `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        <>
+          {name(event.seat)}{" "}
+          {t(
+            `achète ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `buys ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `mua ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+          )}
+        </>,
       );
     case "PropertyUpgraded":
-      return seatEntry(
+      return entry(
         "build",
-        event.seat,
-        `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-        `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
-        `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+        <>
+          {name(event.seat)}{" "}
+          {t(
+            `construit à ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+            `builds in ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+            `xây tại ${tileName(event.tile, state.config)} · ${levelName(event.level)}`,
+          )}
+        </>,
       );
     case "BoughtOut":
-      return seatEntry(
+      return entry(
         "buy",
-        event.seat,
-        `rachète ${tileName(event.tile, state.config)} à`,
-        `buys out ${tileName(event.tile, state.config)} from`,
-        `mua lại ${tileName(event.tile, state.config)} từ`,
         <>
-          {" "}
+          {name(event.seat)}{" "}
+          {t(
+            `rachète ${tileName(event.tile, state.config)} à`,
+            `buys out ${tileName(event.tile, state.config)} from`,
+            `mua lại ${tileName(event.tile, state.config)} từ`,
+          )}{" "}
           {name(event.previousOwner)} · {money(event.amount)}
         </>,
       );
     case "PropertySold":
-      return seatEntry(
+      return entry(
         "sell",
-        event.seat,
-        `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-        `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
-        `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+        <>
+          {name(event.seat)}{" "}
+          {t(
+            `vend ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `sells ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+            `bán ${tileName(event.tile, state.config)} · ${money(event.amount)}`,
+          )}
+        </>,
       );
     case "RentPaid":
-      return seatEntry(
+      return entry(
         "people",
-        event.seat,
-        `paie ${money(event.amount)} à`,
-        `pays ${money(event.amount)} to`,
-        `trả ${money(event.amount)} cho`,
-        <> {name(event.owner)}</>,
+        <>
+          {name(event.seat)}{" "}
+          {t(
+            `paie ${money(event.amount)} à`,
+            `pays ${money(event.amount)} to`,
+            `trả ${money(event.amount)} cho`,
+          )}{" "}
+          {name(event.owner)}
+        </>,
       );
     case "SalaryPaid":
       return entry(
@@ -294,6 +301,30 @@ export function eventText(
           {name(event.seat)} {t("fait faillite", "goes bankrupt", "phá sản")}
         </>,
       );
+    case "PlayerControlChanged":
+      return event.control === "human"
+        ? entry(
+            "people",
+            <>
+              {name(event.seat)}{" "}
+              {t(
+                "prend une place en cours de partie",
+                "takes a seat mid-game",
+                "nhận ghế giữa trận",
+              )}
+            </>,
+          )
+        : entry(
+            "bot",
+            <>
+              {name(event.seat)}{" "}
+              {t(
+                "est maintenant un bot",
+                "is now played by a bot",
+                "hiện do máy điều khiển",
+              )}
+            </>,
+          );
     case "SentToIsland":
       return entry(
         "pin",

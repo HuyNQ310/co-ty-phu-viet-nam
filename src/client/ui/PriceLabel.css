@@ -1,0 +1,38 @@
+/* A paper tag with its coin, leaning like everything hand-placed.
+   Adapted from Polytour (Apache-2.0); see NOTICE. */
+.price-verb {
+  min-width: 0;
+  text-wrap: balance;
+}
+.price-tag {
+  --coin: 13px;
+  position: relative;
+  flex-shrink: 0;
+  padding: 0.12em 0.42em 0.2em calc(var(--coin) + 0.62em);
+  border: var(--outline);
+  border-radius: 0.72em 0.4em 0.4em 0.72em;
+  background: var(--tag, var(--surface));
+  color: var(--nuit);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  rotate: -2.5deg;
+}
+.price-tag[data-free] {
+  padding-inline: 0.6em;
+  border-radius: 0.5em;
+}
+.price-tag:not([data-free])::before {
+  content: "";
+  position: absolute;
+  top: 46%;
+  left: 0.32em;
+  width: var(--coin);
+  height: var(--coin);
+  border-radius: 50%;
+  background: radial-gradient(var(--yellow-high) 50%, var(--yellow) 56%);
+  box-shadow: 0 1.5px 0 var(--yellow-lip);
+  forced-color-adjust: none;
+  translate: 0 -50%;
+}

@@ -20,7 +20,10 @@ import {
 } from "./board-display.js";
 import FlatDice from "./FlatDice.js";
 import { FlatHit } from "./FlatHit.js";
+import "./BoardFallback.css";
 
+/** Accessible board grid for browsers without WebGL.
+ *  Adapted from Polytour (Apache-2.0); see NOTICE. */
 export default function BoardFallback({
   state,
   onSelect,
@@ -29,6 +32,7 @@ export default function BoardFallback({
   saleBlocked = false,
   targets,
   picked,
+  won,
   config,
 }: {
   state: PublicState | null;
@@ -38,6 +42,7 @@ export default function BoardFallback({
   saleBlocked?: boolean;
   targets?: readonly number[] | null;
   picked?: number | null;
+  won?: readonly number[] | null;
   config?: GameConfig;
 }) {
   const choices = targets ?? saleTargets;
@@ -126,9 +131,9 @@ export default function BoardFallback({
       {getBoard(boardConfig).map((tile) => {
         const property = state ? getProperty(state, tile.index) : null;
         const owner = property?.owner;
-        const i = tile.index,
-          edge = Math.floor(i / side),
-          offset = i % side;
+        const i = tile.index;
+        const edge = Math.floor(i / side);
+        const offset = i % side;
         const cut = state && property && isDisplayedPowerCut(state, property);
         const concert =
           state?.championshipHost?.tile === i ||
@@ -165,6 +170,7 @@ export default function BoardFallback({
             data-corner={offset === 0}
             data-sale={saleTargets?.includes(tile.index) || undefined}
             data-pick={targets?.includes(tile.index) || undefined}
+            data-won={won?.includes(tile.index) || undefined}
             aria-pressed={
               choices?.includes(tile.index) ? chosen === tile.index : undefined
             }

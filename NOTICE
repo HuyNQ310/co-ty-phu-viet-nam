@@ -26,6 +26,44 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
 - src/client/ui/RoomPeople.tsx and src/client/ui/RoomPeople.css (lobby seat cards, open seats, and waiting room)
 - src/client/ui/RoomSettings.tsx and src/client/ui/RoomSettings.css (quick settings and rules controls)
 - src/client/App.css (header bar and lobby shell layout)
+- src/client/preload.ts (on-demand MatchView loader and lobby preload)
+- src/client/ui/MatchView.tsx and src/client/ui/MatchView.css (in-match shell,
+  alerts region, lazy overlays, and viewport zoom)
+- src/client/ui/PlayerHud.tsx and src/client/ui/PlayerHud.css (corner/rail
+  player seats, animated balance digits, money transfers, 4/6/8 seat grids)
+- src/client/ui/TurnRing.tsx (SVG turn timer arc around player medallion)
+- src/client/ui/table.ts (4/6/8 corner and side seat placements)
+- src/client/ui/Scoreboard.tsx and src/client/ui/Scoreboard.css (9-tool bar,
+  centered match clock, absent/bot takeover badges, and match news anchor)
+- src/client/ui/MatchClock.tsx and src/client/ui/match-clock.ts (match clock and
+  turn-countdown tone)
+- src/client/ui/Championship.tsx and src/client/ui/Championship.css (monopoly
+  and beach-line progress pips)
+- src/client/ui/MatchNews.tsx and src/client/ui/MatchNews.css (floating table
+  notices and join-request prompt)
+- src/client/ui/ToolDrawer.css (in-match drawer container for log, randomness,
+  and absent/bot tools)
+- src/client/ui/game-log.tsx (event-stream formatting for match log entries)
+- src/client/ui/RandomnessPanel.tsx and src/client/ui/RandomnessPanel.css (dice
+  proof inspector and verification panel)
+- src/client/ui/DiceFaces.tsx and src/client/ui/DiceFaces.css (inline rolled
+  die faces for log and proof entries)
+- src/client/ui/NetworkStatus.css (connection badge styling)
+- src/client/ui/AbsentPlayers.tsx and src/client/ui/AbsentPlayers.css (offline
+  player banner and hand-over/kick controls)
+- src/client/ui/BotTakeover.tsx and src/client/ui/BotTakeover.css (bot seat
+  takeover list)
+- src/client/ui/MatchResults.tsx, src/client/ui/MatchResults.css, and
+  src/client/ui/VictoryArt.tsx (end-of-match podium, confetti, standings, and
+  board inspection toggle)
+- src/client/ui/BoardFallback.tsx and src/client/ui/BoardFallback.css (32/40/48-
+  tile accessible flat board with disasters, wanted markers, and flood boats)
+- src/client/ui/Digits.tsx, src/client/ui/CoinIcon.tsx, src/client/ui/PriceLabel.css,
+  src/client/ui/useLeaving.ts, src/client/ui/useMoneyMoves.ts,
+  src/client/ui/counted-cash.ts, src/client/ui/tint.ts, and
+  src/client/ui/match-pictures.ts (HUD helpers and currency display)
+- src/client/ui/notice/victory.webp, src/client/ui/notice/tint-victory.webp,
+  and src/client/ui/cards/stadium-call.webp (match results and celebration art)
 - index.html (hidden SVG `#ink` filter definition only)
 
 Adapted audio components and scripts from commit 8ffc420:

@@ -470,14 +470,13 @@ async function verifyInGame(page: Page, vp: Viewport) {
 
   const topCluster: Locator[] = [
     page.locator(".match-topbar"),
-    page.locator(".game-tools"),
+    page.locator(".game-tools .game-tool-button"),
     page.locator(".room-chat"),
   ];
   if (await page.locator(".weather-label").isVisible()) {
     topCluster.push(page.locator(".weather-label"));
   }
   await expectNoOverlap(topCluster, 4);
-  await expectNoOverlap(page.locator(".game-tools .game-tool-button"), 2);
 
   const actionControls: Locator[] = [page.locator(".roll-button")];
   if (await page.locator(".skill-button").isVisible()) {
@@ -817,7 +816,7 @@ test("landscape 844x390 layout keeps welcome and match controls clean", async ({
   await page.locator('.game-tools button[aria-label="Menu tạm dừng"]').click();
   const pauseDialog = page.locator("dialog.pause-dialog[open]");
   await expect(pauseDialog).toBeVisible();
-  await expect(page.locator(".match-topbar button")).toBeVisible();
+  await expect(page.locator(".scoreboard .match-paused")).toBeVisible();
   await expectNoOverlap(
     [
       page.locator(".match-topbar"),
