@@ -13,6 +13,7 @@ import { director, useDirector } from "../director/director.js";
 import { isVietnamBoard, translate as t, useLocale } from "../i18n.js";
 import type { useRoom } from "../net/room.js";
 import type { PingState } from "../net/use-cloudflare-ping.js";
+import { loadPauseMenu } from "../preload.js";
 import type { PrisonMoment } from "../scene/BoardScene.js";
 import { EMPTY_GLB_IDS } from "../scene/glb-registry.js";
 import { updateSettings, useSettings } from "../settings/store.js";
@@ -32,7 +33,8 @@ import MatchResults from "./MatchResults.js";
 import type { MatchClockState } from "./match-clock.js";
 import NetworkStatus from "./NetworkStatus.js";
 import { PartyShow } from "./PartyShow.js";
-import PauseMenu, { type SettingsTab } from "./PauseMenu.js";
+import type { SettingsTab } from "./PauseMenu.js";
+import PauseMenuLoading from "./PauseMenuLoading.js";
 import PlayerHud from "./PlayerHud.js";
 import RandomnessPanel from "./RandomnessPanel.js";
 import {
@@ -59,6 +61,7 @@ import "./ToolDrawer.css";
 export { MATCH_PICTURES } from "./match-pictures.js";
 
 const BoardScene = lazy(() => import("../scene/BoardScene.js"));
+const PauseMenu = lazy(loadPauseMenu);
 const CardMoment = lazy(() => import("./CardMoment.js"));
 const CityCard = lazy(() => import("./CityCard.js"));
 const DecisionPanel = lazy(() => import("./DecisionPanel.js"));
@@ -327,6 +330,17 @@ export default function MatchView({
   } = useSettings();
   const lowGraphics = graphics === "low";
   const [boardZoomAvailable, setBoardZoomAvailable] = useState(false);
+  useEffect(() => {
+    if (boardZoomAvailable) {
+      void loadPauseMenu().catch(() => {});
+      return;
+    }
+    const timer = window.setTimeout(
+      () => void loadPauseMenu().catch(() => {}),
+      300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [boardZoomAvailable]);
   const { serverState, busy, history, reducedMotion } = useDirector();
   const seatGlbIds = room.lobby
     ? (Object.fromEntries(
@@ -1275,50 +1289,61 @@ export default function MatchView({
         />
       )}
       {pauseOpen && (
-        <PauseMenu
-          initialSettingsTab={pauseSettingsTab}
-          rules={{ config, disabled: true, onChange: () => {} }}
-          willPause={menuPauses}
-          returnFocus={overlayTrigger}
-          game={authoritative}
-          mySeats={mySeats}
-          blocked={pauseBlocked}
-          solo={solo}
-          error={room.error}
-          onRequestPause={() => {
-            if (pauseSeat !== null)
-              room.act({ type: "RequestPause" }, pauseSeat);
-          }}
-          onVote={(seat, accept) =>
-            room.act({ type: "VotePause", accept }, seat)
+        <Suspense
+          fallback={
+            <PauseMenuLoading
+              settings={pauseSettingsTab !== undefined}
+              inGame
+              onClose={() => setPauseOpen(false)}
+            />
           }
-          onResume={() => {
-            if (pauseSeat !== null) room.act({ type: "ResumeGame" }, pauseSeat);
-            setPauseOpen(false);
-          }}
-          onClose={() => {
-            setPauseOpen(false);
-          }}
-          onLeave={() => {
-            setPauseOpen(false);
-            onLeave();
-          }}
-          onViewReset={onViewReset}
-          zoomAvailable={boardZoomAvailable}
-          streamer={streamer}
-          onStreamerChange={onStreamerChange}
-          debugAvailable={debug}
-          connection={room.connection}
-          ping={cloudflarePing}
-          roomDebug={room.roomDebug}
-          ownSeat={own}
-          onDebugActiveChange={room.setDebugActive}
-          bank={{
-            received: authoritative.bankReceived,
-            paidOut: authoritative.bankPaidOut,
-            balance: authoritative.bankReceived - authoritative.bankPaidOut,
-          }}
-        />
+        >
+          <PauseMenu
+            initialSettingsTab={pauseSettingsTab}
+            rules={{ config, disabled: true, onChange: () => {} }}
+            willPause={menuPauses}
+            returnFocus={overlayTrigger}
+            game={authoritative}
+            mySeats={mySeats}
+            blocked={pauseBlocked}
+            solo={solo}
+            error={room.error}
+            onRequestPause={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "RequestPause" }, pauseSeat);
+            }}
+            onVote={(seat, accept) =>
+              room.act({ type: "VotePause", accept }, seat)
+            }
+            onResume={() => {
+              if (pauseSeat !== null)
+                room.act({ type: "ResumeGame" }, pauseSeat);
+              setPauseOpen(false);
+            }}
+            onClose={() => {
+              setPauseOpen(false);
+            }}
+            onLeave={() => {
+              setPauseOpen(false);
+              onLeave();
+            }}
+            onViewReset={onViewReset}
+            zoomAvailable={boardZoomAvailable}
+            streamer={streamer}
+            onStreamerChange={onStreamerChange}
+            debugAvailable={debug}
+            connection={room.connection}
+            ping={cloudflarePing}
+            roomDebug={room.roomDebug}
+            ownSeat={own}
+            onDebugActiveChange={room.setDebugActive}
+            bank={{
+              received: authoritative.bankReceived,
+              paidOut: authoritative.bankPaidOut,
+              balance: authoritative.bankReceived - authoritative.bankPaidOut,
+            }}
+          />
+        </Suspense>
       )}
       {debug && getBoard(game.config).length === 32 && (
         <div id="frame-monitor" className="frame-monitor">

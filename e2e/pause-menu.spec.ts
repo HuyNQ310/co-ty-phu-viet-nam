@@ -357,6 +357,22 @@ for (const viewport of DESKTOP_SIZES.slice(0, 3)) {
       probes += 1;
       return route.fulfill(FRANKFURT_PROBE);
     });
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      let inFlight = 0;
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.includes("/connection-probe.txt")) {
+          return originalFetch(input, init);
+        }
+        inFlight += 1;
+        document.documentElement.dataset.probesInFlight = String(inFlight);
+        return originalFetch(input, init).finally(() => {
+          inFlight -= 1;
+          document.documentElement.dataset.probesInFlight = String(inFlight);
+        });
+      };
+    });
     await page.setViewportSize(viewport);
     await page.clock.install({ time: Date.now() });
     await page.goto("/?debug");
@@ -364,6 +380,13 @@ for (const viewport of DESKTOP_SIZES.slice(0, 3)) {
     await expect(badge).toHaveAccessibleName("Débogage réseau");
     await expect(badge).toHaveText(/^FRA · \d+ ms$/);
     await freezeClock(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Number(document.documentElement.dataset.probesInFlight ?? "0"),
+        ),
+      )
+      .toBe(0);
     const beforeOpening = probes;
     await badge.press("Enter");
     const modal = page.locator(".pause-dialog");
@@ -2062,12 +2085,14 @@ test("home preview fills its stage and personal settings mirror the welcome stre
   await expect(
     page.getByRole("button", { name: "Vue par défaut", exact: true }),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Accessibilité", exact: true }).click();
   const setting = page
     .locator(".pause-dialog")
     .getByRole("button", { name: "Mode streamer", exact: true });
   await expect(setting).toHaveAttribute("aria-pressed", "true");
   await setting.click();
   await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("tab", { name: "Vidéo", exact: true }).click();
   await page
     .getByLabel("Verrouiller la vue du plateau", { exact: true })
     .check();
@@ -2328,6 +2353,7 @@ test("locked board freezes every gesture and zoom preference but toolbar reset r
       .locator(".game-tools")
       .getByRole("button", { name: "Mode streamer", exact: true }),
   ).toHaveCount(1);
+  await page.getByRole("tab", { name: "Accessibilité", exact: true }).click();
   const streamer = page
     .locator(".pause-dialog")
     .getByRole("button", { name: "Mode streamer", exact: true });

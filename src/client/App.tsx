@@ -43,7 +43,8 @@ import Lobby from "./ui/Lobby.js";
 import Logo from "./ui/Logo.js";
 import MatchLoadBoundary from "./ui/MatchLoadBoundary.js";
 import NetworkStatus from "./ui/NetworkStatus.js";
-import PauseMenu, { type SettingsTab } from "./ui/PauseMenu.js";
+import type { SettingsTab } from "./ui/PauseMenu.js";
+import PauseMenuLoading from "./ui/PauseMenuLoading.js";
 import { ReactionFlight } from "./ui/Reactions.js";
 import ReconnectButton from "./ui/ReconnectButton.js";
 import { RoomChat } from "./ui/RoomChat.js";
@@ -69,7 +70,9 @@ const CheerBurst = lazy(() =>
 );
 const HelpDialog = lazy(() => import("./ui/HelpDialog.js"));
 
-import { loadMatchView, preloadMatch } from "./preload.js";
+import { loadMatchView, loadPauseMenu, preloadMatch } from "./preload.js";
+
+const PauseMenu = lazy(loadPauseMenu);
 
 const SpectatorBar = lazy(() =>
   import("./ui/SpectatorBar.js").then((m) => ({ default: m.SpectatorBar })),
@@ -153,9 +156,11 @@ function App() {
       preloadMatch();
       return;
     }
-    void loadMatchView().catch(() => {
-      // MatchLoadBoundary handles chunk failures if the match opens while offline.
-    });
+    void loadMatchView()
+      .then(() => loadPauseMenu())
+      .catch(() => {
+        // MatchLoadBoundary handles chunk failures if the match opens while offline.
+      });
   }, [credentials]);
   function retryMatchLoad() {
     setLazyMatchView(() => lazy(loadMatchView));
@@ -919,45 +924,54 @@ function App() {
         </SceneBoundary>
       )}
       {!isGame && homeSettingsTab !== null && (
-        <PauseMenu
-          game={null}
-          initialSettingsTab={homeSettingsTab}
-          mySeats={[]}
-          blocked={false}
-          solo={false}
-          onRequestPause={() => {}}
-          onVote={() => {}}
-          onResume={() => {}}
-          error={null}
-          onClose={() => setHomeSettingsTab(null)}
-          onLeave={() => {}}
-          onViewReset={resetBoardView}
-          zoomAvailable={previewZoomAvailable}
-          streamer={streamer}
-          onStreamerChange={changeStreamer}
-          debugAvailable={debug}
-          connection={room.connection}
-          ping={cloudflarePing}
-          roomDebug={credentials ? room.roomDebug : null}
-          ownSeat={room.you?.seat ?? null}
-          onDebugActiveChange={room.setDebugActive}
-          bank={null}
-          rules={
-            room.lobby
-              ? {
-                  config,
-                  disabled: !leader || roomOffline,
-                  onChange: setConfig,
-                  save: leader
-                    ? {
-                        dirty: settingsDirty,
-                        onSave: () => room.settings(config),
-                      }
-                    : undefined,
-                }
-              : null
+        <Suspense
+          fallback={
+            <PauseMenuLoading
+              settings
+              onClose={() => setHomeSettingsTab(null)}
+            />
           }
-        />
+        >
+          <PauseMenu
+            game={null}
+            initialSettingsTab={homeSettingsTab}
+            mySeats={[]}
+            blocked={false}
+            solo={false}
+            onRequestPause={() => {}}
+            onVote={() => {}}
+            onResume={() => {}}
+            error={null}
+            onClose={() => setHomeSettingsTab(null)}
+            onLeave={() => {}}
+            onViewReset={resetBoardView}
+            zoomAvailable={previewZoomAvailable}
+            streamer={streamer}
+            onStreamerChange={changeStreamer}
+            debugAvailable={debug}
+            connection={room.connection}
+            ping={cloudflarePing}
+            roomDebug={credentials ? room.roomDebug : null}
+            ownSeat={room.you?.seat ?? null}
+            onDebugActiveChange={room.setDebugActive}
+            bank={null}
+            rules={
+              room.lobby
+                ? {
+                    config,
+                    disabled: !leader || roomOffline,
+                    onChange: setConfig,
+                    save: leader
+                      ? {
+                          dirty: settingsDirty,
+                          onSave: () => room.settings(config),
+                        }
+                      : undefined,
+                  }
+                : null
+            }
+          />
+        </Suspense>
       )}
       {!isGame && debug && (
         <div className="lobby-debug-bar">

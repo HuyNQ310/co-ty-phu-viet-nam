@@ -2,6 +2,7 @@
    Adapted from Polytour (Apache-2.0); see NOTICE. */
 
 let view: Promise<typeof import("./ui/MatchView.js")> | undefined;
+let pauseMenu: Promise<typeof import("./ui/PauseMenu.js")> | undefined;
 
 /**
  * The match's own interface, asked for once. A browser never asks again for a
@@ -11,6 +12,12 @@ let view: Promise<typeof import("./ui/MatchView.js")> | undefined;
 export function loadMatchView() {
   view ??= import("./ui/MatchView.js");
   return view;
+}
+
+/** Shared lazy loader for the pause and settings dialog chunk. */
+export function loadPauseMenu() {
+  pauseMenu ??= import("./ui/PauseMenu.js");
+  return pauseMenu;
 }
 
 const pictures: HTMLImageElement[] = [];
@@ -42,6 +49,8 @@ export function preloadMatch() {
       else setTimeout(resolve, 200);
     });
   void (async () => {
+    await idle();
+    await loadPauseMenu();
     await idle();
     const { MATCH_PICTURES } = await loadMatchView();
     for (const url of MATCH_PICTURES) {

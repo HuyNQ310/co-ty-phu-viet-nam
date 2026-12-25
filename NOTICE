@@ -25,6 +25,11 @@ Adapted UI and design system files (modified for Co Ty Phu Viet Nam):
 - src/client/ui/Lobby.tsx and src/client/ui/Lobby.css (lobby layout, ticket room code, and launch/rules bar)
 - src/client/ui/RoomPeople.tsx and src/client/ui/RoomPeople.css (lobby seat cards, open seats, and waiting room)
 - src/client/ui/RoomSettings.tsx and src/client/ui/RoomSettings.css (quick settings and rules controls)
+- src/client/ui/PauseMenu.tsx and src/client/ui/PauseMenu.css (pause plate, vote avatars, and leave confirmation)
+- src/client/ui/SettingsPanel.tsx and src/client/ui/SettingsPanel.css (vertical settings rail, sliding tab marker, and panel layout)
+- src/client/ui/VideoSettings.tsx, src/client/ui/AccessibilitySettings.tsx, src/client/ui/DebugSettings.tsx, src/client/ui/DebugSettings.css, and src/client/ui/SegmentedSetting.tsx
+- src/client/ui/PlayerCrew.tsx and src/client/ui/PlayerCrew.css (peeking figurines adapted to this project's SVG/GLB portraits)
+- src/client/ui/HelpDialog.tsx, src/client/ui/HelpDialog.css, src/client/ui/LuckCardHelp.tsx, src/client/ui/LuckCardHelp.css, src/client/ui/DrawnCard.tsx, and src/client/ui/DrawnCard.css (illustrated two-page rule book and luck-card detail modal)
 - src/client/App.css (header bar and lobby shell layout)
 - src/client/preload.ts (on-demand MatchView loader and lobby preload)
 - src/client/ui/MatchView.tsx and src/client/ui/MatchView.css (in-match shell,

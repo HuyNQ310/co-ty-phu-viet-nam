@@ -2602,3 +2602,23 @@ dialog {
 .match-load-error-actions .button {
   flex: 1 1 140px;
 }
+.pause-dialog--loading {
+  width: min(480px, 100 * var(--uvw) - 48px);
+  padding: 0;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pause-loading-head h2 {
+  font-size: 32px;
+}
+.pause-dialog--loading .scene-loading {
+  position: static;
+  height: auto;
+  min-height: 160px;
+  padding: 24px;
+}
+@media (max-width: 480px) {
+  .pause-dialog--loading {
+    width: calc(100 * var(--uvw) - 24px);
+  }
+}

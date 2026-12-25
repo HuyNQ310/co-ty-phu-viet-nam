@@ -576,23 +576,6 @@ span.seat-status[data-here]::before {
   font-size: 14px;
   font-weight: 700;
 }
-.tool-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  padding: 0 5px;
-  border: 1.5px solid var(--surface);
-  border-radius: 999px;
-  color: #ffffff;
-  background: var(--red-text);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-}
 .spectator-note {
   max-width: 440px;
   margin: 0 auto;
