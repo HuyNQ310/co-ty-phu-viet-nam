@@ -169,6 +169,18 @@ class PauseMenuErrorBoundary extends Component<
   }
 }
 
+function retryPauseChunk(fallbackRetry: () => void) {
+  if (typeof window !== "undefined") {
+    try {
+      window.location.reload();
+      return;
+    } catch {
+      // Fall back to remounting the loader when navigation is unavailable.
+    }
+  }
+  fallbackRetry();
+}
+
 function PauseMenuLoader({
   attempt,
   onRetry,
@@ -217,7 +229,7 @@ function PauseMenuLoader({
       <PauseMenuErrorFallback
         settings={settings}
         inGame={inGame}
-        onRetry={onRetry}
+        onRetry={() => retryPauseChunk(onRetry)}
         onClose={props.onClose}
       />
     );

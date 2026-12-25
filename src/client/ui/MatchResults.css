@@ -578,8 +578,20 @@
     z-index: 26;
   }
   main.game-shell:has(.match-end-panel .end-stage)
+    .room-chat[data-game="true"]:not(:has(section))
+    .chat-quick {
+    display: none;
+  }
+  main.game-shell:has(.match-end-panel .end-stage)
     .room-chat[data-game="true"]
     section {
     max-height: calc(100dvh - 130px);
+  }
+}
+@media (min-width: 901px) and (max-width: 1050px) and (orientation: portrait) {
+  main.game-shell:has(.match-end-panel .end-stage)
+    .room-chat[data-compact-game="true"] {
+    top: calc(4px + var(--safe-t, 0px));
+    left: 48px;
   }
 }

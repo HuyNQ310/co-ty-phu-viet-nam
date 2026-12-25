@@ -1731,7 +1731,6 @@ dialog .world-notice {
 .game-shell:is([data-route]) .room-chat[data-game="true"] {
   width: 16vw;
   right: 12px;
-  bottom: 14%;
 }
 .game-shell:not(:is([data-route])) > .world-notice {
   top: max(100px, calc(105px * var(--ui-zoom, 1)));

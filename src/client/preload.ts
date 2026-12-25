@@ -23,15 +23,10 @@ export function loadedMatchView() {
  * only a new page repairs that.
  */
 export function loadMatchView() {
-  view ??= import("./ui/MatchView.js")
-    .then((mod) => {
-      viewLoaded = mod;
-      return mod;
-    })
-    .catch((error) => {
-      view = undefined;
-      throw error;
-    });
+  view ??= import("./ui/MatchView.js").then((mod) => {
+    viewLoaded = mod;
+    return mod;
+  });
   return view;
 }
 
@@ -40,17 +35,12 @@ export function loadedPauseMenu() {
   return pauseMenuLoaded?.default ?? null;
 }
 
-/** Shared lazy loader for the pause and settings dialog chunk. */
+/** Shared lazy loader for the pause and settings dialog chunk, asked for once per page. */
 export function loadPauseMenu() {
-  pauseMenu ??= import("./ui/PauseMenu.js")
-    .then((mod) => {
-      pauseMenuLoaded = mod;
-      return mod;
-    })
-    .catch((error) => {
-      pauseMenu = undefined;
-      throw error;
-    });
+  pauseMenu ??= import("./ui/PauseMenu.js").then((mod) => {
+    pauseMenuLoaded = mod;
+    return mod;
+  });
   return pauseMenu;
 }
 
@@ -59,17 +49,12 @@ export function loadedHelpDialog() {
   return helpDialogLoaded?.default ?? null;
 }
 
-/** Lazy loader for the HelpDialog chunk. */
+/** Lazy loader for the HelpDialog chunk, asked for once per page. */
 export function loadHelpDialog() {
-  helpDialog ??= import("./ui/HelpDialog.js")
-    .then((mod) => {
-      helpDialogLoaded = mod;
-      return mod;
-    })
-    .catch((error) => {
-      helpDialog = undefined;
-      throw error;
-    });
+  helpDialog ??= import("./ui/HelpDialog.js").then((mod) => {
+    helpDialogLoaded = mod;
+    return mod;
+  });
   return helpDialog;
 }
 

@@ -2615,7 +2615,7 @@ test("new zoom input interrupts an active center map transition", async ({
   ).toEqual(["sync"]);
 });
 
-test("PauseMenu chunk failure shows a retry dialog and recovers without reloading", async ({
+test("PauseMenu chunk failure shows a retry dialog and recovers on retry", async ({
   page,
 }) => {
   let failPauseChunk = true;
@@ -2631,12 +2631,51 @@ test("PauseMenu chunk failure shows a retry dialog and recovers without reloadin
   await expect(page.locator(".welcome-play")).toBeVisible();
 
   failPauseChunk = false;
-  await errorDialog.getByRole("button", { name: "Réessayer" }).click();
+  await Promise.all([
+    page.waitForEvent("load"),
+    errorDialog.getByRole("button", { name: "Réessayer" }).click(),
+  ]);
+  await expect(page.locator(".welcome-play")).toBeVisible();
+  await expect(page.locator("dialog.pause-dialog[open]")).toHaveCount(0);
+
+  await page.locator(".personal-settings-trigger").click();
+  const settingsDialog = page.locator("dialog.pause-dialog[open]");
   await expect(
-    errorDialog.getByRole("tab", { name: "Vidéo", exact: true }),
+    settingsDialog.getByRole("tab", { name: "Vidéo", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(errorDialog).toHaveCount(0);
+  await expect(settingsDialog).toHaveCount(0);
+});
+
+test("HelpDialog chunk failure shows a retry dialog and recovers on retry", async ({
+  page,
+}) => {
+  let failHelpChunk = true;
+  await page.route(
+    (url) => /\/HelpDialog(?:\.tsx|-[^/]+\.js)$/.test(url.pathname),
+    (route) => (failHelpChunk ? route.abort("failed") : route.continue()),
+  );
+  await page.goto("/");
+  await page.locator(".help-button").click();
+  const errorDialog = page.locator("dialog.pause-dialog[open]");
+  await expect(errorDialog).toBeVisible();
+  await expect(errorDialog.locator("#help-load-error-heading")).toBeVisible();
+  await expect(errorDialog.locator('[role="alert"]')).toBeVisible();
+  await expect(page.locator(".welcome-play")).toBeVisible();
+
+  failHelpChunk = false;
+  await Promise.all([
+    page.waitForEvent("load"),
+    errorDialog.getByRole("button", { name: "Réessayer" }).click(),
+  ]);
+  await expect(page.locator(".welcome-play")).toBeVisible();
+  await expect(page.locator("dialog.pause-dialog[open]")).toHaveCount(0);
+
+  await page.locator(".help-button").click();
+  const helpDialog = page.locator("dialog.help-dialog[open]");
+  await expect(helpDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog).toHaveCount(0);
 });
 
 test("Escape closes popovers and nested dialogs without stealing focus to old tool triggers", async ({
@@ -2715,7 +2754,7 @@ test("selected tile clears when starting a second match in the same room", async
 
   const secondSnapshot: PublicState = {
     ...match.snapshot,
-    gameId: "pause-menu-fixture-2",
+    gameId: match.snapshot.gameId,
     activeSeat: 0,
     properties: match.snapshot.properties.map((prop) =>
       prop.tile === 1 || prop.tile === 5 ? { ...prop, owner: 0 } : prop,
@@ -2728,8 +2767,12 @@ test("selected tile clears when starting a second match in the same room", async
     },
   };
   match.sendWelcome(secondSnapshot);
-  await expect(page.locator("#destination")).toBeVisible();
-  await expect(page.locator("#destination")).toHaveValue("1");
+  const pickList = page.locator(".decision-pick .pick-list");
+  await expect(pickList).toBeVisible();
+  await expect(pickList).toHaveValue("");
+  await pickList.selectOption("1");
+  await expect(pickList).toHaveValue("1");
+  await expect(page.locator(".decision-pick .decision-confirm")).toBeEnabled();
 });
 
 for (const seats of [4, 8] as const) {

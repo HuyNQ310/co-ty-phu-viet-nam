@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { getTile } from "../../shared/board/index.js";
 import {
   armedShield,
@@ -9,6 +9,21 @@ import {
 } from "../../shared/engine/index.js";
 import { translate as t } from "../i18n.js";
 import { tileName } from "./board-display.js";
+import { usePopoverTooltip } from "./usePopoverTooltip.js";
+
+function useMediaMatch(query: string) {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia(query).matches : false,
+  );
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
 
 /** Effects waiting on a player: what each one does, how much, and from whom. */
 export function PlayerStatuses({
@@ -19,6 +34,15 @@ export function PlayerStatuses({
   player: PlayerState;
 }) {
   const tipId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const compact = useMediaMatch("(max-width: 1050px)");
+  const compactLandscape = useMediaMatch(
+    "(max-width: 1050px) and (orientation: landscape)",
+  );
+  const triggerProps = usePopoverTooltip(triggerRef, tipRef, {
+    enabled: () => window.matchMedia("(max-width: 1050px)").matches,
+  });
   const from = (seat: Seat | undefined) => {
     const name = state.players.find((p) => p.seat === seat)?.name;
     return name === undefined
@@ -114,22 +138,22 @@ export function PlayerStatuses({
       String(skillCooldown),
     );
   if (!pills.length) return null;
+  const maxBeforeMore = compactLandscape ? 1 : 2;
+  const capped = compact && pills.length > maxBeforeMore;
+  const visiblePills = capped ? pills.slice(0, 1) : pills;
+  const hiddenCount = pills.length - visiblePills.length;
   const summary = pills.map((pill) => `${pill.icon} ${pill.label}`).join(" · ");
   return (
     <div className="player-statuses">
       <button
+        ref={triggerRef}
         type="button"
         className="player-statuses-trigger"
         aria-label={summary}
         aria-describedby={tipId}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            event.currentTarget.blur();
-          }
-        }}
+        {...triggerProps}
       >
-        {pills.map((pill) => (
+        {visiblePills.map((pill) => (
           <span
             key={pill.key}
             className="player-status-pill"
@@ -147,8 +171,23 @@ export function PlayerStatuses({
             <span className="player-status-text">{pill.label}</span>
           </span>
         ))}
+        {hiddenCount > 0 && (
+          <span
+            className="player-status-pill player-status-more"
+            data-tone="more"
+            aria-hidden="true"
+          >
+            +{hiddenCount}
+          </span>
+        )}
       </button>
-      <div className="player-statuses-tip" id={tipId} role="tooltip">
+      <div
+        ref={tipRef}
+        className="player-statuses-tip"
+        id={tipId}
+        role="tooltip"
+        popover="manual"
+      >
         {pills.map((pill) => (
           <span
             key={pill.key}
